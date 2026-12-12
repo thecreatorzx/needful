@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}About me{% endblock %}
+{% block body %}
+<h1>About me</h1>
+<p class="hint">Everything here is stored only on this computer and is yours to change. Open any part to edit it.</p>
+{% if missing %}<div class="card"><strong>Still missing</strong><ul>{% for what, unlocks, step in missing %}<li>{{ what }} <span class="hint">({{ unlocks }})</span> <a href="/setup?step={{ step }}&about=1">Add</a></li>{% endfor %}</ul></div>{% endif %}
+
+<div class="card"><h2>{{ steps[1] }} <a href="/setup?step=1&about=1">Edit</a></h2>
+  <p>{% for k, a in areas.items() %}{{ a.label }}{% if not loop.last %}, {% endif %}{% endfor %}</p></div>
+<div class="card"><h2>{{ steps[2] }} <a href="/setup?step=2&about=1">Edit</a></h2>
+  {% for k, a in areas.items() if k != 'other' %}<p>{{ a.label }}: {{ vals.get('area.' ~ k ~ '.weekly_hours') or 'no target' }} h/week, {{ vals.get('area.' ~ k ~ '.class') or 'maintain (default)' }}</p>{% endfor %}</div>
+<div class="card"><h2>{{ steps[3] }} <a href="/setup?step=3&about=1">Edit</a></h2>
+  <p>{% for an in anchors %}{{ an.name }} {{ an.time or '(no time)' }}{% if not loop.last %}, {% endif %}{% else %}none yet{% endfor %}</p>
+  <p>Quiet hours: {{ vals.get('routine.quiet_start', '?') }} to {{ vals.get('routine.quiet_end', '?') }}</p></div>
+<div class="card"><h2>{{ steps[4] }} <a href="/setup?step=4&about=1">Edit</a></h2>
+  <p>{{ topics | join(', ') or 'none yet' }}{% if vals.get('pulse.region') %}; region: {{ vals['pulse.region'] }}{% endif %}</p></div>
+<div class="card"><h2>{{ steps[5] }} <a href="/setup?step=5&about=1">Edit</a></h2><p>{{ vals.get('goal.sentence') or 'not set' }}</p></div>
+<div class="card"><h2>{{ steps[6] }} <a href="/setup?step=6&about=1">Edit</a></h2>
+  <p>AI reads my text: {{ vals.get('device.llm_mode') or 'not set' }}; phone tracking: {{ vals.get('device.phone_tracking') or 'not set' }}</p></div>
+
+{% if apps %}
+<div class="card"><h2>Your most used apps</h2>
+<p class="hint">Tell Needful what each app means to you. Nothing is guessed; unmarked apps count as maintain.</p>
+{% for a in apps %}
+<form method="post" action="/about/appclass" class="row2"><input type="hidden" name="device" value="{{ a.device }}"><input type="hidden" name="app" value="{{ a.app }}">
+<span>{{ a.app }} ({{ a.device }}, {{ a.minutes }} min)</span>
+<select name="cls" onchange="this.form.submit()" aria-label="Class of {{ a.app }}"><option value="">default</option>{% for c in classes %}<option value="{{ c }}" {% if a.cls == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></form>
+{% endfor %}</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,37 @@
+{
+ "passphrase": "correct horse battery staple",
+ "salt": "AAECAwQFBgcICQoLDA0ODw==",
+ "iterations": 1000,
+ "payload": {
+  "text": "café – 日本 ☃ plain",
+  "n": [
+   1,
+   2,
+   3
+  ]
+ },
+ "js_record": {
+  "id": "journal-2026-12-07",
+  "kind": "journal",
+  "v": 1,
+  "updated_at": 1765000000000,
+  "iv": "vLDrqy9LG68cL8j3",
+  "ct": "d0WbzA61p7USp64QdTXbpHfog8seY750tS8sZ29SjVqTjZoErqysvfz4YSiV6kF/jjf44t105kuEUGRMRR7WHKI="
+ },
+ "py_record": {
+  "id": "cmd-1",
+  "kind": "command",
+  "v": 1,
+  "updated_at": 1765000000001,
+  "iv": "y9KZezgJTQCfPn+8",
+  "ct": "yFF7/xHeENE6qWjuOm3zXfkGZOQrMHaPNY+WOXqJAhLlULYmvTk0tFiraYkDEdNwYoS+J9eHS5ORFAfFm7hSBAXmC7joZhZOxnqrvtHZ5I/DzuRK"
+ },
+ "js_check": {
+  "iv": "MgSgF2jul6KZ4ozn",
+  "ct": "PZWwp2NCryM9UO4wrJb5oGlaLw7+juqjImo4zn8="
+ },
+ "py_check": {
+  "iv": "wmHgph1J3G7bCHL0",
+  "ct": "ZRnxyMrvmyYPwMs7fmgqK6MoenivHGz9NIistww="
+ }
+}

@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Do{% endblock %}
+{% block body %}
+<h1>Do</h1>
+{% if not ready %}
+<div class="card">
+  <h2>Finish setup</h2>
+  <p>Do suggests at most three actions a day from your own targets and routine. It needs:</p>
+  <ul>{% for what, unlocks, step in missing %}<li><strong>{{ what }}</strong><br><span class="hint">{{ unlocks }}</span> <a href="/setup?step={{ step }}">Add it</a></li>{% endfor %}</ul>
+  <p><a href="/setup">Continue setup</a></p>
+</div>
+{% else %}
+{% set msgs = {
+  "finish_setup": "Add a weekly target for one area and one routine time, then Do can suggest actions.",
+  "low_mood": "Your recent days look heavy. Nothing to chase today. Maybe talk to someone you trust.",
+  "not_enough_data": "Not enough journaled days yet to see your gaps. Journal a few more days.",
+  "on_track": "You are on track. Nothing needed today.",
+  "no_free_moment": "No free moment in your routine today (quiet hours cover your anchors)."} %}
+{% if plan.message %}<div class="card"><p>{{ msgs.get(plan.message, '') }}</p>
+{% if plan.state == 'finish_setup' %}<p><a href="/setup">Continue setup</a></p>{% endif %}</div>{% endif %}
+{% if plan.stale_note %}<p class="hint">{{ plan.stale_note }}</p>{% endif %}
+{% if answers %}<p class="hint">Answered today: {{ answers|length }}. Done, not now and not relevant actions step aside for the next best one.</p>{% endif %}
+{% for a in plan.actions %}
+{% set ans = answers.get(a.key) %}
+<div class="card action">
+  <p class="hint">{{ a.anchor.time }} · {{ a.anchor.name }}</p>
+  <h2>{{ a.minutes }} min · {% if a.kind == 'commitment' %}{{ a.text }}{% else %}{{ labels.get(a.area, a.area) }}{% endif %}</h2>
+  <p class="hint">{% if a.kind == 'commitment' %}{% if a.why.overdue %}overdue, was due {{ a.why.due }}{% else %}due {{ a.why.due }}{% endif %}{% else %}{{ a.why.gap_hours }} h behind your target{% if a.why.days_since is not none %} · last logged {{ a.why.days_since }} days ago{% endif %}{% endif %}</p>
+  {% if ans %}<p><strong>{{ {'done': 'Done', 'not_now': 'Not now', 'not_relevant': 'Not relevant'}[ans] }}</strong></p>{% endif %}
+  <form method="post" action="/do/feedback" class="row">
+    <input type="hidden" name="action_key" value="{{ a.key }}">
+    <button name="answer" value="done">Done</button>
+    <button name="answer" value="not_now">Not now</button>
+    <button name="answer" value="not_relevant">Not relevant</button>
+  </form>
+</div>
+{% endfor %}
+{% if led and led.covered_days %}<p class="hint">Last {{ led.window_days }} days ({{ led.covered_days|length }} journaled): {{ '%.1f' % (led.by_class.invest / 60) }} h invest, {{ '%.1f' % (led.by_class.rest / 60) }} h rest{% if not led.hide_drain and led.by_class.drain > 0 %}, {{ '%.1f' % (led.by_class.drain / 60) }} h drain{% endif %}. <a href="/week">Week</a></p>{% endif %}
+{% endif %}
+{% endblock %}

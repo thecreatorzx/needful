@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block title %}Journal{% endblock %}
+{% block body %}
+<h1>Journal</h1>
+{% if message %}<p><strong>{{ message }}</strong></p>{% endif %}
+<form method="post" action="/journal" id="jform" data-max="{{ max_chars }}" data-max-words="{{ max_words }}" data-saved='{{ saved_days|tojson }}'>
+  <p><label>Day <input type="date" name="date" value="{{ day }}" required></label>
+     {% if reliability == 'stale' %}<em>older than yesterday: less reliable</em>{% endif %}</p>
+  <p><textarea name="text" required placeholder="Walk through the day, one episode at a time, with how it felt.">{{ draft if draft is not none else (b.journal.text if b.journal else '') }}</textarea></p>
+  <p class="counts" aria-live="polite"><span id="wc" class="count"></span> <span id="cc" class="count"></span></p>
+  <p><button type="submit" id="save">{{ 'Replace and re-analyse' if b.journal else 'Save and extract' }}</button>
+     <button type="button" id="clear" class="alt">Clear</button></p>
+</form>
+<script>
+(function () {
+  var f = document.getElementById("jform"), t = f.elements.text, wc = document.getElementById("wc"), cc = document.getElementById("cc"),
+      save = document.getElementById("save"), max = +f.dataset.max, maxW = +f.dataset.maxWords;
+  function size() { return t.value.replace(/\r\n/g, "\n").trim().length; }
+  function update() {
+    var n = size(), words = (t.value.trim().match(/\S+/g) || []).length;
+    wc.className = "count" + (words > maxW ? " over" : "");
+    wc.textContent = words + " / " + maxW + " words";
+    cc.className = "count" + (n > max ? " over" : "");
+    cc.textContent = "· " + n + " / " + max + " characters" + (words > maxW || n > max ? " · too long: shorten it before saving" : "");
+    save.disabled = words > maxW || n > max;
+  }
+  var clear = document.getElementById("clear"), undo = null;   // Clear empties the box only; the saved entry stays until you save again
+  clear.addEventListener("click", function () {
+    if (undo === null) { undo = t.value; t.value = ""; clear.textContent = "Undo clear"; t.focus(); }
+    else { t.value = undo; undo = null; clear.textContent = "Clear"; }
+    update();
+  });
+  // Picking another day opens that day (its saved journal and breakdown). Without this the box kept the OLD day's text, so a
+  // save would have put it under the new date. Typed-but-unsaved text asks first; Cancel keeps it for the new date.
+  // While a day is being analysed the date is LOCKED and every check is about the day that was submitted (curDay), never
+  // whatever the field shows: changing the date mid-analysis used to poll the wrong day and re-enable Save for old text.
+  var dateEl = f.elements.date, firstText = t.value, curDay = dateEl.value;
+  dateEl.addEventListener("change", function () {
+    if (save.dataset.busy) { dateEl.value = curDay; return; }
+    if (!dateEl.value) return;
+    if (t.value !== firstText && !window.confirm("You have unsaved text. OK opens " + dateEl.value +
+        " (its saved journal and breakdown) and discards what you typed. Cancel keeps your text, to save it under " + dateEl.value + ".")) {
+      curDay = dateEl.value; return;
+    }
+    location.href = "/journal?date=" + encodeURIComponent(dateEl.value);
+  });
+  save.dataset.label = save.textContent;
+  var busy = document.createElement("p"); busy.setAttribute("aria-live", "polite"); f.appendChild(busy);
+  f.addEventListener("submit", function (ev) {   // analysis takes up to a minute: block a second tap (it would save a duplicate)
+    if (save.dataset.busy) { ev.preventDefault(); return; }
+    var saved = {}; try { saved = JSON.parse(f.dataset.saved || "{}"); } catch (e) {}
+    var when = saved[f.elements.date.value];   // an entry for this day exists: say it will be replaced, and let the user back out
+    if (when && !window.confirm("A journal for " + f.elements.date.value + " is already saved (" + when + "). " +
+        "Saving will REPLACE it and re-analyse the day. Continue?")) { ev.preventDefault(); return; }
+    curDay = dateEl.value; dateEl.readOnly = true;
+    save.dataset.busy = "1"; save.disabled = true; save.textContent = "Analysing...";
+    busy.textContent = "Saving and analysing your day, this can take a minute or two (the model is asked again if it misses). Please wait.";
+  });
+  // The server knows whether this day is being analysed: ask it on load, on coming back to the tab and every 3 s, so leaving
+  // the page and returning keeps "Analysing..." until the work is really done, then reload to show the result.
+  var timer = null, wasBusy = false;
+  function setBusy(on) {
+    dateEl.readOnly = on;
+    if (on) { save.dataset.busy = "1"; save.disabled = true; save.textContent = "Analysing...";
+      busy.textContent = "Analysing your day, this can take up to a minute. The table below is the previous analysis."; }
+    else { delete save.dataset.busy; save.textContent = save.dataset.label; busy.textContent = ""; update(); }
+  }
+  function check() {
+    var day = curDay;
+    fetch("/journal/status?date=" + encodeURIComponent(day), { cache: "no-store" })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (j.analysing) { wasBusy = true; setBusy(true); if (!timer) timer = setInterval(check, 3000); return; }
+        if (timer) { clearInterval(timer); timer = null; }
+        if (wasBusy) { location.replace("/journal?date=" + encodeURIComponent(day)); return; }
+        setBusy(false);
+      })
+      .catch(function () { if (timer) { clearInterval(timer); timer = null; } });
+  }
+  window.addEventListener("pageshow", check);   // back button / tab switch: do not trust the frozen page
+  t.addEventListener("input", function () { if (undo !== null) { undo = null; clear.textContent = "Clear"; } update(); });
+  update();
+})();
+</script>
+
+{% if b.episodes %}
+<h2>Breakdown for {{ day }}</h2>
+<div class="scroll"><table>
+  <tr><th>Time</th><th>Activity</th><th>Area</th><th>Min</th><th>Feeling</th><th>Energy</th><th>Status</th><th>Source</th></tr>
+  {% for e in b.episodes %}
+  <tr>
+    <td>{{ (e.start or '')[11:] }}{% if e.end %}–{{ e.end[11:] }}{% endif %}</td>
+    <td>{{ e.activity }}</td>
+    <td>{{ e.area or '?' }}</td>
+    <td>{% if e.minutes is none %}duration unknown{% else %}{{ e.minutes|round|int }}{% endif %}</td>
+    <td>{{ e.feeling if e.feeling is not none else '' }}</td>
+    <td>{{ e.energy if e.energy is not none else '' }}</td>
+    <td>{{ e.status }}</td>
+    <td>{{ 'both' if e.source == 'tracker' and e.journal_id else e.source }}</td>
+  </tr>
+  {% endfor %}
+</table></div>
+{% set mg = (b if b is defined else t).merged %}{% if mg %}<p class="muted">Already recorded by the tracker, so not listed again:
+  {% for e in mg %}{{ e.activity }}{% if not loop.last %}, {% endif %}{% endfor %}.</p>{% endif %}
+<p>Totals (minutes, verified episodes only):
+  {% for a, m in b.totals.items() %}{{ a }} {{ m|round|int }}{% if not loop.last %}, {% endif %}{% else %}none{% endfor %}.
+  {% if b.unknown_duration %}{{ b.unknown_duration }} with unknown duration (not counted).{% endif %}
+  {% if b.needs_review %}{{ b.needs_review }} need review.{% endif %}</p>
+{% endif %}
+{% endblock %}

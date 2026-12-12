@@ -1,0 +1,851 @@
+[
+ {
+  "name": "good",
+  "text": "Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. ",
+  "raw": {
+   "parts": [
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    },
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    },
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    }
+   ],
+   "fact": null,
+   "action": null,
+   "questions": [
+    {
+     "q": "What cut latency?",
+     "options": [
+      "More disks",
+      "Hot data in memory",
+      "Fewer users"
+     ],
+     "correct": 1,
+     "explanation": "Moving hot data into memory cut latency.",
+     "key_phrase": "moved hot data into memory"
+    }
+   ]
+  },
+  "expected": {
+   "parts": [
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    },
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    },
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    }
+   ],
+   "fact": null,
+   "action": null,
+   "questions": [
+    {
+     "q": "What cut latency?",
+     "options": [
+      "More disks",
+      "Hot data in memory",
+      "Fewer users"
+     ],
+     "correct": 1,
+     "explanation": "Moving hot data into memory cut latency.",
+     "key_phrase": "moved hot data into memory"
+    }
+   ],
+   "dropped": {},
+   "ok": true
+  }
+ },
+ {
+  "name": "invented_number",
+  "text": "Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. ",
+  "raw": {
+   "parts": [
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 80% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    },
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    },
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    },
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    }
+   ],
+   "fact": null,
+   "action": null,
+   "questions": [
+    {
+     "q": "What cut latency?",
+     "options": [
+      "More disks",
+      "Hot data in memory",
+      "Fewer users"
+     ],
+     "correct": 1,
+     "explanation": "Moving hot data into memory cut latency.",
+     "key_phrase": "moved hot data into memory"
+    }
+   ]
+  },
+  "expected": {
+   "parts": [
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    },
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    },
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    }
+   ],
+   "fact": null,
+   "action": null,
+   "questions": [
+    {
+     "q": "What cut latency?",
+     "options": [
+      "More disks",
+      "Hot data in memory",
+      "Fewer users"
+     ],
+     "correct": 1,
+     "explanation": "Moving hot data into memory cut latency.",
+     "key_phrase": "moved hot data into memory"
+    }
+   ],
+   "dropped": {
+    "number_not_in_source": 1
+   },
+   "ok": true
+  }
+ },
+ {
+  "name": "invented_names",
+  "text": "Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. ",
+  "raw": {
+   "parts": [
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Zorgon Dynamics and Quillfeather Systems, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    },
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    },
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    },
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    }
+   ],
+   "fact": null,
+   "action": null,
+   "questions": [
+    {
+     "q": "What cut latency?",
+     "options": [
+      "More disks",
+      "Hot data in memory",
+      "Fewer users"
+     ],
+     "correct": 1,
+     "explanation": "Moving hot data into memory cut latency.",
+     "key_phrase": "moved hot data into memory"
+    }
+   ]
+  },
+  "expected": {
+   "parts": [
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    },
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    },
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    }
+   ],
+   "fact": null,
+   "action": null,
+   "questions": [
+    {
+     "q": "What cut latency?",
+     "options": [
+      "More disks",
+      "Hot data in memory",
+      "Fewer users"
+     ],
+     "correct": 1,
+     "explanation": "Moving hot data into memory cut latency.",
+     "key_phrase": "moved hot data into memory"
+    }
+   ],
+   "dropped": {
+    "name_not_in_source": 1
+   },
+   "ok": true
+  }
+ },
+ {
+  "name": "copied_text",
+  "text": "Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. ",
+  "raw": {
+   "parts": [
+    {
+     "title": "Copy",
+     "body": "Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw"
+    },
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    },
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    },
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    }
+   ],
+   "fact": null,
+   "action": null,
+   "questions": [
+    {
+     "q": "What cut latency?",
+     "options": [
+      "More disks",
+      "Hot data in memory",
+      "Fewer users"
+     ],
+     "correct": 1,
+     "explanation": "Moving hot data into memory cut latency.",
+     "key_phrase": "moved hot data into memory"
+    }
+   ]
+  },
+  "expected": {
+   "parts": [
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    },
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    },
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    }
+   ],
+   "fact": null,
+   "action": null,
+   "questions": [
+    {
+     "q": "What cut latency?",
+     "options": [
+      "More disks",
+      "Hot data in memory",
+      "Fewer users"
+     ],
+     "correct": 1,
+     "explanation": "Moving hot data into memory cut latency.",
+     "key_phrase": "moved hot data into memory"
+    }
+   ],
+   "dropped": {
+    "copied_text": 1
+   },
+   "ok": true
+  }
+ },
+ {
+  "name": "too_short_part",
+  "text": "Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. ",
+  "raw": {
+   "parts": [
+    {
+     "title": "Tiny",
+     "body": "Too few words here."
+    },
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    },
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    },
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    }
+   ],
+   "fact": null,
+   "action": null,
+   "questions": [
+    {
+     "q": "What cut latency?",
+     "options": [
+      "More disks",
+      "Hot data in memory",
+      "Fewer users"
+     ],
+     "correct": 1,
+     "explanation": "Moving hot data into memory cut latency.",
+     "key_phrase": "moved hot data into memory"
+    }
+   ]
+  },
+  "expected": {
+   "parts": [
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    },
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    },
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    }
+   ],
+   "fact": null,
+   "action": null,
+   "questions": [
+    {
+     "q": "What cut latency?",
+     "options": [
+      "More disks",
+      "Hot data in memory",
+      "Fewer users"
+     ],
+     "correct": 1,
+     "explanation": "Moving hot data into memory cut latency.",
+     "key_phrase": "moved hot data into memory"
+    }
+   ],
+   "dropped": {
+    "length": 1
+   },
+   "ok": true
+  }
+ },
+ {
+  "name": "too_few_parts",
+  "text": "Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. ",
+  "raw": {
+   "parts": [
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    },
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    }
+   ],
+   "fact": null,
+   "action": null,
+   "questions": [
+    {
+     "q": "What cut latency?",
+     "options": [
+      "More disks",
+      "Hot data in memory",
+      "Fewer users"
+     ],
+     "correct": 1,
+     "explanation": "Moving hot data into memory cut latency.",
+     "key_phrase": "moved hot data into memory"
+    }
+   ]
+  },
+  "expected": {
+   "parts": [],
+   "fact": null,
+   "action": null,
+   "questions": [
+    {
+     "q": "What cut latency?",
+     "options": [
+      "More disks",
+      "Hot data in memory",
+      "Fewer users"
+     ],
+     "correct": 1,
+     "explanation": "Moving hot data into memory cut latency.",
+     "key_phrase": "moved hot data into memory"
+    }
+   ],
+   "dropped": {},
+   "ok": false
+  }
+ },
+ {
+  "name": "short_source_is_one_part",
+  "text": "Example Labs moved hot data into memory and cut latency by 35% across 1,200 servers. Example Labs moved hot data into memory and cut latency by 35% across 1,200 servers. Example Labs moved hot data into memory and cut latency by 35% across 1,200 servers. Example Labs moved hot data into memory and cut latency by 35% across 1,200 servers. ",
+  "raw": {
+   "parts": [
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    },
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    },
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    }
+   ],
+   "fact": null,
+   "action": null,
+   "questions": [
+    {
+     "q": "What cut latency?",
+     "options": [
+      "More disks",
+      "Hot data in memory",
+      "Fewer users"
+     ],
+     "correct": 1,
+     "explanation": "Moving hot data into memory cut latency.",
+     "key_phrase": "moved hot data into memory"
+    }
+   ]
+  },
+  "expected": {
+   "parts": [
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    }
+   ],
+   "fact": null,
+   "action": null,
+   "questions": [
+    {
+     "q": "What cut latency?",
+     "options": [
+      "More disks",
+      "Hot data in memory",
+      "Fewer users"
+     ],
+     "correct": 1,
+     "explanation": "Moving hot data into memory cut latency.",
+     "key_phrase": "moved hot data into memory"
+    }
+   ],
+   "dropped": {},
+   "ok": true
+  }
+ },
+ {
+  "name": "bad_questions",
+  "text": "Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. ",
+  "raw": {
+   "parts": [
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    },
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    },
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    }
+   ],
+   "fact": null,
+   "action": null,
+   "questions": [
+    {
+     "q": "What cut latency?",
+     "options": [
+      "More disks",
+      "Hot data in memory",
+      "Fewer users"
+     ],
+     "correct": 3,
+     "explanation": "Moving hot data into memory cut latency.",
+     "key_phrase": "moved hot data into memory"
+    },
+    {
+     "q": "What cut latency?",
+     "options": [
+      "a",
+      "a",
+      "b"
+     ],
+     "correct": 1,
+     "explanation": "Moving hot data into memory cut latency.",
+     "key_phrase": "moved hot data into memory"
+    },
+    {
+     "q": "What cut latency?",
+     "options": [
+      "a",
+      "b"
+     ],
+     "correct": 1,
+     "explanation": "Moving hot data into memory cut latency.",
+     "key_phrase": "moved hot data into memory"
+    },
+    {
+     "q": "What cut latency?",
+     "options": [
+      "More disks",
+      "Hot data in memory",
+      "Fewer users"
+     ],
+     "correct": 1,
+     "explanation": "Moving hot data into memory cut latency.",
+     "key_phrase": "not in the article"
+    },
+    {
+     "q": "What cut latency?",
+     "options": [
+      "More disks",
+      "Hot data in memory",
+      "Fewer users"
+     ],
+     "correct": 1,
+     "explanation": "Moving hot data into memory cut latency.",
+     "key_phrase": "memory"
+    },
+    {
+     "q": "What cut latency?",
+     "options": [
+      "More disks",
+      "Hot data in memory",
+      "Fewer users"
+     ],
+     "correct": true,
+     "explanation": "Moving hot data into memory cut latency.",
+     "key_phrase": "moved hot data into memory"
+    },
+    {
+     "q": "What cut latency?",
+     "options": [
+      "More disks",
+      "Hot data in memory",
+      "Fewer users"
+     ],
+     "correct": 1,
+     "explanation": "Moving hot data into memory cut latency.",
+     "key_phrase": "moved hot data into memory"
+    }
+   ]
+  },
+  "expected": {
+   "parts": [
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    },
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    },
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    }
+   ],
+   "fact": null,
+   "action": null,
+   "questions": [
+    {
+     "q": "What cut latency?",
+     "options": [
+      "More disks",
+      "Hot data in memory",
+      "Fewer users"
+     ],
+     "correct": 1,
+     "explanation": "Moving hot data into memory cut latency.",
+     "key_phrase": "moved hot data into memory"
+    }
+   ],
+   "dropped": {
+    "correct_index": 2,
+    "duplicate_options": 1,
+    "options": 1,
+    "key_phrase_not_in_source": 2
+   },
+   "ok": true
+  }
+ },
+ {
+  "name": "fact_ok_action_ok",
+  "text": "Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. ",
+  "raw": {
+   "parts": [
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    },
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    },
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    }
+   ],
+   "fact": {
+    "claim": "35%",
+    "line": "How much latency fell"
+   },
+   "action": "Check your own cache hit rate.",
+   "questions": [
+    {
+     "q": "What cut latency?",
+     "options": [
+      "More disks",
+      "Hot data in memory",
+      "Fewer users"
+     ],
+     "correct": 1,
+     "explanation": "Moving hot data into memory cut latency.",
+     "key_phrase": "moved hot data into memory"
+    }
+   ]
+  },
+  "expected": {
+   "parts": [
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    },
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    },
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    }
+   ],
+   "fact": {
+    "claim": "35%",
+    "line": "How much latency fell"
+   },
+   "action": "Check your own cache hit rate.",
+   "questions": [
+    {
+     "q": "What cut latency?",
+     "options": [
+      "More disks",
+      "Hot data in memory",
+      "Fewer users"
+     ],
+     "correct": 1,
+     "explanation": "Moving hot data into memory cut latency.",
+     "key_phrase": "moved hot data into memory"
+    }
+   ],
+   "dropped": {},
+   "ok": true
+  }
+ },
+ {
+  "name": "fact_invented",
+  "text": "Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. ",
+  "raw": {
+   "parts": [
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    },
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    },
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    }
+   ],
+   "fact": {
+    "claim": "99%",
+    "line": "x"
+   },
+   "action": null,
+   "questions": [
+    {
+     "q": "What cut latency?",
+     "options": [
+      "More disks",
+      "Hot data in memory",
+      "Fewer users"
+     ],
+     "correct": 1,
+     "explanation": "Moving hot data into memory cut latency.",
+     "key_phrase": "moved hot data into memory"
+    }
+   ]
+  },
+  "expected": {
+   "parts": [
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    },
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    },
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    }
+   ],
+   "fact": null,
+   "action": null,
+   "questions": [
+    {
+     "q": "What cut latency?",
+     "options": [
+      "More disks",
+      "Hot data in memory",
+      "Fewer users"
+     ],
+     "correct": 1,
+     "explanation": "Moving hot data into memory cut latency.",
+     "key_phrase": "moved hot data into memory"
+    }
+   ],
+   "dropped": {
+    "fact_not_in_source": 1
+   },
+   "ok": true
+  }
+ },
+ {
+  "name": "too_long_overall",
+  "text": "Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. ",
+  "raw": {
+   "parts": [
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    },
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    },
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    },
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    },
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    },
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    },
+    {
+     "title": "Memory made queries faster",
+     "body": "Keeping frequently used data in memory cut query latency by 35% at Example Labs, and the extra storage cost stayed small, so the trade looked worthwhile for the team overall today."
+    }
+   ],
+   "fact": null,
+   "action": null,
+   "questions": [
+    {
+     "q": "What cut latency?",
+     "options": [
+      "More disks",
+      "Hot data in memory",
+      "Fewer users"
+     ],
+     "correct": 1,
+     "explanation": "Moving hot data into memory cut latency.",
+     "key_phrase": "moved hot data into memory"
+    }
+   ]
+  },
+  "expected": {
+   "parts": [],
+   "fact": null,
+   "action": null,
+   "questions": [
+    {
+     "q": "What cut latency?",
+     "options": [
+      "More disks",
+      "Hot data in memory",
+      "Fewer users"
+     ],
+     "correct": 1,
+     "explanation": "Moving hot data into memory cut latency.",
+     "key_phrase": "moved hot data into memory"
+    }
+   ],
+   "dropped": {
+    "too_long_overall": 1
+   },
+   "ok": false
+  }
+ },
+ {
+  "name": "garbage",
+  "text": "Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. Engineers at Example Labs ran a graph database across 1,200 servers last year. The team found that query latency fell by 35% once they moved hot data into memory, while storage costs rose only slightly. They also learned that replication across three regions kept the service available during a major outage in March. Careful capacity planning mattered more than raw hardware, according to the lead engineer. ",
+  "raw": {
+   "parts": "nope",
+   "questions": 5
+  },
+  "expected": {
+   "parts": [],
+   "fact": null,
+   "action": null,
+   "questions": [],
+   "dropped": {},
+   "ok": false
+  }
+ }
+]

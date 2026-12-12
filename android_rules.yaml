@@ -1,0 +1,9 @@
+# Phone apps by Android package name (lower case), same format as category_rules.yaml, loaded after it.
+# High-confidence only. Anything unknown is labelled once by the local model and cached.
+# Add your own: the probe shows which event field holds the package; ask the report for counts, not names.
+rules:
+  - {apps: [com.instagram.android, com.facebook.katana, com.whatsapp, com.whatsapp.w4b, org.telegram.messenger,
+            com.discord, com.twitter.android, com.snapchat.android, com.reddit.frontpage],
+     division: 7, area: other}
+  - {apps: [com.netflix.mediaclient, com.spotify.music, in.startv.hotstar, com.amazon.avod.thirdpartyclient, tv.twitch.android.app],
+     division: 8, area: other}

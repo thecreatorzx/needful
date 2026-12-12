@@ -1,0 +1,16 @@
+.env
+data/
+*.db
+*.db-wal
+*.db-shm
+models/
+.venv/
+__pycache__/
+*.zip
+config.local.yaml
+data-demo/
+.pytest_cache/
+node_modules/
+.wrangler/
+.dev.vars
+cloud/worker/wrangler.toml

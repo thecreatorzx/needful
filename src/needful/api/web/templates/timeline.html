@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Timeline{% endblock %}
+{% block body %}
+<h1>Timeline for {{ day }}</h1>
+<form method="get" action="/timeline"><input type="date" name="date" value="{{ day }}" required> <button>Show</button></form>
+{% set c = t.check %}
+<p>Counted {{ c.counted|round|int }} min of {{ c.limit|round|int }} min awake.
+  {% if not c.ok %}<strong>More than the time awake: check the episodes marked with a conflict.</strong>{% endif %}</p>
+{% if t.placed %}
+<div class="scroll"><table>
+  <tr><th>Time</th><th>Activity</th><th>Area</th><th>Min</th><th>Source</th><th>Status</th><th>Note</th></tr>
+  {% for e in t.placed %}
+  <tr>
+    <td>{{ e.start[11:] }}–{{ e.end[11:] if e.end else '' }}</td>
+    <td>{{ e.activity }}</td>
+    <td>{{ e.area or '?' }}</td>
+    <td>{% if e.minutes is none %}unknown{% else %}{{ e.minutes|round|int }}{% endif %}</td>
+    <td>{{ 'both' if e.source == 'tracker' and e.journal_id else e.source }}</td>
+    <td>{{ e.status }}</td>
+    <td>{% if e.conflict %}conflict: journal and tracker disagree{% endif %}</td>
+  </tr>
+  {% endfor %}
+</table></div>
+{% else %}<p>Nothing placed on the clock for this day.</p>{% endif %}
+{% if t.unplaced %}
+<h2>No clock times (counted by minutes only)</h2>
+<ul>{% for e in t.unplaced %}
+  <li>{{ e.activity }}: {% if e.minutes is none %}duration unknown{% else %}{{ e.minutes|round|int }} min{% endif %} ({{ e.status }})</li>
+{% endfor %}</ul>
+{% endif %}
+{% set mg = (b if b is defined else t).merged %}{% if mg %}<p class="muted">Already recorded by the tracker, so not listed again:
+  {% for e in mg %}{{ e.activity }}{% if not loop.last %}, {% endif %}{% endfor %}.</p>{% endif %}
+{% endblock %}

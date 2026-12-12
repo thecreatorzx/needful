@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}Setup {{ step }}/{{ last }}{% endblock %}
+{% block body %}
+<p class="steps">Step {{ step }} of {{ last }}: {{ steps[step] }}. Every step can be skipped and changed later in <a href="/about">About me</a>.</p>
+<form method="post" action="/setup">
+<input type="hidden" name="step" value="{{ step }}">
+{% if from_about %}<input type="hidden" name="from_about" value="1">{% endif %}
+
+{% if step == 1 %}
+<h1>Your areas</h1>
+<p>Areas are the parts of your life you want to track time for. Rename, remove or add your own.</p>
+{% for k, a in areas.items() %}
+  {% if k == 'other' %}<p class="hint">"{{ a.label }}" always exists and catches everything else.</p>
+  {% else %}
+  <div class="row2"><input name="label_{{ k }}" value="{{ a.label }}" aria-label="Area name" maxlength="60">
+  <label class="opt"><input type="checkbox" name="archive_{{ k }}" value="1">Remove</label></div>
+  {% endif %}
+{% endfor %}
+{% if archived %}<p class="hint">Removed areas (old entries keep them). Tick to bring one back:</p>
+<div class="opts">{% for k, a in archived.items() %}<label class="opt"><input type="checkbox" name="restore" value="{{ k }}">{{ a.label }}</label>{% endfor %}</div>{% endif %}
+<label>Add your own (one per line)<textarea class="short" name="new_areas" maxlength="400"></textarea></label>
+<p class="hint">Examples only, nothing here is chosen for you. Tap to add:</p>
+<div class="opts">{% for e in ex_areas %}<label class="opt"><input type="checkbox" name="chip_area" value="{{ e }}">{{ e }}</label>{% endfor %}</div>
+
+{% elif step == 2 %}
+<h1>Targets and meaning</h1>
+<p>For each area: how many hours a week you want, and what kind of time it is. Leave blank what you don't know.</p>
+{% for k, a in areas.items() if k != 'other' %}
+<fieldset class="area"><legend>{{ a.label }}</legend>
+  <label>Hours per week<input name="hours_{{ k }}" inputmode="decimal" value="{{ vals.get('area.' ~ k ~ '.weekly_hours', '') }}"></label>
+  <div class="opts" role="radiogroup" aria-label="Kind of time">
+  {% for c, help in classes.items() %}<label class="opt"><input type="radio" name="class_{{ k }}" value="{{ c }}" {% if vals.get('area.' ~ k ~ '.class') == c %}checked{% endif %}><span><strong>{{ c }}</strong><br><small>{{ help }}</small></span></label>{% endfor %}
+  </div>
+  <label>What counts as this (optional)<input name="desc_{{ k }}" value="{{ a.description }}" maxlength="200"></label>
+  <label>Words that show up when you do it (optional, e.g. leetcode, graph)<input name="kw_{{ k }}" value="{{ a.keywords | join(', ') }}" maxlength="200"></label>
+  <label>Better in 3 months (optional)<input name="better_3m_{{ k }}" value="{{ vals.get('area.' ~ k ~ '.better_3m', '') }}" maxlength="300"></label>
+  <label>This week it keeps me... (optional)<input name="short_run_{{ k }}" value="{{ vals.get('area.' ~ k ~ '.short_run', '') }}" maxlength="300"></label>
+  <label>In a year it is the difference between... (optional)<input name="long_run_{{ k }}" value="{{ vals.get('area.' ~ k ~ '.long_run', '') }}" maxlength="300"></label>
+</fieldset>
+{% else %}<p>No areas yet. <a href="/setup?step=1">Add some</a>.</p>{% endfor %}
+
+{% elif step == 3 %}
+<h1>Your routine</h1>
+<p>Moments of your day. Each Do action is tied to one of them. Give each a time (24-hour, like 13:00).</p>
+{% for an in anchors %}
+<div class="row2"><input name="an_{{ an.id }}" value="{{ an.name }}" aria-label="Moment" maxlength="40">
+<input type="time" name="at_{{ an.id }}" value="{{ an.time }}" aria-label="Time"></div>
+<label class="opt"><input type="checkbox" name="ar_{{ an.id }}" value="1">Remove "{{ an.name }}"</label>
+{% endfor %}
+<p class="hint">Examples, tap to add:</p>
+<div class="opts">{% for e in ex_anchors %}<label class="opt"><input type="checkbox" name="chip_anchor" value="{{ e }}">{{ e }}</label>{% endfor %}</div>
+<p class="hint">Or your own:</p>
+{% for i in range(3) %}<div class="row2"><input name="new_name_{{ i }}" placeholder="Moment" maxlength="40" aria-label="New moment"><input type="time" name="new_time_{{ i }}" aria-label="Time"></div>{% endfor %}
+<h2>Quiet hours</h2>
+<p class="hint">No actions are placed in this window.</p>
+<div class="row2"><label>From<input type="time" name="quiet_start" value="{{ vals.get('routine.quiet_start', '') }}"></label>
+<label>Until<input type="time" name="quiet_end" value="{{ vals.get('routine.quiet_end', '') }}"></label></div>
+
+{% elif step == 4 %}
+<h1>Topics</h1>
+<p>Topics you want to keep up with, most important first, one per line. Nothing is assumed.</p>
+<label>Topics<textarea name="topics" maxlength="800">{{ topics | join('\n') }}</textarea></label>
+<label>Region you care about (optional)<input name="region" value="{{ vals.get('pulse.region', '') }}" maxlength="60"></label>
+
+{% elif step == 5 %}
+<h1>Your goal</h1>
+<p>One sentence about who you want to become. Only you write this; nothing infers it.</p>
+<label>Goal<textarea name="goal" maxlength="300">{{ vals.get('goal.sentence', '') }}</textarea></label>
+
+{% else %}
+<h1>Devices</h1>
+<p>Where should your own text be read by an AI?</p>
+<div class="opts">
+  <label class="opt"><input type="radio" name="llm_mode" value="local" {% if vals.get('device.llm_mode') == 'local' %}checked{% endif %}><span><strong>On this computer</strong><br><small>local model, nothing leaves the machine</small></span></label>
+  <label class="opt"><input type="radio" name="llm_mode" value="api" {% if vals.get('device.llm_mode') == 'api' %}checked{% endif %}><span><strong>An AI service</strong><br><small>not built yet; saved as your wish only</small></span></label>
+</div>
+<p>Track phone use?</p>
+<div class="opts">
+  <label class="opt"><input type="radio" name="phone_tracking" value="yes" {% if vals.get('device.phone_tracking') == 'yes' %}checked{% endif %}>Yes</label>
+  <label class="opt"><input type="radio" name="phone_tracking" value="no" {% if vals.get('device.phone_tracking') == 'no' %}checked{% endif %}>No</label>
+</div>
+{% endif %}
+
+<div class="actions">
+  <button name="act" value="save">{% if from_about %}Save{% elif step == last %}Save and finish{% else %}Save and continue{% endif %}</button>
+  <button class="alt" name="act" value="skip">{% if from_about %}Cancel{% else %}Skip{% endif %}</button>
+</div>
+</form>
+{% if step > 1 and not from_about %}<p><a href="/setup?step={{ step - 1 }}">Back</a></p>{% endif %}
+{% endblock %}

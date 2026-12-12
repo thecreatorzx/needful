@@ -1,0 +1,132 @@
+{
+ "cfg": {
+  "commitment_days": 3,
+  "commitment_minutes": 20,
+  "max_actions": 3,
+  "max_minutes": 45,
+  "min_minutes": 10,
+  "stale_days": 3
+ },
+ "expected": {
+  "actions": [
+   {
+    "anchor": {
+     "name": "morning",
+     "time": "08:00"
+    },
+    "area": "dsa",
+    "key": "area:dsa",
+    "kind": "area",
+    "minutes": 45,
+    "text": null,
+    "why": {
+     "days_since": null,
+     "gap_hours": 5.0
+    }
+   },
+   {
+    "anchor": {
+     "name": "lunch",
+     "time": "13:00"
+    },
+    "area": "interview",
+    "key": "area:interview",
+    "kind": "area",
+    "minutes": 10,
+    "text": null,
+    "why": {
+     "days_since": null,
+     "gap_hours": 0.1
+    }
+   }
+  ],
+  "message": "",
+  "missing": [],
+  "stale_note": null,
+  "state": "plan"
+ },
+ "input": {
+  "anchors": [
+   {
+    "name": "morning",
+    "time": "08:00"
+   },
+   {
+    "name": "lunch",
+    "time": "13:00"
+   },
+   {
+    "name": "evening",
+    "time": "20:00"
+   }
+  ],
+  "areas": {
+   "dsa": {
+    "class": "invest",
+    "label": "DSA",
+    "target_min": 300
+   },
+   "gym": {
+    "class": "rest",
+    "label": "Gym",
+    "target_min": 120
+   },
+   "interview": {
+    "class": "invest",
+    "label": "Interview prep",
+    "target_min": 300
+   },
+   "office": {
+    "class": "maintain",
+    "label": "Office",
+    "target_min": null
+   },
+   "other": {
+    "class": "maintain",
+    "label": "Everything else",
+    "target_min": null
+   },
+   "reels": {
+    "class": "drain",
+    "label": "Reels",
+    "target_min": 60
+   },
+   "side": {
+    "class": "invest",
+    "label": "Side project",
+    "target_min": 120
+   },
+   "sysdes": {
+    "class": "invest",
+    "label": "System design",
+    "target_min": 180
+   }
+  },
+  "commitments": [],
+  "last_logged": {},
+  "mood": {
+   "days": [],
+   "mean_feeling": null
+  },
+  "needs": {
+   "coverage_days": 7,
+   "enough": true,
+   "rows": {
+    "dsa": {
+     "gap": 300,
+     "weight": 0.9
+    },
+    "interview": {
+     "gap": 6,
+     "weight": 0.1
+    }
+   }
+  },
+  "quiet": {
+   "end": "06:30",
+   "start": "23:00"
+  },
+  "snapshot_date": "2026-12-06",
+  "today": "2026-12-06"
+ }
+}

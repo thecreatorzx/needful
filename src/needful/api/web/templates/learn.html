@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Learn{% endblock %}
+{% block body %}
+<h1>Learn</h1>
+{% if not has_cards %}
+<div class="card">
+  <p>Nothing to show yet. {{ items }} unread item(s) are waiting.</p>
+  {% if not has_cloud and not has_contact %}
+  <p class="hint">Learn gets items two ways. From your cloud, where the Claude routine saves checked digests: set <code>cloud.url</code> in <code>config.local.yaml</code> and <code>NEEDFUL_CLOUD_TOKEN</code> in <code>.env</code>. Or by reading feeds you approve: set <code>fetch.contact</code> and switch on feeds in <code>feeds.yaml</code>.</p>
+  {% endif %}
+</div>
+{% else %}
+<div class="feedbar">
+  <p id="progress" class="hint" aria-live="polite"></p>
+  <div class="viewswitch" role="group" aria-label="View">
+    <button type="button" id="v-snap" aria-pressed="false">Snap</button>
+    <button type="button" id="v-flow" aria-pressed="false">Flow</button>
+  </div>
+</div>
+<div id="feed" class="feed" tabindex="-1"></div>
+<noscript><p>The Learn feed needs JavaScript.</p></noscript>
+<form id="more" method="post" action="/learn/more" hidden><button>Load more</button></form>
+<script type="module" src="/static/feed-page.js"></script>
+{% endif %}
+{% endblock %}

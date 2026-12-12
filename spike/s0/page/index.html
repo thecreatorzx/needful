@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; style-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Needful S0 test</title>
+<style>body{font:16px system-ui;margin:16px;max-width:34rem}input,button{font:inherit;padding:12px;margin:4px 0;width:100%;box-sizing:border-box}
+li{margin:6px 0}.ok{color:#15803d}.bad{color:#b91c1c}</style></head>
+<body>
+<h1>S0 spike</h1>
+<p>Throwaway data only. Never type real journal text here.</p>
+<input id="pass" type="password" placeholder="test passphrase" autocomplete="off">
+<input id="token" type="password" placeholder="access token (from wrangler secret put)" autocomplete="off">
+<button id="setup">1. Set up: derive key, store in this browser</button>
+<button id="reload">2. After reloading the page: unlock from stored key</button>
+<button id="put">3. Encrypt a test line and PUT to the cloud</button>
+<button id="get">4. GET it back and decrypt</button>
+<ul id="log"></ul>
+<script type="module" src="app.js"></script>
+</body></html>

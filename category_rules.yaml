@@ -1,0 +1,12 @@
+# Rule labels are trusted: on a clash with the journal, a rule label wins the minutes (see fuse.py).
+# Keep this list to high-confidence matches only. Anything unknown is labelled once by the local model.
+# Domains match the site and its subdomains. Apps match the process name, lower case.
+rules:
+  - {domains: [leetcode.com, neetcode.io, codeforces.com, codechef.com, geeksforgeeks.org, atcoder.jp, hackerearth.com],
+     division: 6, area: dsa}
+  - {domains: [interviewing.io, pramp.com, bytebytego.com, hellointerview.com, designgurus.io],
+     division: 6, area: interview_prep}
+  - {domains: [netflix.com, primevideo.com, hotstar.com, spotify.com, twitch.tv], apps: [spotify.exe, vlc.exe, steam.exe, marvel-win64-shipping.exe],
+     division: 8, area: other}
+  - {domains: [web.whatsapp.com, discord.com, instagram.com, facebook.com, x.com, twitter.com], apps: [whatsapp.exe, discord.exe, telegram.exe],
+     division: 7, area: other}

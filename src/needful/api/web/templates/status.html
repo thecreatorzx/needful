@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Status{% endblock %}
+{% block body %}
+<h1>System status</h1>
+<p>Checks the app, jobs, Ollama, ActivityWatch and the synced phone data. It never runs the model, so it is quick and does not heat the laptop.
+  Output has counts and error types only.</p>
+<form method="post" action="/status/check" style="display:inline" class="job"><button>Check system</button></form>
+<form method="post" action="/status/sync-phone" style="display:inline" class="job"><button class="alt">Sync phone data now</button></form>
+<p id="live" class="muted" aria-live="polite" role="status"></p>
+<script>
+(function () {   // one live line while a button's work runs: the page below stays until the result replaces it
+  var live = document.getElementById("live"), timer = null, started = 0, buttons = document.querySelectorAll("form.job button");
+  function tick() {
+    fetch("/status/progress", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) {
+      var s = Math.round((Date.now() - started) / 1000);
+      live.textContent = j.running ? "Working (" + s + " s): " + j.line + " ..." : "Finishing (" + s + " s) ...";
+    }).catch(function () {});
+  }
+  function watch() {   // a run started elsewhere (app start, background task): show its step, reload the page when it ends
+    fetch("/status/progress", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) {
+      if (j.running && !timer) {
+        live.textContent = "A run is in progress (" + j.elapsed + " s): " + j.line + " ...";
+        buttons.forEach(function (b) { b.disabled = true; });
+        setTimeout(watch, 1000);
+      } else if (!j.running && live.textContent.indexOf("A run is in progress") === 0) { location.href = "/status"; }
+    }).catch(function () {});
+  }
+  watch();
+  document.querySelectorAll("form.job").forEach(function (f) {
+    f.addEventListener("submit", function () {
+      started = Date.now();
+      live.textContent = "Working (0 s): starting ...";
+      buttons.forEach(function (b) { b.disabled = true; });
+      timer = setInterval(tick, 700);
+    });
+  });
+  window.addEventListener("pageshow", function () { buttons.forEach(function (b) { b.disabled = false; }); live.textContent = ""; });
+})();
+</script>
+<p class="muted">After copying the phone's ActivityWatch folder to the laptop, press "Sync phone data now": it imports the file, re-reads
+  the last 14 days and re-places the journal. It can take a minute.</p>
+{% if held %}<p><strong>Another run is already working</strong> (started {{ held[1] }} s ago{% if held[0] %}, process {{ held[0] }}{% endif %}):
+  the app's own start-up run or the background task. It is not stuck: the line above shows its step, and this page reloads when it finishes.
+  If it was left behind by a closed app, it frees itself as soon as that process is gone. Then press the button again.</p>{% endif %}
+{% if synced %}<p><strong>Sync result:</strong> {% for k, v in synced.items() %}{{ k }}={{ v }}{% if not loop.last %}, {% endif %}{% endfor %}.
+  {% if synced.get('aw_sync') != 'ran' %}The import did not run: see the rows below.{% endif %}</p>{% endif %}
+{% if rows is not none %}
+{% if last %}<p class="muted">This is the result of your last check or sync (kept while the app runs). Press a button above for a fresh one.</p>{% endif %}
+<h2>{{ summary }} <span class="count">(checked {{ checked }}{% if took is defined %}, finished in {{ took }} s{% endif %})</span></h2>
+<div class="scroll"><table class="status">
+  {% for level, name, detail in rows %}
+  <tr class="{{ level|lower }}"><td class="lvl">{{ level }}</td><td>{{ name }}</td><td>{{ detail }}</td></tr>
+  {% endfor %}
+</table></div>
+<script>try { localStorage.setItem('needful.lastCheck', new Date().toISOString()); } catch (e) {}</script>
+{% else %}
+<p class="count">Last check on this device: <span id="last">never</span></p>
+<script>try { var t = localStorage.getItem('needful.lastCheck'); if (t) document.getElementById('last').textContent = new Date(t).toLocaleString(); } catch (e) {}</script>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,17 @@
+name = "needful-s0"
+main = "index.js"
+compatibility_date = "2026-01-01"
+
+# Serves ../page as the test page; the Worker code runs first and passes non-/v1/ paths to the files.
+[assets]
+directory = "../page"
+binding = "ASSETS"
+run_worker_first = true  # index.js sends every non-/v1/ path on to the page files
+
+# After `wrangler d1 create needful-s0` paste the printed id here (an id, not a secret).
+[[d1_databases]]
+binding = "DB"
+database_name = "needful-s0"
+database_id = "PASTE_ID_FROM_WRANGLER_D1_CREATE"
+
+# The access token is NOT in this file: set it with `wrangler secret put TOKEN`.

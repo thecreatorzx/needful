@@ -1,0 +1,30 @@
+# These values are filled in the app (setup wizard), not here. This file is only the starting list.
+areas:
+  office_work:
+    label: Office work
+    icatus_divisions: [1]
+    weekly_hours_target: null
+    better_in_3_months: null 
+    description: "Paid job tasks, meetings, code review, tickets"
+    keywords: [standup, meeting, ticket, PR, review, deploy]
+  dsa:
+    label: DSA practice
+    icatus_divisions: [6]
+    weekly_hours_target: null
+    better_in_3_months: null 
+    description: "Data structures and algorithms problem solving"
+    keywords: [leetcode, dsa, graph, dp, array, binary search]
+  interview_prep:
+    label: Interview prep
+    icatus_divisions: [6]
+    weekly_hours_target: null
+    better_in_3_months: null 
+    description: "System design, behavioural and mock interviews"
+    keywords: [system design, mock interview, behavioural, resume]
+  other:
+    label: Everything else
+    icatus_divisions: [2, 3, 4, 5, 7, 8, 9]
+    weekly_hours_target: null
+    better_in_3_months: null
+    description: "Rest, social, errands, leisure"
+    keywords: []

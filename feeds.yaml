@@ -1,0 +1,14 @@
+# Starter feeds for the Learn page. EVERY feed is off (enabled: false) until you approve it.
+# These URLs are my best knowledge and are NOT verified: the first fetch on your laptop checks each one
+# (robots.txt, status) and records the result in the fetch log shown on the Status page.
+# Feeds are fixed URLs only: nothing from your profile, areas or journal is ever put in a request.
+feeds:
+  - {name: "arXiv cs.DS (data structures and algorithms)", url: "https://rss.arxiv.org/rss/cs.DS", enabled: false}
+  - {name: "Hacker News front page", url: "https://news.ycombinator.com/rss", enabled: false}
+  - {name: "Martin Fowler", url: "https://martinfowler.com/feed.atom", enabled: false}
+  - {name: "Netflix Technology Blog", url: "https://netflixtechblog.com/feed", enabled: false}
+  - {name: "Engineering at Meta", url: "https://engineering.fb.com/feed/", enabled: false}
+  - {name: "AWS Architecture Blog", url: "https://aws.amazon.com/blogs/architecture/feed/", enabled: false}
+  - {name: "Real Python", url: "https://realpython.com/atom.xml", enabled: false}
+  - {name: "BBC News: World", url: "https://feeds.bbci.co.uk/news/world/rss.xml", enabled: false}
+  - {name: "The Hindu: National", url: "https://www.thehindu.com/news/national/feeder/default.rss", enabled: false}

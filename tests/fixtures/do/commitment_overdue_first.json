@@ -1,0 +1,164 @@
+{
+ "cfg": {
+  "commitment_days": 3,
+  "commitment_minutes": 20,
+  "max_actions": 3,
+  "max_minutes": 45,
+  "min_minutes": 10,
+  "stale_days": 3
+ },
+ "expected": {
+  "actions": [
+   {
+    "anchor": {
+     "name": "morning",
+     "time": "08:00"
+    },
+    "area": null,
+    "key": "commitment:7",
+    "kind": "commitment",
+    "minutes": 20,
+    "text": "Send resume",
+    "why": {
+     "due": "2026-12-04",
+     "overdue": true
+    }
+   },
+   {
+    "anchor": {
+     "name": "lunch",
+     "time": "13:00"
+    },
+    "area": null,
+    "key": "commitment:9",
+    "kind": "commitment",
+    "minutes": 20,
+    "text": "Mock interview",
+    "why": {
+     "due": "2026-12-09",
+     "overdue": false
+    }
+   },
+   {
+    "anchor": {
+     "name": "evening",
+     "time": "20:00"
+    },
+    "area": "dsa",
+    "key": "area:dsa",
+    "kind": "area",
+    "minutes": 30,
+    "text": null,
+    "why": {
+     "days_since": null,
+     "gap_hours": 1.5
+    }
+   }
+  ],
+  "message": "",
+  "missing": [],
+  "stale_note": null,
+  "state": "plan"
+ },
+ "input": {
+  "anchors": [
+   {
+    "name": "morning",
+    "time": "08:00"
+   },
+   {
+    "name": "lunch",
+    "time": "13:00"
+   },
+   {
+    "name": "evening",
+    "time": "20:00"
+   }
+  ],
+  "areas": {
+   "dsa": {
+    "class": "invest",
+    "label": "DSA",
+    "target_min": 300
+   },
+   "gym": {
+    "class": "rest",
+    "label": "Gym",
+    "target_min": 120
+   },
+   "interview": {
+    "class": "invest",
+    "label": "Interview prep",
+    "target_min": 300
+   },
+   "office": {
+    "class": "maintain",
+    "label": "Office",
+    "target_min": null
+   },
+   "other": {
+    "class": "maintain",
+    "label": "Everything else",
+    "target_min": null
+   },
+   "reels": {
+    "class": "drain",
+    "label": "Reels",
+    "target_min": 60
+   },
+   "side": {
+    "class": "invest",
+    "label": "Side project",
+    "target_min": 120
+   },
+   "sysdes": {
+    "class": "invest",
+    "label": "System design",
+    "target_min": 180
+   }
+  },
+  "commitments": [
+   {
+    "due_date": "2026-12-20",
+    "id": 11,
+    "text": "Far away"
+   },
+   {
+    "due_date": "2026-12-09",
+    "id": 9,
+    "text": "Mock interview"
+   },
+   {
+    "due_date": "2026-12-04",
+    "id": 7,
+    "text": "Send resume"
+   },
+   {
+    "due_date": null,
+    "id": 12,
+    "text": "No date"
+   }
+  ],
+  "last_logged": {},
+  "mood": {
+   "days": [],
+   "mean_feeling": null
+  },
+  "needs": {
+   "coverage_days": 7,
+   "enough": true,
+   "rows": {
+    "dsa": {
+     "gap": 90,
+     "weight": 1.0
+    }
+   }
+  },
+  "quiet": {
+   "end": "06:30",
+   "start": "23:00"
+  },
+  "snapshot_date": "2026-12-06",
+  "today": "2026-12-06"
+ }
+}

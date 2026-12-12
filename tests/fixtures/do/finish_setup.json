@@ -1,0 +1,92 @@
+{
+ "cfg": {
+  "commitment_days": 3,
+  "commitment_minutes": 20,
+  "max_actions": 3,
+  "max_minutes": 45,
+  "min_minutes": 10,
+  "stale_days": 3
+ },
+ "expected": {
+  "actions": [],
+  "message": "finish_setup",
+  "missing": [
+   "target",
+   "anchor"
+  ],
+  "stale_note": null,
+  "state": "finish_setup"
+ },
+ "input": {
+  "anchors": [
+   {
+    "name": "lunch",
+    "time": ""
+   }
+  ],
+  "areas": {
+   "dsa": {
+    "class": "invest",
+    "label": "DSA",
+    "target_min": null
+   },
+   "gym": {
+    "class": "rest",
+    "label": "Gym",
+    "target_min": null
+   },
+   "interview": {
+    "class": "invest",
+    "label": "Interview prep",
+    "target_min": null
+   },
+   "office": {
+    "class": "maintain",
+    "label": "Office",
+    "target_min": null
+   },
+   "other": {
+    "class": "maintain",
+    "label": "Everything else",
+    "target_min": null
+   },
+   "reels": {
+    "class": "drain",
+    "label": "Reels",
+    "target_min": null
+   },
+   "side": {
+    "class": "invest",
+    "label": "Side project",
+    "target_min": null
+   },
+   "sysdes": {
+    "class": "invest",
+    "label": "System design",
+    "target_min": null
+   }
+  },
+  "commitments": [],
+  "last_logged": {},
+  "mood": {
+   "days": [],
+   "mean_feeling": null
+  },
+  "needs": {
+   "coverage_days": 7,
+   "enough": true,
+   "rows": {
+    "dsa": {
+     "gap": 90,
+     "weight": 1.0
+    }
+   }
+  },
+  "quiet": {
+   "end": "06:30",
+   "start": "23:00"
+  },
+  "snapshot_date": "2026-12-06",
+  "today": "2026-12-06"
+ }
+}

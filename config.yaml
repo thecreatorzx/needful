@@ -1,0 +1,56 @@
+timezone: Asia/Kolkata
+day_start_hour: 4
+server: {host: 127.0.0.1, port: 8765, extra_hosts: []}  # extra_hosts: e.g. the Tailscale name, set in config.local.yaml
+ollama: {url: "http://localhost:11434", model: "llama3.1:8b", keep_alive: "2m", num_ctx: 4096}
+journal: {max_words: 1000, max_chars: 6000}  # about 1000 words; must fit ollama.num_ctx with the prompt and reply
+activitywatch: {url: "http://localhost:5600", enabled: false}  # true once ActivityWatch runs on the personal laptop
+# Phone usage: ActivityWatch-Android -> Syncthing -> aw-sync -> buckets "aw-watcher-android-synced-from-<phone>".
+# The Android event field names are UNVERIFIED: run scripts\\windows\\aw_android_probe.py, then fix app_fields in config.local.yaml.
+android:
+  bucket_prefix: aw-watcher-android
+  app_fields: [package, app]            # first one present in an event's data is the app key (rules match it lower-cased)
+  ignore_apps: [com.android.systemui, com.android.launcher, net.activitywatch.android, com.oplus.safecenter, com.google.android.permissioncontroller, com.android.permissioncontroller]  # system and tracker screens: home screen, ActivityWatch itself, permission dialogs
+  sync_command: ["C:\\Program Files (x86)\\ActivityWatch\\aw-server-rust\\aw-sync.exe", "sync"]  # verified on the laptop 2026-12-07; set null to turn off
+  web_carry_minutes: 10                  # the phone web watcher logs a page only when the address changes: keep the last site up to 10 min
+  sync_dir: "S:\\ActivityWatchSync"      # passed to aw-sync as AW_SYNC_DIR (the folder holding the phone's data)
+blocks: {max_gap_minutes: 5, min_minutes: 0}   # 0 keeps every stretch: alt-tabbing splits a session into short pieces and a floor dropped them (laptop log 12-06: ~97 of ~104 non-game minutes lost)
+fusion: {min_overlap: 0.5, conflict_ratio: 0.3, join_gap_minutes: 10, aliases: {utube: youtube, yt: youtube, insta: instagram}}  # join_gap_minutes: pieces of one app within 10 min show as one row
+needs: {window_days: 7, min_journal_days: 4}
+# Do v0 defaults (my choices, pinned by tests/fixtures/do): minutes per action = gap/3 rounded to 5, kept in [min, max]
+do: {min_minutes: 10, max_minutes: 45, stale_days: 3, commitment_minutes: 20, commitment_days: 3, max_actions: 3}
+content: {min_chars: 400, max_chars: 12000, dedupe_cosine: 0.92}
+shortlist: {max_items: 20}
+significance:
+  threshold: 0.45
+  weights: {scale: 0.15, magnitude: 0.15, potential: 0.10, novelty: 0.10, immediacy: 0.10, actionability: 0.15, positivity: 0.05, credibility: 0.20}
+# UNUSED since the Claude cloud routine replaced the owner-paid API design (nothing in src reads this block); kept until that design is dropped for good.
+claude: {sonnet_model: claude-sonnet-5-5, opus_model: claude-opus-5-5, daily_budget_usd: 1.0}
+bandit: {prior: [2, 2], mc_samples: 10000}
+novelty: {ema_alpha: 0.2}
+picks_enabled_from: null
+jobs: {}
+gpu: {busy_threshold_pct: 60}
+# Learn feeds: fetch.contact must be a PERSONAL (non-work) email or URL for the User-Agent; set it in config.local.yaml, never here.
+fetch: {contact: null, feeds_file: feeds.yaml, max_item_age_days: 30, batch_size: 10}
+# cloud.url is your Cloudflare Worker address (https only). The token is NOT here: put NEEDFUL_CLOUD_TOKEN in the laptop .env file.
+cloud: {url: null}
+# Phone sync (Trip B): remote_commands false refuses every command from the phone (snapshots still go out). The passphrase is NOT here: put NEEDFUL_SYNC_PASSPHRASE in the laptop .env file.
+sync: {remote_commands: true, journal_days: 14}
+user_agent: null   # TODO: personal (non-work) contact, needed at M6
+# Learn reliability score (0-100): how far to trust a card's SOURCE and our summary, never a verdict that a claim is true.
+# Source points: primary 40, established 30, independent 20, anything else 10. A domain matches itself and its subdomains. Edit freely; no redeploy needed.
+tiers:
+  primary: [rbi.org.in, sebi.gov.in, pib.gov.in, ourworldindata.org, nature.com, mit.edu, berkeley.edu, research.google, deepmind.google]
+  established: [bbc.co.uk, bbc.com, thehindu.com, aljazeera.com, npr.org, technologyreview.com, arstechnica.com, quantamagazine.org, sciencedaily.com, smithsonianmag.com, aeon.co, stripe.com, cloudflare.com, fb.com, amazon.com, netflixtechblog.com, stackoverflow.blog, github.blog, dropbox.tech, shopify.engineering, discord.com, microsoft.com, nvidia.com, openai.com, huggingface.co, martinfowler.com, pragmaticengineer.com, bytebytego.com, realpython.com, highscalability.com, joelonsoftware.com, thegradient.pub]
+  independent: [jvns.ca, danluu.com, simonwillison.net, calnewport.com, scotthyoung.com, fs.blog, aaronsw.com, substack.com, medium.com]
+
+# While the app is open, due jobs run every this many minutes (the cloud sync is due every 5). 0 switches it off.
+background_jobs_minutes: 2
+
+# ActivityWatch reading. A day is read again until it is `settle_hours` past its end (late phone files arrive meanwhile), and the newest
+# `extra_days` settled day(s) are read once more every run. `blocked_terms`: your own extra words; sites with adult / gambling names
+# (built in) or any of these words are stored as "hidden site": the minutes count, the name is never kept, shown, synced or sent to the model.
+tracker:
+  settle_hours: 24
+  extra_days: 1
+  blocked_terms: []

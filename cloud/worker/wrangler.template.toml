@@ -1,0 +1,21 @@
+name = "needful"
+main = "index.js"
+compatibility_date = "2026-01-01"
+
+# TEMPLATE. Do not edit or deploy this file: scripts\windows\deploy_worker.ps1 copies it to wrangler.toml (never in the zip) and fills in
+# the database id from CLOUDFLARE_D1_ID in your laptop .env file (`wrangler d1 list` shows the id; it is an id, not a secret).
+[[d1_databases]]
+binding = "DB"
+database_name = "needful"
+database_id = "PASTE_ID_FROM_WRANGLER_D1_CREATE"
+
+# The phone app (../app) is served from the same address. Only /v1/ calls run the Worker; everything else is a plain file,
+# so the security headers in app/_headers apply to every page and script.
+[assets]
+directory = "../app"
+binding = "ASSETS"
+run_worker_first = ["/v1/*"]
+
+# Secrets are NOT in this file. Set them on the laptop:
+#   wrangler secret put TOKEN            (the owner token: your laptop and phone use it)
+#   wrangler secret put LIBRARY_TOKEN    (the write-only token for the Claude routine)

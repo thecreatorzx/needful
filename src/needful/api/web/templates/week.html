@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}Week{% endblock %}
+{% block body %}
+<h1>Week ending {{ n.days[-1] }}</h1>
+{% if message %}<p><strong>{{ message }}</strong></p>{% endif %}
+<form method="get" action="/week"><input type="date" name="date" value="{{ day }}" required> <button>Show</button></form>
+<p>{{ n.coverage_days }} of {{ n.window_days }} days have a journal.
+  {% if not n.enough %}<strong>Not enough data yet: at least {{ n.min_days }} journaled days are needed before gaps are shown.</strong>
+  Missing days are not counted as zero.{% endif %}</p>
+<div class="scroll"><table>
+  <tr><th>Area</th><th>Done (h)</th><th>Target for these days (h)</th><th>Gap (h)</th><th>Share of shortfall</th></tr>
+  {% for k, r in n.rows.items() %}
+  <tr>
+    <td>{{ r.label }}</td>
+    <td>{{ '%.1f' % (r.actual / 60) }}</td>
+    <td>{% if r.target_scaled is none %}no target set{% else %}{{ '%.1f' % (r.target_scaled / 60) }}{% endif %}</td>
+    <td>{% if r.gap is none %}-{% else %}{{ '%.1f' % (r.gap / 60) }}{% endif %}</td>
+    <td>{% if r.gap is none %}-{% else %}{{ (r.weight * 100)|round|int }}%{% endif %}</td>
+  </tr>
+  {% endfor %}
+</table></div>
+<p>Only verified episodes count. A positive gap means behind target; a negative gap means ahead.</p>
+
+<h2>Where the time went</h2>
+{% set cls_names = {'invest': 'Invest', 'maintain': 'Maintain', 'rest': 'Rest', 'drain': 'Drain (what you flagged)'} %}
+<p>Counted from {{ led.covered_days|length }} journaled day(s) of {{ led.window_days }}; tracker on for {{ led.tracker_days }}.
+  {% if led.unrecorded_days %}Not recorded: {{ led.unrecorded_days|length }} day(s) without a journal. That time is not counted as anything.{% endif %}</p>
+<div class="scroll"><table>
+  <tr><th>Class</th>{% for d in led.covered_days %}<th>{{ d[5:] }}</th>{% endfor %}<th>Week (h)</th></tr>
+  {% for k, name in cls_names.items() %}
+  <tr><td>{{ name }}</td>
+    {% for d in led.covered_days %}<td>{% if k == 'drain' and led.hide_drain %}-{% else %}{{ '%.1f' % (led.by_day[d][k] / 60) }}{% endif %}</td>{% endfor %}
+    <td>{% if k == 'drain' and led.hide_drain %}-{% else %}{{ '%.1f' % (led.by_class[k] / 60) }}{% endif %}</td></tr>
+  {% endfor %}
+</table></div>
+<p class="hint">Classes are yours: area class from setup, app class from About me, otherwise Maintain. Office-device time appears only if you journaled it.</p>
+{% set meaning = [] %}{% for k, a in areas.items() if k != 'other' %}{% if vals.get('area.' ~ k ~ '.short_run') or vals.get('area.' ~ k ~ '.long_run') or vals.get('area.' ~ k ~ '.better_3m') %}{% set _ = meaning.append(k) %}{% endif %}{% endfor %}
+{% if meaning %}<h3>What this time means (your own words)</h3><ul>{% for k in meaning %}
+  <li><strong>{{ areas[k].label }}</strong>{% if led.by_area.get(k) %} ({{ '%.1f' % (led.by_area[k] / 60) }} h){% endif %}
+    {% if vals.get('area.' ~ k ~ '.short_run') %}<br>This week: {{ vals['area.' ~ k ~ '.short_run'] }}{% endif %}
+    {% if vals.get('area.' ~ k ~ '.long_run') %}<br>In a year: {{ vals['area.' ~ k ~ '.long_run'] }}{% endif %}
+    {% if vals.get('area.' ~ k ~ '.better_3m') %}<br>Better in 3 months: {{ vals['area.' ~ k ~ '.better_3m'] }}{% endif %}</li>{% endfor %}</ul>{% endif %}
+{% if led.by_area %}<p>By area: {% for a, m in led.by_area.items() %}{{ areas[a].label if a in areas else a }} {{ '%.1f' % (m / 60) }} h{% if not loop.last %}, {% endif %}{% endfor %}.</p>{% endif %}
+{% if led.drain_cost and led.by_class.drain > 0 %}<ul>{% for c in led.drain_cost %}
+  <li>{{ '%.1f' % (led.by_class.drain / 60) }} h flagged as drain equals {{ (c.share * 100)|round|int }}% of your target for {{ c.label }} over these days.</li>{% endfor %}</ul>{% endif %}
+{% if led.repeat and led.covered_days %}<p class="hint">If this week repeated for 12 weeks (a repeat, not a forecast):
+  {% for r in led.repeat %}{{ r.label }} {{ '%.0f' % r.hours }} h vs target {{ '%.0f' % r.target_hours }} h{% if not loop.last %}; {% endif %}{% endfor %}.</p>{% endif %}
+
+{% if todo %}
+<h2>Needs an area</h2>
+<p class="hint">These episodes have no area, so they count for nothing yet. Tap an area to count them.</p>
+{% for e in todo %}
+<form method="post" action="/review/assign" class="row card">
+  <input type="hidden" name="episode_id" value="{{ e.id }}">
+  <p>{{ e.date }} {{ e.start or '' }} {{ e.activity or e.source }} ·
+    {% if e.minutes is none %}duration unknown{% else %}{{ e.minutes|round|int }} min{% endif %}</p>
+  {% for k, a in areas.items() %}<button name="area" value="{{ k }}">{{ a.label }}</button>{% endfor %}
+</form>
+{% endfor %}
+{% endif %}
+
+<h2>Today so far</h2>
+<p>{% for a, m in n.today.items() %}{{ areas[a].label if a in areas else a }} {{ m|round|int }} min{% if not loop.last %}, {% endif %}{% else %}nothing counted yet{% endfor %}.</p>
+
+<h2>Recurring frustrations</h2>
+{% if frustrations %}<ul>{% for f in frustrations %}
+  <li>{{ areas[f.area].label if f.area in areas else f.area }}: {{ f.c }} episodes felt bad ({{ f.m|round|int }} min)</li>
+{% endfor %}</ul>{% else %}<p>None repeated this week.</p>{% endif %}
+
+<h2>Commitments</h2>
+{% for title, items in (("Overdue", commitments.overdue), ("Due in the next 14 days", commitments.upcoming), ("No due date", commitments.undated)) %}
+  {% if items %}<h3>{{ title }}</h3><ul>{% for c in items %}<li>{{ c.text }}{% if c.due_date %} (due {{ c.due_date }}){% endif %}</li>{% endfor %}</ul>{% endif %}
+{% endfor %}
+{% if not (commitments.overdue or commitments.upcoming or commitments.undated) %}<p>None.</p>{% endif %}
+
+<h2>Weekly rating ({{ week }})</h2>
+<p>How much progress did you make this week, 1 (none) to 5 (a lot)? Asked on Sundays.</p>
+{% for k, a in rate_areas.items() %}
+<form class="rate" method="post" action="/week/rating">
+  <input type="hidden" name="week" value="{{ week }}"><input type="hidden" name="area" value="{{ k }}">
+  {{ a.label }}:
+  {% for i in range(1, 6) %}<label><input type="radio" name="rating" value="{{ i }}" {% if rated.get(k) == i %}checked{% endif %}> {{ i }}</label> {% endfor %}
+  <button>Save</button>
+</form>
+{% endfor %}
+{% endblock %}
