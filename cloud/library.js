@@ -10,7 +10,7 @@ import { sameToken } from "./core.js";
 import { check } from "./digest.js";
 
 export const LIB = { claims: 3, items: 5, text: 12000, textMin: 400, title: 200, pub: 100, part: 1200, partTitle: 120,
-                     parts: 7, questions: 6, str: 400, rejectedDays: 30, page: 100 };
+                     parts: 7, questions: 6, str: 400, rejectedDays: 30, page: 100, known: 100 };
 const HEADERS = { "content-type": "application/json", "cache-control": "no-store",
                   "content-security-policy": "default-src 'none'", "x-content-type-options": "nosniff" };
 const reply = (status, obj) => new Response(JSON.stringify(obj), { status, headers: HEADERS });
@@ -97,7 +97,7 @@ export async function validItem(it) {
   return "";
 }
 
-// store: put(item, status, body, reasons, now) -> bool (false = already approved); approved(since, limit); stats(); purge(now); epoch(); known(k, withRejected)
+// store: put(item, status, body, reasons, now) -> bool (false = already approved); approved(since, limit); stats(); purge(now); epoch(); knownMany(ks, withRejected) -> [bool]
 export async function handle(request, { store, ownerToken, libraryToken, rate, now = () => Date.now() }) {
   const url = new URL(request.url);
   if (!url.pathname.startsWith("/v1/library/")) return null; // not ours
@@ -119,8 +119,11 @@ export async function handle(request, { store, ownerToken, libraryToken, rate, n
     for (const it of items) it.ext_id = await extId(canon(it.url)); // never trust the sent id; this is what stops repeats
     await store.purge(now());
     const approved = [], rejected = [], duplicates = [];
-    for (const it of items) {
-      if (await store.known({ ext_id: it.ext_id, url: it.url, canon: canon(it.url), title: it.title, publisher: it.publisher }, false)) { duplicates.push(it.ext_id); continue; }
+    const keys = items.map((it) => ({ ext_id: it.ext_id, url: it.url, canon: canon(it.url), title: it.title, publisher: it.publisher }));
+    const stored = await store.knownMany(keys, false);
+    for (const [i, it] of items.entries()) {
+      // an item approved earlier in this same batch can make a later one a duplicate: look again only then
+      if (stored[i] || (approved.length && (await store.knownMany([keys[i]], false))[0])) { duplicates.push(it.ext_id); continue; }
       const res = check({ parts: it.parts, fact: it.fact, action: it.action, questions: it.questions }, it.source_text);
       const meta = { ext_id: it.ext_id, url: canon(it.url), title: it.title, publisher: it.publisher, published: it.published ?? null };
       if (res.ok) {
@@ -137,15 +140,16 @@ export async function handle(request, { store, ownerToken, libraryToken, rate, n
   if (path === "known" && request.method === "POST") { // which feed entries are already stored: lets the routine skip them before doing any work
     let m; try { m = JSON.parse(await request.text()); } catch { return reply(400, { error: "bad json" }); }
     const es = m && m.entries;
-    if (!Array.isArray(es) || !es.length || es.length > 100) return reply(400, { error: "bad entries" });
-    const known = [];
-    for (let i = 0; i < es.length; i++) {
-      const e = es[i];
+    if (!Array.isArray(es) || !es.length) return reply(400, { error: "bad entries" });
+    if (es.length > LIB.known) return reply(400, { error: `too many entries: max ${LIB.known} per request` });
+    const keys = [];
+    for (const e of es) {
       if (!e || !safeUrl(e.url) || !str(e.title || "x", LIB.title) || !str(e.publisher || "x", LIB.pub)) return reply(400, { error: "bad entry" });
       const c = canon(e.url);
-      if (await store.known({ ext_id: await extId(c), url: e.url, canon: c, title: e.title || null, publisher: e.publisher || null }, true)) known.push(i);
+      keys.push({ ext_id: await extId(c), url: e.url, canon: c, title: e.title || null, publisher: e.publisher || null });
     }
-    return reply(200, { known });
+    const hits = await store.knownMany(keys, true);
+    return reply(200, { known: hits.flatMap((hit, i) => (hit ? [i] : [])) });
   }
   if (!isOwner) return reply(401, { error: "unauthorized" }); // the routine token reaches nothing below this line
 
@@ -175,6 +179,7 @@ export class MemoryLibStore {
     return [...this.rows.values()].some((r) => (live(r) && (r.ext_id === k.ext_id || r.url === k.url || r.url === k.canon)) ||
       (tk && r.status === "approved" && titleKey(r.title) === tk && titleKey(r.publisher) === pk));
   }
+  async knownMany(ks, withRejected) { return Promise.all(ks.map((k) => this.known(k, withRejected))); }
   async approved(since, limit) {
     return [...this.rows.values()].filter((r) => r.status === "approved" && r.seq > since).sort((a, b) => a.seq - b.seq).slice(0, limit)
       .map(({ ext_id, url, title, publisher, published, body, seq }) => ({ ext_id, url, title, publisher, published, ...body, seq }));

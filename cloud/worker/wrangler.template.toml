@@ -9,6 +9,10 @@ binding = "DB"
 database_name = "needful"
 database_id = "PASTE_ID_FROM_WRANGLER_D1_CREATE"
 
+# Once a minute: fill title_key on old library rows (see migrations/0002_title_key.sql).
+[triggers]
+crons = ["* * * * *"]
+
 # The phone app (../app) is served from the same address. Only /v1/ calls run the Worker; everything else is a plain file,
 # so the security headers in app/_headers apply to every page and script.
 [assets]

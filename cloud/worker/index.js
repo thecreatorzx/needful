@@ -17,4 +17,7 @@ export default {
     if (lib) return lib;
     return sync(request, { store: new D1Store(env.DB), token: env.TOKEN, rate });
   },
+  async scheduled(_event, env) { // fills title_key on old library rows, 100 a run; costs one read once they are all done
+    await new D1LibStore(env.DB).fillKeys();
+  },
 };

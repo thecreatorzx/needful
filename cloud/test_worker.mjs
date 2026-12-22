@@ -1,6 +1,7 @@
 // The Worker's real SQL, run through Node's built-in SQLite, against the same contract tests as the in-memory stores.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { runContract } from "./contract.mjs";
 import { runLibrary } from "./libcontract.mjs";
 import { makeD1 } from "./d1shim.mjs";
@@ -21,4 +22,30 @@ test("[worker] routes sync and library calls by path, and unknown paths do not r
   assert.equal((await get("/v1/library/stats", "routine-token-456")).status, 401);
   assert.equal((await worker.fetch(new Request("https://x.test/"), env)).status, 404);
   assert.equal(typeof (await extId("https://a.example")), "string");
+});
+
+// The three states a live database goes through: before the migration, part-filled, filled.
+test("[worker] library lookups give the same answers before the migration, while old rows are filled, and after", async () => {
+  const db = makeD1({ migrated: false }), env = { DB: db }, store = new D1LibStore(db);
+  const meta = async (i) => ({ ext_id: await extId("https://a.example/" + i), url: "https://a.example/" + i, title: `Story, number ${i}!`, publisher: "Pub", published: null });
+  for (let i = 0; i < 150; i++) await store.put(await meta(i), i % 10 ? "approved" : "rejected", {}, [], 1000); // works without the column
+  const ks = [];
+  for (const i of [0, 1, 149, 500]) ks.push({ ...(await meta(i)), canon: "https://a.example/" + i });
+  ks.push({ ext_id: "x", url: "https://b.example/", canon: "https://b.example/", title: "  STORY number 7 ", publisher: "pub" });
+  ks.push({ ext_id: "y", url: "https://b.example/", canon: "https://b.example/", title: "Story number 10", publisher: "Pub" }); // rejected: no title match
+  const answers = async () => [await store.knownMany(ks, true), await store.knownMany(ks, false)];
+  const before = await answers();
+  assert.deepEqual(before, [[true, true, true, false, true, false], [false, true, true, false, true, false]]);
+  await worker.scheduled({}, env); // no column yet: does nothing
+  db.raw.exec(readFileSync(new URL("./worker/migrations/0002_title_key.sql", import.meta.url), "utf8"));
+  const missing = () => db.raw.prepare("SELECT COUNT(*) n FROM library_item WHERE title_key IS NULL").get().n;
+  assert.equal(await store.keysReady(), false);
+  await worker.scheduled({}, env);
+  assert.equal(missing(), 50);
+  assert.equal(await store.keysReady(), false);
+  assert.deepEqual(await answers(), before);
+  await worker.scheduled({}, env);
+  assert.equal(missing(), 0);
+  assert.equal(await store.keysReady(), true);
+  assert.deepEqual(await answers(), before);
 });
