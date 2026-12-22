@@ -7,7 +7,7 @@ import { runLibrary } from "./libcontract.mjs";
 import { makeD1 } from "./d1shim.mjs";
 import { D1Store, D1LibStore } from "./worker/d1.js";
 import worker from "./worker/index.js";
-import { extId } from "./library.js";
+import { extId, canon } from "./library.js";
 
 runContract("d1", () => new D1Store(makeD1()));
 let lastDb;
@@ -48,4 +48,19 @@ test("[worker] library lookups give the same answers before the migration, while
   assert.equal(missing(), 0);
   assert.equal(await store.keysReady(), true);
   assert.deepEqual(await answers(), before);
+});
+
+test("[worker] 100 very long non-Latin links still fit D1's parameter limit", async () => {
+  const env = { DB: makeD1(), TOKEN: "owner-token-123", LIBRARY_TOKEN: "routine-token-456" };
+  const entries = Array.from({ length: 100 }, (_, i) => ({ url: ("https://a.example/" + i + "/" + "\u4e1c".repeat(2000)).slice(0, 2000) }));
+  const url = canon(entries[99].url);
+  await new D1LibStore(env.DB).put({ ext_id: await extId(url), url, title: "Long", publisher: "Pub", published: null }, "approved", {}, [], 1000);
+  const r = await worker.fetch(new Request("https://x.test/v1/library/known", { method: "POST", headers: { authorization: "Bearer routine-token-456" }, body: JSON.stringify({ entries }) }), env);
+  assert.deepEqual([r.status, await r.json()], [200, { known: [99] }]);
+});
+
+test("[worker] a link with half an emoji in it is still found (same as binding it directly)", async () => {
+  const store = new D1LibStore(makeD1()), url = "https://a.example/x?q=\ud800", c = canon(url);
+  await store.put({ ext_id: "legacy", url, title: "Old row", publisher: "Pub", published: null }, "approved", {}, [], 1000);
+  assert.deepEqual(await store.knownMany([{ ext_id: await extId(c), url, canon: c, title: null, publisher: null }], true), [true]);
 });

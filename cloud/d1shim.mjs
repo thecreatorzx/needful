@@ -11,7 +11,8 @@ export function makeD1({ migrated = true } = {}) {
   return {
     raw: db,
     prepare: (sql) => {
-      const ops = (a) => ({
+      const fits = (a) => { if (a.some((v) => typeof v === "string" && Buffer.byteLength(v) > 2000000)) throw new Error("string or blob too big"); }; // D1's limit
+      const ops = (a) => (fits(a), {
         run: async () => { const r = db.prepare(sql).run(...a); return { meta: { changes: Number(r.changes) } }; },
         first: async () => norm(db.prepare(sql).get(...a)),
         all: async () => ({ results: db.prepare(sql).all(...a).map((r) => ({ ...r })) }),

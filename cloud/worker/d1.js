@@ -3,6 +3,7 @@
 import { LIB, titleKey } from "../library.js";
 
 export const FILL = 100;   // old library rows given a title_key per scheduled run
+const MAX_PARAM = 1000000; // D1 refuses a bound string over 2,000,000 bytes
 const noKeyColumn = (e) => /no (such )?column:? (named )?(\w+\.)?title_key/i.test(String(e && e.message));
 // One statement for a whole request. Each EXISTS is an index lookup; the + keeps SQLite off ix_library_status, which would read every approved row.
 const KNOWN_MANY = `SELECT e.key AS i FROM json_each(?1) AS e WHERE
@@ -90,9 +91,18 @@ export class D1LibStore {
       return out;
     }
     const entries = ks.map((k) => ({ ext_id: k.ext_id, url: k.url, canon: k.canon, publisher: k.publisher, tk: k.title && k.publisher ? titleKey(k.title) : null }));
-    const { results } = await this.db.prepare(KNOWN_MANY).bind(JSON.stringify(entries), withRejected ? 1 : 0).all();
+    return this.lookup(entries, withRejected);
+  }
+  async lookup(entries, withRejected) { // one query; split only when very long links would not fit in one parameter
+    // a broken emoji (lone surrogate) must become U+FFFD, as it does when a value is bound directly
+    const json = JSON.stringify(entries, (_, v) => (typeof v === "string" ? v.toWellFormed() : v));
+    if (entries.length > 1 && new TextEncoder().encode(json).length > MAX_PARAM) {
+      const half = Math.ceil(entries.length / 2);
+      return [...await this.lookup(entries.slice(0, half), withRejected), ...await this.lookup(entries.slice(half), withRejected)];
+    }
+    const { results } = await this.db.prepare(KNOWN_MANY).bind(json, withRejected ? 1 : 0).all();
     const found = new Set(results.map((r) => r.i));
-    return ks.map((_, i) => found.has(i));
+    return entries.map((_, i) => found.has(i));
   }
   async known(k, withRejected) {
     const r = await this.db.prepare("SELECT 1 x FROM library_item WHERE (ext_id=?1 OR url=?2 OR url=?3) AND (status='approved' OR ?4=1) LIMIT 1")
