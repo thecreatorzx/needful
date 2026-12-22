@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Scroll test</title>
+<link rel="stylesheet" href="/spike-snap.css">
+</head>
+<body>
+<div class="strip">
+  <a href="?v=a" data-v="a">A native</a><a href="?v=b" data-v="b">B own paging</a><a href="?v=c" data-v="c">C build v38</a>
+  <label><input type="checkbox" id="redraw"> redraw every 5 s</label>
+  <button id="reset" type="button">Reset</button><button id="copy" type="button">Copy</button>
+  <div id="out" aria-live="polite"></div>
+</div>
+<main id="feed" class="feed"></main>
+<script src="/spike-snap.js"></script>
+</body>
+</html>

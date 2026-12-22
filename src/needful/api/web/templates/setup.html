@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Setup {{ step }}/{{ last }}{% endblock %}
 {% block body %}
+<progress max="{{ last }}" value="{{ step }}" aria-label="Step {{ step }} of {{ last }}"></progress>
 <p class="steps">Step {{ step }} of {{ last }}: {{ steps[step] }}. Every step can be skipped and changed later in <a href="/about">About me</a>.</p>
 <form method="post" action="/setup">
 <input type="hidden" name="step" value="{{ step }}">
@@ -81,7 +82,7 @@
 </div>
 {% endif %}
 
-<div class="actions">
+<div class="actions sticky">
   <button name="act" value="save">{% if from_about %}Save{% elif step == last %}Save and finish{% else %}Save and continue{% endif %}</button>
   <button class="alt" name="act" value="skip">{% if from_about %}Cancel{% else %}Skip{% endif %}</button>
 </div>

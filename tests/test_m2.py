@@ -145,7 +145,7 @@ def test_jobs_are_off_by_default_and_run_end_to_end_with_fusion():
     ctx = {"conn": c, "cfg": cfg, "areas": AREAS, "now": now, "hour": 4, "root": S.root, "aw": aw_day(),
            "llm": lambda: FakeLLM("x", {"tracker_label": {"division": 6}})}
     jobs = {j.name: j for j in registry.build()}
-    assert list(jobs) == ["aw_sync", "ingest_tracker", "label_unknown", "fuse_recent", "compute_needs", "fetch_content", "library_pull", "check_claims", "sync_cloud"] and jobs["label_unknown"].gpu
+    assert list(jobs) == ["sync_cloud", "aw_sync", "ingest_tracker", "label_unknown", "fuse_recent", "compute_needs", "fetch_content", "library_pull", "check_claims"] and jobs["label_unknown"].gpu
     jobs["ingest_tracker"].fn(ctx)
     assert c.execute("SELECT COUNT(*) FROM tracker_block").fetchone()[0] == 0  # disabled: does nothing
     ctx["cfg"] = {**CFG, "activitywatch": {"url": "http://localhost:5600", "enabled": True}}
@@ -471,7 +471,7 @@ def test_jobs_report_a_progress_line_before_each_step(tmp_path, monkeypatch):
     runner.run_due(c, registry.build(), datetime(2026, 12, 7, 12, 0), runner.Env(lambda: False, lambda: False),
                    tmp_path / "jobs.lock", {"conn": c, "cfg": CFG, "areas": AREAS, "now": datetime(2026, 12, 7, 12, 0), "hour": 4,
                                             "root": S.root, "llm": lambda: None, "progress": seen.append}, {})
-    assert seen[0].startswith("Importing the phone's ActivityWatch data") and "Reading ActivityWatch" in seen[1]
+    assert seen[0].startswith("Syncing with your phone") and seen[1].startswith("Importing the phone's ActivityWatch data") and "Reading ActivityWatch" in seen[2]
     assert any("Placing your journal" in x for x in seen)
 
 
@@ -566,3 +566,198 @@ def test_the_newest_settled_day_is_always_read_once_more_so_late_phone_data_stil
         assert again2 == [date(2026, 12, 23), date(2026, 12, 22), date(2026, 12, 21)]
     finally:
         registry.ingest.ingest_day, registry._rules = orig, orig_rules
+
+
+def test_check_asks_activitywatch_once_per_bucket_and_never_reads_the_laptop_window_buckets():
+    from needful.capture import android
+
+    class Counting(FakeAW):
+        calls: list = []
+
+        def events(self, bid, start, end):
+            Counting.calls.append((bid, start))
+            return super().events(bid, start, end)
+
+    web_id = "aw-watcher-android-web"
+    bk = {**BUCKETS, **phone_buckets(), web_id: {"type": "web.tab.current", "created": "2026-12-01T10:00:00+00:00"}}
+    aw = android.Memo(Counting(bk, {PHONE_ID: [ev("20:00", "20:30", package="com.android.chrome")], web_id: [ev("20:00", "20:10", url="https://x.org/")]}))
+    cfg = {"android": {"bucket_prefix": "aw-watcher-android", "app_fields": ["package"]}}
+    now = at("21:00")
+    p = android.probe(aw, cfg, now)
+    a = android.audit(aw, cfg, now)
+    ids = [c[0] for c in Counting.calls]
+    assert "aw-watcher-window_pc" not in ids and "aw-watcher-afk_pc" not in ids        # the biggest buckets are never read
+    assert sorted(set(ids)) == sorted(ids)                                             # each remaining bucket exactly once
+    assert len(ids) == len(Counting.calls) and p["events_2d"] == 2
+    assert any("site names exist only since 2026-12-01T10:00" in t for _, t in android.format_audit(a))   # from the bucket's own date
+
+
+def _phone_files(tmp_path, monkeypatch):
+    import os, platform
+    monkeypatch.setattr(platform, "node", lambda: "Dark-Shadow")
+    root = tmp_path / "sync"
+    files = {}
+    for dev, name in (("dark-shadow", "sync.db"), ("oneplus_nord_5", "test.db")):
+        d = root / dev / "abc"
+        d.mkdir(parents=True)
+        (d / name).write_bytes(b"x")
+        files[dev] = d / name
+
+    def stamp(dev, y, m, d, h):
+        t = datetime(y, m, d, h).timestamp()
+        os.utime(files[dev], (t, t))
+    return root, stamp
+
+
+def test_a_settled_day_is_read_again_when_a_new_phone_file_arrives_and_never_for_the_laptops_own_file(tmp_path, monkeypatch):
+    from datetime import date, datetime
+    from needful.jobs import registry
+    root, stamp = _phone_files(tmp_path, monkeypatch)
+    c = db.connect(":memory:")
+    db.migrate(c)
+    read = []
+    orig = registry.ingest.ingest_day
+    registry.ingest.ingest_day = lambda conn, client, day, cfg, rules, hour=4: read.append(day)
+    try:
+        cfg = {"activitywatch": {"enabled": True, "url": "http://x"}, "tracker": {"settle_hours": 24, "extra_days": 0}, "android": {"sync_dir": str(root)}}
+        registry._rules = lambda ctx: []
+
+        def run(now):
+            read.clear()
+            registry._ingest_tracker({"conn": c, "cfg": cfg, "now": now, "hour": 4, "root": None, "areas": {}, "aw": object(), "reingest_days": 5})
+            return list(read)
+        stamp("oneplus_nord_5", 2026, 12, 10, 12)
+        stamp("dark-shadow", 2026, 12, 15, 11)
+        run(datetime(2026, 12, 15, 12, 0))                                          # first run reads everything and remembers the phone file's time
+        stamp("dark-shadow", 2026, 12, 15, 12)                                       # the laptop's own file changes all day: no effect
+        assert run(datetime(2026, 12, 15, 12, 5)) == [date(2026, 12, 15), date(2026, 12, 14)]
+        stamp("oneplus_nord_5", 2026, 12, 13, 12)                                    # Syncthing delivered a new phone file (12-10 -> 12-13)
+        assert run(datetime(2026, 12, 15, 12, 10)) == [date(2026, 12, 15), date(2026, 12, 14), date(2026, 12, 13), date(2026, 12, 12), date(2026, 12, 11)]
+        assert run(datetime(2026, 12, 15, 12, 15)) == [date(2026, 12, 15), date(2026, 12, 14)]   # and only once
+    finally:
+        registry.ingest.ingest_day = orig
+
+
+def test_a_failed_read_keeps_the_old_phone_marker_so_the_late_days_are_read_next_time(tmp_path, monkeypatch):
+    from datetime import date, datetime
+    from needful.jobs import registry
+    root, stamp = _phone_files(tmp_path, monkeypatch)
+    c = db.connect(":memory:")
+    db.migrate(c)
+    orig, calls, boom = registry.ingest.ingest_day, [], {"on": False}
+
+    def fake(conn, client, day, cfg, rules, hour=4):
+        calls.append(day)
+        if boom["on"] and day == date(2026, 12, 13):
+            raise RuntimeError("aw went away")
+    registry.ingest.ingest_day = fake
+    try:
+        cfg = {"activitywatch": {"enabled": True, "url": "http://x"}, "tracker": {"settle_hours": 24, "extra_days": 0}, "android": {"sync_dir": str(root)}}
+        registry._rules = lambda ctx: []
+        ctx = lambda now: {"conn": c, "cfg": cfg, "now": now, "hour": 4, "root": None, "areas": {}, "aw": object(), "reingest_days": 5}  # noqa: E731
+        stamp("oneplus_nord_5", 2026, 12, 10, 12)
+        registry._ingest_tracker(ctx(datetime(2026, 12, 15, 12, 0)))
+        stamp("oneplus_nord_5", 2026, 12, 13, 12)                                    # a late file for 12-11..12-13
+        boom["on"] = True
+        with pytest.raises(RuntimeError):
+            registry._ingest_tracker(ctx(datetime(2026, 12, 15, 12, 10)))
+        boom["on"] = False
+        calls.clear()
+        registry._ingest_tracker(ctx(datetime(2026, 12, 15, 12, 20)))
+        assert {date(2026, 12, 13), date(2026, 12, 12), date(2026, 12, 11)} <= set(calls)   # the marker had NOT moved: they are read now
+        calls.clear()
+        registry._ingest_tracker(ctx(datetime(2026, 12, 15, 12, 30)))
+        assert date(2026, 12, 12) not in calls                                           # and once the read worked, only once
+    finally:
+        registry.ingest.ingest_day = orig
+
+
+def test_a_laptop_file_nested_under_its_device_folder_does_not_hide_a_stale_phone_file(tmp_path, monkeypatch):
+    import os, platform, time
+    from needful import status
+    monkeypatch.setattr(platform, "node", lambda: "Dark-Shadow")
+    root = tmp_path / "sync"
+    for dev, name in (("dark-shadow", "sync.db"), ("oneplus_nord_5", "test.db")):
+        d = root / dev / "abc123"
+        d.mkdir(parents=True)
+        (d / name).write_bytes(b"x")
+    old = time.time() - 120 * 3600
+    os.utime(root / "oneplus_nord_5" / "abc123" / "test.db", (old, old))   # the phone stopped 5 days ago; the laptop's own file is fresh
+    rows = status._sync_folder({"android": {"sync_dir": str(root)}}, db_conn_())
+    assert any(r[0] == "WARN" and "120 hours ago" in r[2] for r in rows)
+
+
+def test_smoke_requests_are_not_logged_as_page_opens(tmp_path):
+    from fastapi.testclient import TestClient
+    from needful import claude_log
+    from needful import config
+    from needful.api.main import create_app
+    s = config.load()
+    s.root = tmp_path
+    s.cfg["ollama"]["url"] = "http://127.0.0.1:9"
+    claude_log.configure(tmp_path)
+    try:
+        c = TestClient(create_app(s), base_url="http://127.0.0.1:8765")
+        c.get("/week", headers={"user-agent": "needful-smoke"})
+        c.get("/week")
+        assert (tmp_path / "data" / "claude_logs.txt").read_text(encoding="utf-8").count("app.page name=week") == 1
+    finally:
+        claude_log.configure(None)
+
+
+class BatchLLM:
+    """Answers the batched labelling request from `plan` and single requests from `single`; records every call's purpose."""
+    def __init__(self, batch_reply, single_div=6):
+        self.batch_reply, self.single_div, self.calls, self.users = batch_reply, single_div, [], []
+
+    def chat_json(self, system, user, schema, purpose):
+        self.calls.append(purpose)
+        self.users.append(user)
+        return self.batch_reply if purpose == "tracker_label_batch" else {"division": self.single_div}
+
+
+def _unknown_apps(c, names):
+    for i, n in enumerate(names):
+        c.execute("INSERT INTO tracker_block(date, start, end, minutes, device, app, domain) VALUES ('2026-12-04', ?, ?, 5, 'pc', ?, NULL)",
+                  (f"10:{i:02d}", f"10:{i:02d}:59", n))
+    c.commit()
+
+
+def test_batched_labelling_uses_one_request_for_several_pairs_and_asks_alone_only_for_missed_ones():
+    c = db_conn()
+    _unknown_apps(c, ["a1.exe", "a2.exe", "a3.exe", "a4.exe"])
+    llm = BatchLLM({"labels": [{"n": 1, "division": 8}, {"n": 2, "division": 6}, {"n": 2, "division": 1}, {"n": 9, "division": 6},
+                               {"n": 4, "division": 99}, {"n": "x", "division": 6}, "junk"]})   # 3 is missing, 4 invalid, 2 repeated
+    st = {}
+    assert categorize.label_unknown(c, llm, AREAS, datetime(2026, 12, 4, 9, 0), batch=8, stats=st) == 4
+    assert llm.calls == ["tracker_label_batch", "tracker_label", "tracker_label"]          # one batch, then pairs 3 and 4 alone
+    assert st == {"calls": 3, "fallback": 2}
+    div = dict(c.execute("SELECT app, icatus_division FROM tracker_block").fetchall())
+    assert div == {"a1.exe": 8, "a2.exe": 6, "a3.exe": 6, "a4.exe": 6}                      # first answer for 2 wins; singles filled 3 and 4
+    assert "1. app: a1.exe | website: none" in llm.users[0] and "4. app: a4.exe" in llm.users[0]
+
+
+def test_batch_size_one_keeps_one_request_per_pair_and_a_bad_reply_never_raises():
+    c = db_conn()
+    _unknown_apps(c, ["b1.exe", "b2.exe"])
+    llm = BatchLLM({"labels": "nope"})
+    assert categorize.label_unknown(c, llm, AREAS, datetime(2026, 12, 4, 9, 0)) == 2
+    assert llm.calls == ["tracker_label", "tracker_label"]
+    c2 = db_conn()
+    _unknown_apps(c2, ["c1.exe", "c2.exe", "c3.exe"])
+    llm2 = BatchLLM({"labels": "nope"})
+    assert categorize.label_unknown(c2, llm2, AREAS, datetime(2026, 12, 4, 9, 0), batch=2) == 3   # chunks of 2 and 1
+    assert llm2.calls == ["tracker_label_batch", "tracker_label", "tracker_label", "tracker_label"]
+
+
+def test_batched_labels_are_marked_and_label_batch_1_forgets_them_so_they_are_asked_again_alone():
+    c = db_conn()
+    _unknown_apps(c, ["d1.exe", "d2.exe"])
+    llm = BatchLLM({"labels": [{"n": 1, "division": 8}, {"n": 2, "division": 8}]})
+    categorize.label_unknown(c, llm, AREAS, datetime(2026, 12, 4, 9, 0), batch=8)
+    assert {r[0] for r in c.execute("SELECT source FROM label_cache")} == {"llm_batch"}
+    assert categorize.forget_batch_labels(c) == 2
+    assert c.execute("SELECT COUNT(*) FROM label_cache").fetchone()[0] == 0
+    assert c.execute("SELECT COUNT(*) FROM tracker_block WHERE label_source IS NULL AND area IS NULL").fetchone()[0] == 2   # blocks are open again
+    categorize.label_unknown(c, BatchLLM({}, single_div=6), AREAS, datetime(2026, 12, 4, 9, 1))
+    assert {r[0] for r in c.execute("SELECT source FROM label_cache")} == {"llm"}

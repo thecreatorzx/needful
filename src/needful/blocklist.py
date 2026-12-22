@@ -25,6 +25,20 @@ DOMAINS = {
     "williamhill.com", "unibet.com", "bovada.lv", "pokerstars.com", "draftkings.com", "fanduel.com", "dream11.com", "my11circle.com",
     "howzat.com",
 }
+
+
+def _load_listed() -> set[str]:
+    """Extra well-known adult domains from blocklist_adult.txt (one per line, # comments); a malformed line is ignored."""
+    from pathlib import Path
+    try:
+        lines = (Path(__file__).with_name("blocklist_adult.txt")).read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return set()
+    ok = re.compile(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+")
+    return {x for x in (ln.strip().lower() for ln in lines if ln.strip() and not ln.lstrip().startswith("#")) if ok.fullmatch(x)}
+
+
+DOMAINS |= _load_listed()
 _EXTRA: set[str] = set()
 
 
@@ -49,6 +63,17 @@ def blocked(host: str | None) -> bool:
     return any(t in h for t in _EXTRA)
 
 
+_HOST = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\.[A-Za-z0-9-]{2,}")
+
+
+def scrub(text):
+    """Any site name inside free text that the check blocks becomes "hidden site". Catch-all for text stored before the check existed
+    (case-insensitive, no matter which table the name came from); used when stored rows are cleaned and when a timeline is shown or sent."""
+    if not text or not isinstance(text, str) or "." not in text:
+        return text
+    return _HOST.sub(lambda m: HIDDEN if blocked(m.group(0)) else m.group(0), text)
+
+
 def redact_existing(conn) -> int:
     """One-time and idempotent: hides blocked names already stored (tracker blocks, label cache, episode text). Returns domains hidden."""
     names = [r[0] for r in conn.execute("SELECT DISTINCT domain FROM tracker_block WHERE domain IS NOT NULL")]
@@ -61,6 +86,12 @@ def redact_existing(conn) -> int:
     for k in stale:
         if blocked(k.split("|", 1)[-1]):
             conn.execute("DELETE FROM label_cache WHERE key=?", (k,))
-    if bad:
+    changed = 0
+    for eid, act in conn.execute("SELECT id, activity FROM episode WHERE activity LIKE '%.%'").fetchall():
+        new = scrub(act)
+        if new != act:
+            conn.execute("UPDATE episode SET activity=? WHERE id=?", (new, eid))
+            changed += 1
+    if bad or changed:
         conn.commit()
-    return len(bad)
+    return len(bad) + changed

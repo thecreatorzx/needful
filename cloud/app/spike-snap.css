@@ -1,0 +1,31 @@
+/* Dev-only test page for the Learn feed scroll method (not linked from the app). Three variants of the same cards; see spike-snap.js. */
+:root { --strip: 96px; --bg: #f3f4f1; --fg: #1f2421; --muted: #5a635e; --card: #fbfbfa; --accent: #1f6f66; --line: #d9dbd6; }
+@media (prefers-color-scheme: dark) { :root { --bg: #1a1b1a; --fg: #e7e6e1; --muted: #a6aaa4; --card: #232422; --accent: #72c2b4; --line: #3a3c37; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.strip { position: fixed; z-index: 5; top: 0; left: 0; right: 0; height: var(--strip); background: var(--bg); border-bottom: 1px solid var(--line); padding: 6px 12px; font-size: 13px; line-height: 1.35; overflow: hidden; }
+.strip a { color: var(--accent); font-weight: 700; margin-right: 8px; }
+.strip a[aria-current] { text-decoration: underline; }
+.strip button { font: inherit; font-size: 12px; padding: 2px 8px; margin-left: 6px; border: 1px solid var(--line); background: var(--card); color: var(--fg); border-radius: 6px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.card h2 { margin: 0; font-size: 22px; text-wrap: balance; }
+.card p { margin: 0; color: var(--muted); }
+.card .big { font-size: 64px; font-weight: 800; color: var(--accent); line-height: 1; }
+.card .row { margin-top: auto; display: flex; gap: 8px; }
+.card .row button { flex: 1; font: inherit; padding: 10px 0; border: 1px solid var(--line); background: var(--bg); color: var(--fg); border-radius: 10px; }
+.card .row button.on { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+/* A: one fixed scroll container, native snap, no JavaScript in the scrolling path */
+body.va { overflow: hidden; }
+.va .feed { position: fixed; top: var(--strip); left: 0; right: 0; bottom: 0; overflow-y: auto; overscroll-behavior: contain; scroll-snap-type: y mandatory; }
+.va .card { height: 100%; scroll-snap-align: start; scroll-snap-stop: always; margin: 0; border-radius: 0; border-width: 0 0 1px; }
+/* B: one fixed container, our own paging with transforms */
+body.vb { overflow: hidden; }
+.vb .feed { position: fixed; top: var(--strip); left: 0; right: 0; bottom: 0; overflow: hidden; touch-action: none; overscroll-behavior: contain; }
+.vb .track { will-change: transform; }
+.vb .card { height: calc(100svh - var(--strip)); margin: 0; border-radius: 0; border-width: 0 0 1px; }
+/* C: the build v38 approach: the page itself snaps and a script holds a swipe to one card */
+.vc { scroll-snap-type: y mandatory; }
+html:has(.vc) { scroll-snap-type: y mandatory; scroll-padding-top: var(--strip); }
+.vc .feed { padding-top: var(--strip); }
+.vc .card { min-height: calc(100svh - var(--strip)); scroll-snap-align: start; scroll-snap-stop: always; margin: 0; border-radius: 0; border-width: 0 0 1px; }
+@media (prefers-reduced-motion: reduce) { .vb .track { transition: none !important; } }

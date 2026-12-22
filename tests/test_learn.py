@@ -241,7 +241,8 @@ def test_a_digested_item_is_a_post_of_typed_slides_with_a_drawn_question(tmp_pat
                         "questions": [q], "dropped": {}}, "cloud", NOW)
     c.get("/learn")
     p = c.get("/learn/feed.json").json()["posts"][0]
-    assert [s["type"] for s in p["slides"]] == ["fact", "text", "text", "do", "quiz"] and p["digest"] and p["has_quiz"]
+    # the fact gate: this item is not checked against a second source, so its fact slide is held back (the rest of the card stays)
+    assert [s["type"] for s in p["slides"]] == ["text", "text", "do", "quiz"] and p["digest"] and p["has_quiz"] and p["badge"] == "not_checkable"
     quiz_slide = p["slides"][-1]["question"]
     assert sorted(o["i"] for o in quiz_slide["options"]) == [0, 1, 2] and "correct" not in str(quiz_slide)  # the answer is never sent
     pid = cn.execute("SELECT id FROM pick").fetchone()[0]

@@ -14,3 +14,5 @@ node_modules/
 .wrangler/
 .dev.vars
 cloud/worker/wrangler.toml
+# your own phone/Tailscale notes: names your devices and addresses
+docs/phone.md

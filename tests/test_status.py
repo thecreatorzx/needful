@@ -25,7 +25,7 @@ def test_status_page_runs_checks_through_the_origin_guard_and_leaks_nothing(tmp_
     app.state.conn.commit()
     assert c.post("/status/check", headers={"origin": "http://evil.example"}).status_code == 403
     r = c.post("/status/check", headers=H)
-    assert r.status_code == 200 and "Check system" in r.text
+    assert r.status_code == 200 and "Sync and check now" in r.text
     assert "1 journals saved" in r.text and "ValueError at a.py:3 in f" in r.text
     assert "ollama" in r.text and "not reachable (URLError)" in r.text  # fails soft, error TYPE only
     assert "SECRET" not in r.text
@@ -182,3 +182,21 @@ def test_phone_file_warning_clears_after_an_import_even_though_aw_sync_touches_t
     assert not warn()                               # same file time even though it is newer than the job's start stamp
     os.utime(f, (1797000600, 1797000600))          # Syncthing delivers a newer phone file
     assert warn()
+
+
+def test_navigation_has_three_main_items_and_a_more_menu_on_the_laptop_pages_and_the_phone_shell(tmp_path):
+    import re
+    from pathlib import Path
+    s, app, c = make(tmp_path)
+    main = ["Do", "Learn", "Journal"]
+    for path, lit_more in (("/", False), ("/journal", False), ("/week", True), ("/timeline", True), ("/status", True), ("/about", True)):
+        html = c.get(path).text
+        nav = re.search(r'<nav class="tabs">(.*?)</nav>', html, re.S).group(1)
+        top = re.findall(r"<a [^>]*>([^<]+)</a>", nav.split("<details")[0])
+        menu = re.findall(r"<a [^>]*>([^<]+)</a>", nav.split("<details")[1])
+        assert top == main and menu == ["Week", "Timeline", "Status", "Review queue", "Privacy ledger", "My model", "Appearance", "Setup and About me"], path
+        assert ("data-active" in nav) is lit_more, path
+    shell = Path("cloud/app/index.html").read_text(encoding="utf-8")
+    nav = re.search(r'<nav class="tabs".*?</nav>', shell, re.S).group(0)
+    assert re.findall(r'data-tab="(\w+)"', nav.split("<details")[0]) == ["do", "learn", "journal"]
+    assert re.findall(r'data-tab="(\w+)"', nav.split("<details")[1]) == ["week", "timeline", "status", "review", "privacy", "model", "appearance", "about"]

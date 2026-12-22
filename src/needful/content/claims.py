@@ -149,6 +149,73 @@ def page_links(html: str, base: str) -> set[str]:
     return out
 
 
+# ---- finding the link for claims that were stored without one (older items, before the routine saved links) -----------------
+
+_BLOCK = re.compile(r"(?i)</?(?:p|li|div|td|th|tr|blockquote|h[1-6]|section|article|ul|ol|table|br)\b[^>]*>")
+BLOCK_MAX = 700   # a paragraph longer than this is not "the sentence that holds the figure"
+
+
+def find_claim_link(html: str, base: str, own: str, figure: str, claim: str) -> str | None:
+    """The one outside https link in the paragraph that holds the claim's figure and at least two of its words. Deterministic and
+    strict: no such paragraph, or more than one different outside link in it, means None (no link is better than a wrong one). The
+    normal check afterwards still confirms the link is on the article page and the figure is on the linked page."""
+    for chunk in _BLOCK.split(html[:3_000_000]):
+        if "<a" not in chunk.lower():
+            continue
+        text = plain_text(chunk)
+        if not text or len(text) > BLOCK_MAX or not found(text, figure, claim):
+            continue
+        p = _Links()
+        try:
+            p.feed(chunk)
+            p.close()
+        except Exception:  # noqa: BLE001
+            continue
+        outside = {}
+        for h in p.hrefs:
+            u = urljoin(base, h.strip())
+            sp = urlsplit(u)
+            host = sp.hostname or ""
+            if sp.scheme != "https" or not host or registrable(host) == own or host.lower() in ARCHIVES or len(u) > 500:
+                continue
+            outside[canon_link(u)] = u
+        if len(outside) == 1:
+            return next(iter(outside.values()))
+    return None
+
+
+def backfill_links(conn, fetcher, now: datetime, max_items: int = 8) -> dict:
+    """Once per stored article that has claims without a link: read the article page again and fill in cited_url where
+    find_claim_link is sure. Nothing is overwritten; an article is tried only once (marker in app_kv)."""
+    st = {"items": 0, "linked": 0, "claims": 0}
+    if fetcher is None:
+        return st
+    rows = conn.execute("SELECT DISTINCT c.item_id FROM item_claim c WHERE c.cited_url IS NULL AND c.status='unchecked' "
+                        "AND NOT EXISTS (SELECT 1 FROM app_kv k WHERE k.name='claimlink:' || c.item_id) LIMIT ?", (max_items,)).fetchall()
+    for r in rows:
+        iid = r["item_id"]
+        it = conn.execute("SELECT url, domain FROM item WHERE id=?", (iid,)).fetchone()
+        if not it or not it["url"]:
+            continue
+        res = fetcher.get(it["url"])
+        if not (res and res.get("ok") and res.get("body")):
+            continue   # unreachable: no marker, tried again on a later run
+        st["items"] += 1
+        html = res["body"].decode("utf-8", "replace")
+        own = registrable(it["domain"] or urlsplit(it["url"]).hostname or "")
+        found_any = 0
+        for c in conn.execute("SELECT idx, claim, figure FROM item_claim WHERE item_id=? AND cited_url IS NULL AND status='unchecked'", (iid,)).fetchall():
+            link = find_claim_link(html, it["url"], own, c["figure"], c["claim"])
+            if link:
+                conn.execute("UPDATE item_claim SET cited_url=? WHERE item_id=? AND idx=? AND cited_url IS NULL", (link, iid, c["idx"]))
+                found_any += 1
+        st["claims"] += found_any
+        st["linked"] += 1 if found_any else 0
+        conn.execute("INSERT OR REPLACE INTO app_kv(name, value, at) VALUES (?, ?, ?)", (f"claimlink:{iid}", str(found_any), now.isoformat(timespec="seconds")))
+    conn.commit()
+    return st
+
+
 # ---- matching --------------------------------------------------------------------------------------------------------
 
 def _norm(t: str) -> str:
@@ -222,7 +289,8 @@ def _other_digests(conn, item_id: int, days: int = 3) -> list[tuple[str, str]]:
 
 
 def run(conn, fetcher, now: datetime, max_fetch: int = FETCH_PER_RUN) -> dict:
-    """fetcher=None skips every page read (no personal contact set); only the library note 'also_reported' is made."""
+    """fetcher=None skips every page read (no personal contact set); only the library note 'also_reported' is made.
+    """
     st = {k: 0 for k in ("confirmed", "not_found", "inconclusive", "link_not_on_page", "also_reported", "unreachable", "unreadable", "fetched")}
     cutoff = (now - timedelta(hours=RETRY_HOURS)).isoformat(timespec="seconds")
     rows = conn.execute("SELECT item_id, idx, claim, figure, cited_url, status, tries FROM item_claim WHERE "

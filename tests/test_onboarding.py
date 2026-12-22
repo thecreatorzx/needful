@@ -67,7 +67,7 @@ def test_target_and_anchor_unlock_do_and_skip_leaves_fields_empty(tmp_path):
     assert profile.store.areas(conn)["dsa"]["weekly_hours_target"] == 5
     # lunch has no time yet, evening has: that is enough for Do
     assert profile.onboarding.missing(conn) == [] and profile.onboarding.ready(conn)
-    assert "Finish setup" not in c.get("/").text.split("<main>")[1]  # the card is gone (the banner is outside <main>)
+    assert "Finish setup" not in c.get("/").text.split("<main", 1)[1]  # the card is gone (the banner is outside <main>)
     assert "Finish setup" in c.get("/").text  # banner stays until the last step is done
 
 

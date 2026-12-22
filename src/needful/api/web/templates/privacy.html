@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Privacy{% endblock %}
+{% block body %}
+<h1>Privacy ledger</h1>
+{% for line in led.never %}<p class="lead">{{ line }}</p>{% endfor %}
+<p class="hint">What left this laptop in the last {{ led.days|length }} days: counts, kinds, host names and sizes only. Never your words, titles or page addresses.</p>
+{% for d in led.days if d.sent or d.fetched %}
+<h2>{{ d.date }}</h2>
+{% if d.sent %}<div class="scroll"><table>
+  <tr><th>Sent to</th><th>What</th><th>Times</th><th>Size</th></tr>
+  {% for r in d.sent %}<tr><td>{{ r.host }}</td><td>{{ r.purpose }}</td><td>{{ r.count }}</td><td>{% if r.kb >= 1024 %}{{ (r.kb / 1024)|round(1) }} MB{% else %}{{ r.kb }} KB{% endif %}</td></tr>{% endfor %}
+</table></div>{% endif %}
+{% if d.fetched %}<div class="scroll"><table>
+  <tr><th>Fetched from (public pages)</th><th>Requests</th></tr>
+  {% for r in d.fetched %}<tr><td>{{ r.host }}</td><td>{{ r.count }}</td></tr>{% endfor %}
+</table></div>{% endif %}
+{% else %}<p>Nothing was sent or fetched in this time.</p>{% endfor %}
+{% endblock %}

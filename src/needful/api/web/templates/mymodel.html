@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}My model{% endblock %}
+{% block body %}
+<h1>My model</h1>
+{% if message %}<p><strong>{{ message }}</strong></p>{% endif %}
+<h2>How many Learn cards of each kind</h2>
+<p class="hint">Out of a batch. The rule: each number 0 to {{ m.limits.each_max }}, together {{ m.limits.total_min }} to {{ m.limits.total_max }}, and at least {{ m.limits.slot3_min }} for "Outside your areas" (so the feed does not shrink to what you already do).</p>
+<form method="post" action="/model/quotas" class="rate">
+  {% for q in m.quotas %}<p><label>{{ q.name }} <input type="number" name="q{{ q.slot }}" min="0" max="{{ m.limits.each_max }}" value="{{ q.value }}" required></label></p>{% endfor %}
+  <p class="quota-total" id="quota-total" role="status">Total now: {{ m.quotas|sum(attribute='value') }} (allowed {{ m.limits.total_min }} to {{ m.limits.total_max }})</p>
+  <button>Save</button>
+</form>
+<script>
+(function () {   // live total: the same sum the server checks on Save
+  var f = document.querySelector('form[action="/model/quotas"]'), t = document.getElementById("quota-total");
+  if (!f || !t) return;
+  var lo = {{ m.limits.total_min }}, hi = {{ m.limits.total_max }};
+  function upd() {
+    var n = 0; f.querySelectorAll('input[type=number]').forEach(function (i) { n += parseInt(i.value, 10) || 0; });
+    var bad = n < lo || n > hi;
+    t.textContent = "Total now: " + n + " (allowed " + lo + " to " + hi + ")" + (bad ? ": outside the allowed range" : "");
+    t.classList.toggle("over", bad);
+  }
+  f.addEventListener("input", upd);
+})();
+</script>
+<h2>What it has learned</h2>
+{% for title, noun, group in (("Sources", "source", m.sources), ("Areas", "area", m.areas)) %}
+<h3>{{ title }}</h3>
+{% if group.help or group.not %}<ul>
+  {% for x in group.help %}<li>{{ x.name }}: tends to help ({{ x.count }} answers)</li>{% endfor %}
+  {% for x in group.not %}<li>{{ x.name }}: tends not to ({{ x.count }} answers)</li>{% endfor %}
+</ul>{% else %}<p>Nothing yet: a {{ noun }} is ranked after 3 answers.</p>{% endif %}
+{% endfor %}
+<form method="post" action="/model/reset" class="card danger-zone">
+  <label><input type="checkbox" name="confirm" value="yes"> Yes, forget everything learned so far ({{ m.learned_rows }} saved preferences)</label>
+  <button class="danger">Reset learned preferences</button>
+</form>
+<h2>Source trust tiers (set in config.yaml, read-only here)</h2>
+<ul>{% for name, hosts in m.tiers.items() %}<li><strong>{{ name|capitalize }}:</strong> {{ hosts|join(', ') or 'none' }}</li>{% endfor %}</ul>
+<h2>Do settings (read-only)</h2>
+<ul>{% for k, v in m.do.items() %}<li>{{ k }}: {{ v }}</li>{% endfor %}</ul>
+<p class="hint">Do is quiet on low-mood days: that rule is built in and cannot be changed here.</p>
+{% endblock %}

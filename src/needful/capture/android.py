@@ -12,6 +12,25 @@ from needful.capture import ingest
 log = logging.getLogger("needful.android")
 
 
+class Memo:
+    """Wraps an ActivityWatch client for ONE check: the same buckets / events question is asked once, however many parts need it
+    (Check system used to fetch the phone buckets three times, which cost most of its 44 seconds)."""
+
+    def __init__(self, client):
+        self._c, self._b, self._e = client, None, {}
+
+    def buckets(self):
+        if self._b is None:
+            self._b = self._c.buckets()
+        return self._b
+
+    def events(self, bid, start, end):
+        k = (bid, start, end)
+        if k not in self._e:
+            self._e[k] = self._c.events(bid, start, end)
+        return self._e[k]
+
+
 def probe(client, cfg: dict, now: datetime | None = None) -> dict:
     """What the synced phone buckets look like, so the field names in config can be fixed without guessing."""
     a = cfg.get("android") or {}
@@ -26,11 +45,14 @@ def probe(client, cfg: dict, now: datetime | None = None) -> dict:
             fields |= {str(k) for k in (e.get("data") or {})}
             if e.get("timestamp") and (last is None or e["timestamp"] > last):
                 last = e["timestamp"]
-    # every bucket on this ActivityWatch (type, event count, field NAMES only): shows whether any bucket carries a site/url
+    # every bucket (type, event count, field NAMES only): shows whether any bucket carries a site/url. The laptop's own window and afk
+    # buckets are skipped: they hold the most events, nothing about them is checked here, and they were most of this call's time.
     per_bucket = []
     all_b = client.buckets()
     for bid in sorted(all_b):
         meta = all_b[bid] if isinstance(all_b[bid], dict) else {}
+        if bid not in ids and meta.get("type") in ("currentwindow", "afkstatus"):
+            continue
         ev = client.events(bid, lo, now + timedelta(hours=1))
         names = sorted({str(k) for e in ev for k in (e.get("data") or {})})
         per_bucket.append((bid, str(meta.get("type") or "?"), len(ev), names))
@@ -85,8 +107,12 @@ def audit(client, cfg: dict, now: datetime | None = None) -> dict:
             for e in ev:
                 web_n += 1
                 web_site += domain_of(e.get("data") or {}) is not None
-            old = client.events(bid, now - timedelta(days=60), now + timedelta(hours=1))
-            web_first = min((e["timestamp"] for e in old if e.get("timestamp")), default=None)
+            made = all_b[bid].get("created") if isinstance(all_b[bid], dict) else None
+            if made:   # the bucket's own creation time: no 60-day event pull
+                web_first = min(filter(None, [web_first, str(made)]))
+            else:
+                old = client.events(bid, now - timedelta(days=60), now + timedelta(hours=1))
+                web_first = min((e["timestamp"] for e in old if e.get("timestamp")), default=web_first)
         elif typ not in ("media.playback", "os.lockscreen.unlocks"):
             warn.append(("WARN", f"phone bucket {bid} has the unknown type {typ}: it is not used"))
     if ids and not any(r[2] == "app time" for r in roles):

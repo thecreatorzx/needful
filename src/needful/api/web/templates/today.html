@@ -19,6 +19,8 @@
 {% if plan.message %}<div class="card"><p>{{ msgs.get(plan.message, '') }}</p>
 {% if plan.state == 'finish_setup' %}<p><a href="/setup">Continue setup</a></p>{% endif %}</div>{% endif %}
 {% if plan.stale_note %}<p class="hint">{{ plan.stale_note }}</p>{% endif %}
+{% set open_n = plan.actions|length %}{% set done_n = answers|length %}{% set open_answered = plan.actions|selectattr('key', 'in', answers)|list|length %}{% set total_n = [done_n, [3, open_n + done_n - open_answered]|min]|max %}
+{% if total_n %}<progress max="{{ total_n }}" value="{{ done_n }}" aria-label="{{ done_n }} of {{ total_n }} actions answered today"></progress><p class="hint">{{ done_n }} of {{ total_n }} answered today</p>{% endif %}
 {% if answers %}<p class="hint">Answered today: {{ answers|length }}. Done, not now and not relevant actions step aside for the next best one.</p>{% endif %}
 {% for a in plan.actions %}
 {% set ans = answers.get(a.key) %}

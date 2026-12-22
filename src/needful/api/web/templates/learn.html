@@ -11,15 +11,21 @@
 </div>
 {% else %}
 <div class="feedbar">
+  <progress id="dayline" max="1" value="0" hidden></progress>
   <p id="progress" class="hint" aria-live="polite"></p>
   <div class="viewswitch" role="group" aria-label="View">
     <button type="button" id="v-snap" aria-pressed="false">Snap</button>
     <button type="button" id="v-flow" aria-pressed="false">Flow</button>
   </div>
 </div>
+<div id="recalls" class="recalls" hidden></div>
 <div id="feed" class="feed" tabindex="-1"></div>
 <noscript><p>The Learn feed needs JavaScript.</p></noscript>
-<form id="more" method="post" action="/learn/more" hidden><button>Load more</button></form>
+<div class="feedend" id="feedend"><div class="skel" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+<p id="finished" class="lead" hidden>You have finished today's cards.</p>
+<p id="loadnote" class="hint" role="status" aria-live="polite"></p>
+<button id="retry" type="button" class="alt" hidden>Try again</button>
+</div>
 <script type="module" src="/static/feed-page.js"></script>
 {% endif %}
 {% endblock %}

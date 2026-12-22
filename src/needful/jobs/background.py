@@ -38,3 +38,30 @@ def start(fn, minutes: float) -> threading.Event | None:
 
     threading.Thread(target=loop, daemon=True, name="needful-background-jobs").start()
     return stop
+
+
+def start_poller(peek, fire, seconds: float) -> threading.Event | None:
+    """Every `seconds` seconds asks peek() (one tiny cloud request: is a phone action waiting?) and calls fire() (the real cloud sync) only
+    when it says yes. This is what makes a journal saved on the phone reach the laptop in seconds instead of minutes. 0 switches it off.
+    A failed peek (offline, no cloud) is logged by type at the first failure and then every 40th, so a long outage is not a wall of lines."""
+    if not seconds or seconds <= 0:
+        return None
+    stop = threading.Event()
+    claude_log.note("fast_poll_started", seconds=int(seconds))
+
+    def loop():
+        failed = 0
+        while not stop.wait(seconds):
+            try:
+                if peek():
+                    claude_log.note("fast_sync")
+                    fire()
+                failed = 0
+            except Exception as e:  # noqa: BLE001
+                failed += 1
+                if failed == 1 or failed % 40 == 0:
+                    claude_log.error("fast_poll_failed", e)
+                    claude_log.note("fast_poll_failures", count=failed)
+
+    threading.Thread(target=loop, daemon=True, name="needful-fast-poll").start()
+    return stop

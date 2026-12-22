@@ -194,3 +194,13 @@ def test_a_lock_left_by_a_dead_process_is_freed_but_a_live_one_is_respected(tmp_
             assert second is False  # this very process is alive: a second run must wait
         assert runner.lock_holder(lock)[0] == os.getpid()
     assert not lock.exists() and runner.lock_holder(lock) is None
+
+
+def test_a_success_in_the_future_does_not_block_the_job():
+    """The clock moved back (timezone change, clock fix): a last_success after `now` must not count as fresh."""
+    from datetime import datetime
+    from needful.jobs import runner
+    now = datetime(2026, 12, 16, 12, 0)
+    assert runner.is_due({"last_success": "2026-12-31T12:00:00"}, now, 3)
+    assert not runner.is_due({"last_success": "2026-12-16T11:59:00"}, now, 3)
+    assert runner.is_due({"last_success": "2026-12-16T11:00:00"}, now, 3)

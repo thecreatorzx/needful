@@ -162,3 +162,9 @@ def test_learn_more_command_adds_a_batch_and_status_check_saves_a_snapshot(tmp_p
     assert "snap-check" in snap and snap["snap-check"]["summary"] and snap["snap-check"]["rows"]
     json.dumps(snap)
     assert "SECRET" not in json.dumps(snap["snap-check"])
+
+
+def test_phonedata_sync_command_asks_for_a_forced_import_once(tmp_path):
+    app, c, _ = real_app(tmp_path)
+    assert real_run(app, "phonedata.sync", {}) == ("done", "ok")
+    assert app.state.force_phone_sync is True          # taken by the next job run, which re-reads ActivityWatch

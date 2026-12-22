@@ -1,17 +1,14 @@
 // The renderer's pure helpers (the gate, progress text). The DOM part is checked by hand on the first laptop run.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { firstOpen, isLocked, progressText } from "../src/needful/api/web/static/feed.js";
+import { firstOpen, progressText } from "../src/needful/api/web/static/feed.js";
 
 const P = (...states) => states.map((state) => ({ state }));
 
-test("the gate: posts after the first open one are locked, everything opens when all are done", () => {
-  const posts = P("done", "open", "open", "open");
-  assert.equal(firstOpen(posts), 1);
-  assert.deepEqual([0, 1, 2, 3].map((i) => isLocked(posts, i)), [false, false, true, true]);
+test("no card waits for another: the first open card is found only for the finished line", () => {
+  assert.equal(firstOpen(P("done", "open", "open", "open")), 1);
   assert.equal(firstOpen(P("done", "skipped")), -1);
-  assert.deepEqual([0, 1].map((i) => isLocked(P("done", "skipped"), i)), [false, false]);
-  assert.equal(isLocked(P("skipped", "open", "open"), 1), false); // a skipped post does not hold the gate
+  assert.equal(firstOpen(P("skipped", "open", "open")), 1);
 });
 
 test("progress text", () => {

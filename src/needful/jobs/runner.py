@@ -14,6 +14,8 @@ from pathlib import Path
 from typing import Callable
 
 from needful import claude_log
+from needful.jobs import system
+from . import system
 from needful.logs import describe
 
 log = logging.getLogger("needful.jobs")
@@ -25,7 +27,7 @@ class Job:
     name: str
     fn: Callable  # fn(ctx: dict)
     max_age_minutes: int
-    gpu: bool = False
+    gpu: bool | Callable[[dict], bool] = False   # heavy: waits on battery or a busy GPU; a function of ctx decides per run (e.g. only when a local model is on)
 
 
 @dataclass
@@ -91,12 +93,14 @@ def file_lock(path: Path):
 def is_due(state, now: datetime, max_age: int) -> bool:
     if state is None or not state["last_success"]:
         return True
-    return now - datetime.fromisoformat(state["last_success"]) >= timedelta(minutes=max_age)
+    age = now - datetime.fromisoformat(state["last_success"])
+    # A success stamped in the FUTURE (the clock or timezone moved back: travel, a clock fix) is not fresh: the job runs now and restamps itself.
+    return age < timedelta(0) or age >= timedelta(minutes=max_age)
 
 
 JOB_LINES = {"aw_sync": "Importing the phone's ActivityWatch data (aw-sync)",
              "ingest_tracker": "Reading ActivityWatch",
-             "label_unknown": "Labelling new apps and sites with the local model (about 15 s each)",
+             "label_unknown": "Labelling new apps and sites with the local model (several per request)",
              "fuse_recent": "Placing your journal against the tracker",
              "compute_needs": "Recomputing needs",
              "fetch_content": "Reading your approved feeds",
@@ -105,8 +109,31 @@ JOB_LINES = {"aw_sync": "Importing the phone's ActivityWatch data (aw-sync)",
              "sync_cloud": "Syncing with your phone through your cloud"}
 
 
+SLOW_JOB_SECONDS = 20
+
+
+def _phone_pass(jobs: list[Job], ctx: dict, conn=None) -> None:
+    """Runs the phone-command job once more (it is quick when nothing is waiting). Never raises."""
+    for j in jobs:
+        if j.name == "sync_cloud":
+            try:
+                j.fn(ctx)
+                claude_log.note("between_jobs_sync")
+            except Exception as e:  # noqa: BLE001
+                if conn is not None:
+                    conn.rollback()   # drop what the failed pass left half-written, as the main loop does
+                claude_log.error("between_jobs_sync_failed", e)
+            return
+
+
 def run_due(conn: sqlite3.Connection, jobs: list[Job], now: datetime, env: Env, lock_path: Path,
             ctx: dict, overrides: dict | None = None) -> dict[str, str]:
+    with system.background_priority():   # the jobs' own CPU work yields to whatever the user is doing in the foreground
+        return _run_due(conn, jobs, now, env, lock_path, ctx, overrides)
+
+
+def _run_due(conn: sqlite3.Connection, jobs: list[Job], now: datetime, env: Env, lock_path: Path,
+             ctx: dict, overrides: dict | None = None) -> dict[str, str]:
     """Returns {job: ran | fresh | skipped_battery | skipped_gpu | failed | locked}."""
     result: dict[str, str] = {}
     with file_lock(lock_path) as got:
@@ -119,12 +146,13 @@ def run_due(conn: sqlite3.Connection, jobs: list[Job], now: datetime, env: Env, 
             if not is_due(state, now, max_age):
                 result[j.name] = "fresh"
                 continue
-            if j.gpu and env.on_battery():
+            heavy = j.gpu(ctx) if callable(j.gpu) else j.gpu
+            if heavy and env.on_battery():
                 result[j.name] = "skipped_battery"
                 log.info("job %s skipped: on battery", j.name)
                 claude_log.note("job_skipped", name=j.name, reason="battery")
                 continue
-            if j.gpu and env.gpu_busy():
+            if heavy and env.gpu_busy():
                 result[j.name] = "skipped_gpu"
                 log.info("job %s skipped: gpu busy", j.name)
                 claude_log.note("job_skipped", name=j.name, reason="gpu_busy")
@@ -150,4 +178,6 @@ def run_due(conn: sqlite3.Connection, jobs: list[Job], now: datetime, env: Env, 
                 claude_log.note("job_failed", name=j.name, seconds=time.time() - t0)
                 claude_log.error("job_failed", e)
             conn.commit()
+            if j.name != "sync_cloud" and time.time() - t0 > SLOW_JOB_SECONDS:
+                _phone_pass(jobs, ctx, conn)   # a slow job must not hold a phone action until the whole run is over
     return result

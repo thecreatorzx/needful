@@ -1,6 +1,7 @@
 """Client for the owner's own cloud server (the Cloudflare Worker). The token is read from the environment or the
 laptop's .env file, sent only as a Bearer header, and never logged. Only https (or localhost for development) is allowed."""
 import json
+import re
 import os
 import urllib.error
 import urllib.request
@@ -12,7 +13,9 @@ TIMEOUT = 20
 
 
 class CloudError(Exception):
-    """Carries a short code only (never the response body or the token)."""
+    """Carries a short code only (never the response body or the token). `reason` is the Worker's own fixed error text when it
+    is short and plain ("record too large"), else empty."""
+    reason = ""
 
 
 def token(root: Path | None = None, name: str = "NEEDFUL_CLOUD_TOKEN") -> str:
@@ -56,7 +59,13 @@ class Cloud:
             with self.opener(req, TIMEOUT) as r:
                 body = r.read(MAX_BYTES + 1)
         except urllib.error.HTTPError as e:
-            raise CloudError(f"http_{e.code}") from None
+            err = CloudError(f"http_{e.code}")
+            try:
+                why = str(json.loads(e.read(300)).get("error", ""))
+                err.reason = why if re.fullmatch(r"[a-z0-9 ]{1,40}", why) else ""
+            except Exception:
+                pass
+            raise err from None
         except Exception:
             raise CloudError("network") from None
         if len(body) > MAX_BYTES:

@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Review{% endblock %}
+{% block body %}
+<h1>Review queue</h1>
+{% if message %}<p><strong>{{ message }}</strong></p>{% endif %}
+<p class="hint">Episodes from the last {{ days }} days that the analysis was not sure about. Confirm keeps the area it guessed, or pick an area, or reject
+  an episode that is wrong. Only confirmed episodes count; rejected ones never count.</p>
+{% if not items %}<p class="empty">Nothing to review. When the analysis is unsure about an episode, it appears here.</p>{% endif %}
+{% for e in items %}
+<div class="card">
+  <p class="episode-title">{{ e.date }} {{ (e.start or '')[11:16] }}{% if e.end %}-{{ e.end[11:16] }}{% endif %} {{ e.activity or '(no text)' }} ·
+    {% if e.minutes is none %}duration unknown{% else %}{{ e.minutes }} min{% endif %}</p>
+  <p class="hint">{{ e.reason|capitalize }}{% if e.area_label %}: {{ e.area_label }}{% endif %}</p>
+  <div class="review-actions">
+    {% if e.area and e.area in areas %}
+    <form method="post" action="/review/confirm"><input type="hidden" name="episode_id" value="{{ e.id }}"><button>Confirm {{ e.area_label }}</button></form>
+    {% endif %}
+    <form method="post" action="/review/reject"><input type="hidden" name="episode_id" value="{{ e.id }}"><button>Reject</button></form>
+  </div>
+  <p class="area-label">Or choose another area</p>
+  <form method="post" action="/review/assign" class="area-pick">
+    <input type="hidden" name="episode_id" value="{{ e.id }}"><input type="hidden" name="back" value="review">
+    {% for k, a in areas.items() %}<button name="area" value="{{ k }}">{{ a.label }}</button>{% endfor %}
+  </form>
+</div>
+{% endfor %}
+<p><a href="/week">Back to Week</a></p>
+{% endblock %}

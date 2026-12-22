@@ -9,7 +9,7 @@ import worker from "./worker/index.js";
 
 export const TOKEN = "dev-owner-token-0123456789abcdef", LIBRARY_TOKEN = "dev-routine-token-0123456789abcdef";
 const APP = new URL("./app/", import.meta.url).pathname;
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".webmanifest": "application/manifest+json" };
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".woff2": "font/woff2", ".svg": "image/svg+xml", ".wav": "audio/wav", ".txt": "text/plain", ".webmanifest": "application/manifest+json" };
 const headers = Object.fromEntries(fs.readFileSync(path.join(APP, "_headers"), "utf8").split("\n").filter((l) => /^\s+\S+: /.test(l)).map((l) => l.trim().split(/: (.*)/s).slice(0, 2)));
 
 export function start(port = 0) {

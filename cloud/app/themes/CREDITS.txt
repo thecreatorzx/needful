@@ -1,0 +1,2 @@
+All Spider-Man art in this folder (web.svg, spidey-bust.svg, spidey-eyes.svg) was drawn for this app; no official art is used.
+Sounds are synthesised in theme.js with the Web Audio API (no sound files).

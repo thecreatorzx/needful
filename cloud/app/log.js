@@ -1,13 +1,19 @@
 // A small event log kept ON THE PHONE: what happened and when (sync rounds, connection changes, queued actions), so a problem can be
 // described exactly. Event names, counts and reason codes only: never journal text, tokens, keys or the passphrase.
-const KEY = "kv:log", MAX = 300;
+const KEY = "kv:log", MAX = 1000;
 
-export async function note(store, ev, detail = "", now = Date.now()) {
-  try {
-    const list = (await store.get(KEY)) || [];
-    list.push({ t: now, ev: String(ev).slice(0, 30), d: String(detail).slice(0, 80) });
-    await store.set(KEY, list.slice(-MAX));
-  } catch { /* a log must never break the app */ }
+// Writes go through ONE queue: two notes made at the same moment (app opened + page, sync + page) each read the list, add a line and save,
+// and the second save used to erase the first one's line.
+let queue = Promise.resolve();
+export function note(store, ev, detail = "", now = Date.now()) {
+  queue = queue.then(async () => {
+    try {
+      const list = (await store.get(KEY)) || [];
+      list.push({ t: now, ev: String(ev).slice(0, 30), d: String(detail).slice(0, 80) });
+      await store.set(KEY, list.slice(-MAX));
+    } catch { /* a log must never break the app */ }
+  });
+  return queue;
 }
 
 export async function read(store) { return (await store.get(KEY)) || []; }
@@ -28,7 +34,7 @@ export const SHIP_GAP = 30 * 60 * 1000, SHIP_CAP = 100;
 export async function plan(store, now = Date.now()) {
   const since = (await store.get("kv:log_sent_t")) || 0, fresh = (await read(store)).filter((e) => e.t > since);
   if (!fresh.length) return null;
-  const eventful = fresh.some((e) => e.ev !== "sync ok");
+  const eventful = fresh.some((e) => e.ev !== "sync ok" && e.ev !== "page");   // opening pages never triggers a send by itself
   if (!eventful && now - ((await store.get("kv:log_sent_at")) || 0) < SHIP_GAP) return null;
   const entries = fresh.slice(-SHIP_CAP);
   return { entries, upto: entries[entries.length - 1].t };

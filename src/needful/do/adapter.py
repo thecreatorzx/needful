@@ -22,7 +22,7 @@ def build_inputs(conn, today: date, areas: dict, cfg: dict) -> dict:
                   for k, a in areas.items()},
         "anchors": store.anchors(conn),
         "quiet": {"start": vals.get("routine.quiet_start", ""), "end": vals.get("routine.quiet_end", "")},
-        "needs": {"enough": needs["enough"], "coverage_days": needs["coverage_days"],
+        "needs": {"enough": needs["enough"], "coverage_days": needs["coverage_days"], "min_days": needs["min_days"],
                   "rows": {k: {"gap": r["gap"], "weight": r["weight"]} for k, r in needs["rows"].items()}},
         "mood": {"days": moods, "mean_feeling": feel},
         "commitments": [{"id": r["id"], "text": r["text"], "due_date": r["due_date"]}

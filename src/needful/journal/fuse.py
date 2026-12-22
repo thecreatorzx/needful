@@ -8,6 +8,8 @@ import math
 import re
 from datetime import date, datetime, time, timedelta
 
+from needful import blocklist
+
 # Friendly names for tracker rows, so a row says "VS Code" and not "Code.exe". Names only: no category is implied.
 # Add or change entries under fusion.app_names in config.yaml (keys are lower-case program or package names).
 APP_NAMES = {
@@ -322,6 +324,8 @@ def day_check(conn, day: date) -> dict:
 def timeline(conn, day: date) -> dict:
     eps = [dict(r) for r in conn.execute(
         "SELECT * FROM episode WHERE date=? ORDER BY COALESCE(start,'9999'), id", (day.isoformat(),))]
+    for e in eps:
+        e["activity"] = blocklist.scrub(e["activity"])   # a blocked site name never reaches the page or the phone, whatever is stored
     merged = [e for e in eps if is_merged(e)]
     eps = [e for e in eps if not is_merged(e)]
     return {"placed": [e for e in eps if e["start"]], "unplaced": [e for e in eps if not e["start"]],

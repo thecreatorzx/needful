@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 230">
+  <g stroke="#0b0d12" stroke-linejoin="round" stroke-linecap="round">
+    <!-- shoulders and arms -->
+    <path d="M6 230 C8 182 46 160 110 158 C174 160 212 182 214 230 Z" fill="#1d3f9f" stroke-width="5"/>
+    <path d="M24 214 C30 188 54 172 84 166 M196 214 C190 188 166 172 136 166" fill="none" stroke-width="2.5" opacity=".55"/>
+    <!-- chest -->
+    <path d="M66 230 C68 190 86 168 110 166 C134 168 152 190 154 230 Z" fill="#c4161c" stroke-width="4.5"/>
+    <path d="M110 166 L110 230 M110 180 L84 230 M110 180 L136 230" fill="none" stroke-width="2.2"/>
+    <path d="M84 186 Q110 198 136 186 M76 206 Q110 220 144 206 M71 226 Q110 240 149 226" fill="none" stroke-width="2"/>
+    <path d="M110 188 l-5.5 12 -15 8 15 3.5 5.5 15 5.5 -15 15 -3.5 -15 -8 z" fill="#0b0d12" stroke-width="1.5"/>
+    <!-- neck -->
+    <path d="M90 150 L130 150 L136 168 L84 168 Z" fill="#a3151b" stroke-width="4"/>
+    <!-- mask -->
+    <path d="M110 18 C150 18 170 52 168 92 C166 128 140 156 110 158 C80 156 54 128 52 92 C50 52 70 18 110 18 Z" fill="#c4161c" stroke-width="5.5"/>
+    <!-- shading on the shadow side: short ink hatching -->
+    <g fill="none" stroke-width="2.2" opacity=".5"><path d="M150 104 L162 98 M148 116 L160 108 M144 128 L156 120 M138 138 L148 130 M130 146 L138 140"/></g>
+    <!-- web lines: heavy radials, finer arcs -->
+    <g fill="none">
+      <path stroke-width="3" d="M110 20 L110 158 M110 90 L56 66 M110 90 L164 66 M110 90 L58 116 M110 90 L162 116 M110 90 L74 146 M110 90 L146 146 M110 90 L82 30 M110 90 L138 30"/>
+      <path stroke-width="1.8" d="M62 52 Q110 40 158 52 M54 76 Q110 62 166 76 M53 100 Q110 90 167 100 M60 124 Q110 118 160 124 M80 146 Q110 142 140 146"/>
+    </g>
+    <!-- eye sockets (the lenses are a separate layer so they can squint) -->
+    <path d="M56 84 C66 66 96 66 106 92 C98 110 68 114 56 84 Z" fill="#0b0d12" stroke-width="4"/>
+    <path d="M164 84 C154 66 124 66 114 92 C122 110 152 114 164 84 Z" fill="#0b0d12" stroke-width="4"/>
+  </g>
+</svg>

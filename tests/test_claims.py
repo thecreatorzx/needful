@@ -230,3 +230,62 @@ def test_the_connection_goes_to_the_address_that_was_checked_not_to_a_second_loo
     with pytest.raises(urllib.error.URLError):                                        # the next answer is private: refused outright
         conn2.connect()
     assert len(connected) == 1
+
+
+def test_label_model_is_optional_and_the_cpu_probe_never_raises():
+    from needful import config
+    from needful.jobs import system
+    assert config.load().cfg["ollama"]["label_model"] is None
+    assert system.cpu_percent(sample_seconds=0, times=lambda: None) is None
+    seq = iter([(100, 1000), (150, 2000)])
+    assert system.cpu_percent(sample_seconds=0, times=lambda: next(seq), sleep=lambda s: None) == 95      # 50 idle ticks of 1000
+    with system.background_priority():
+        pass
+
+
+# ---- backfill: claims stored without a link get one from the article's own paragraph ----
+BCL = {"text": "The repo rate stays at 6.5% this quarter amid inflation worries", "figure": "6.5%", "cited_url": None}
+
+
+def para(inner):
+    return f"<html><body><p>Intro words.</p><p>{inner}</p></body></html>"
+
+
+def test_backfill_takes_the_single_outside_link_in_the_paragraph_that_holds_the_figure_then_the_normal_check_confirms():
+    c = mem()
+    iid = add(c, [BCL])
+    html = para('According to <a href="https://stats.example/report?utm_source=x">the RBI report</a>, the repo rate stays at 6.5% this quarter amid inflation worries.')
+    f = FakeFetcher({ART: html, "https://stats.example/report?utm_source=x": PAGE})
+    st = claims.backfill_links(c, f, NOW)
+    assert st == {"items": 1, "linked": 1, "claims": 1}
+    assert c.execute("SELECT cited_url FROM item_claim").fetchone()[0].startswith("https://stats.example/report")
+    claims.run(c, f, NOW)
+    assert status(c)["status"] == "confirmed"
+    # one try per article: a second pass does not fetch the article again
+    f2 = FakeFetcher({})
+    claims.backfill_links(c, f2, NOW)
+    assert f2.calls == [] and iid
+
+
+def test_backfill_is_strict_two_outside_links_the_own_site_or_a_different_paragraph_give_no_link():
+    c = mem()
+    add(c, [BCL])
+    two = para('The repo rate stays at 6.5% this quarter amid inflation worries (<a href="https://a.example/x">a</a>, <a href="https://b.example/y">b</a>).')
+    own = para('The repo rate stays at 6.5% this quarter amid inflation worries, <a href="https://blog.example/other">earlier post</a>.')
+    elsewhere = '<p>The repo rate stays at 6.5% this quarter amid inflation worries.</p><p><a href="https://a.example/x">source</a></p>'
+    for html in (two, own, elsewhere):
+        c.execute("DELETE FROM app_kv WHERE name LIKE 'claimlink:%'")
+        st = claims.backfill_links(c, FakeFetcher({ART: html}), NOW)
+        assert st["claims"] == 0, html
+    assert c.execute("SELECT cited_url FROM item_claim").fetchone()[0] is None
+
+
+def test_backfill_leaves_an_unreachable_article_for_a_later_run_and_never_overwrites_a_link():
+    c = mem()
+    add(c, [BCL])
+    assert claims.backfill_links(c, FakeFetcher({}), NOW)["items"] == 0
+    assert c.execute("SELECT COUNT(*) FROM app_kv WHERE name LIKE 'claimlink:%'").fetchone()[0] == 0   # no marker: retried later
+    c.execute("UPDATE item_claim SET cited_url='https://kept.example/p'")
+    claims.backfill_links(c, FakeFetcher({ART: para('The repo rate stays at 6.5% this quarter amid inflation worries <a href="https://a.example/x">s</a>.')}), NOW)
+    assert c.execute("SELECT cited_url FROM item_claim").fetchone()[0] == "https://kept.example/p"
+    assert claims.backfill_links(c, None, NOW) == {"items": 0, "linked": 0, "claims": 0}

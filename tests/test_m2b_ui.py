@@ -233,7 +233,7 @@ def test_status_buttons_report_live_progress_and_the_finish_time(tmp_path):
     c = make(tmp_path)
     assert c.get("/status/progress").json() == {"running": False, "task": None, "line": "", "elapsed": 0}
     page = c.get("/status").text
-    assert 'id="live"' in page and "/status/progress" in page and page.count('class="job"') == 2
+    assert 'id="live"' in page and "/status/progress" in page and page.count('class="job"') == 1
     r = c.post("/status/check", headers={"origin": "http://127.0.0.1:8765"})
     assert r.status_code == 200 and "finished in" in r.text
     j = c.get("/status/progress").json()

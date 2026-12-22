@@ -4,9 +4,22 @@
 <h1>Week ending {{ n.days[-1] }}</h1>
 {% if message %}<p><strong>{{ message }}</strong></p>{% endif %}
 <form method="get" action="/week"><input type="date" name="date" value="{{ day }}" required> <button>Show</button></form>
+<p><a href="/review">Review queue</a> (episodes the analysis was not sure about) · <a href="/privacy">Privacy ledger</a> · <a href="/model">My model</a></p>
 <p>{{ n.coverage_days }} of {{ n.window_days }} days have a journal.
   {% if not n.enough %}<strong>Not enough data yet: at least {{ n.min_days }} journaled days are needed before gaps are shown.</strong>
   Missing days are not counted as zero.{% endif %}</p>
+{% if n.enough %}{% set behind = n.rows.values()|rejectattr('gap', 'none')|selectattr('gap', 'gt', 0)|sort(attribute='gap', reverse=true)|list %}
+<p class="lead">{% if behind %}Behind your targets: {% for r in behind[:3] %}{{ r.label }} {{ '%.1f' % (r.gap / 60) }} h{{ ', ' if not loop.last }}{% endfor %}.{% else %}You are on track with every target this week.{% endif %}</p>{% endif %}
+<ul class="bars" aria-label="Hours done against the target for these days, by area">
+{% for k, r in n.rows.items() if r.target_scaled is not none and r.target_scaled > 0 %}{% set gh = (r.gap / 60) if r.gap is not none else 0 %}
+  <li class="{% if not n.enough %}bar-early{% elif gh >= 0.05 %}bar-behind{% else %}bar-ok{% endif %}">
+    <div class="bar-label"><span>{{ r.label }}</span><span>{{ '%.1f' % (r.actual / 60) }} of {{ '%.1f' % (r.target_scaled / 60) }} h</span></div>
+    <progress value="{{ '%.2f' % (r.actual / 60) }}" max="{{ '%.2f' % (r.target_scaled / 60) }}" aria-label="{{ r.label }}: {{ '%.1f' % (r.actual / 60) }} of {{ '%.1f' % (r.target_scaled / 60) }} hours"></progress>
+    <div class="bar-note">{% if not n.enough %}too early to judge{% elif gh >= 0.05 %}behind by {{ '%.1f' % gh }} h{% elif gh <= -0.05 %}on target, ahead by {{ '%.1f' % (-gh) }} h{% else %}on target{% endif %}</div>
+  </li>
+{% endfor %}
+</ul>
+<details class="fold"><summary>Details</summary><div class="fold-body">
 <div class="scroll"><table>
   <tr><th>Area</th><th>Done (h)</th><th>Target for these days (h)</th><th>Gap (h)</th><th>Share of shortfall</th></tr>
   {% for k, r in n.rows.items() %}
@@ -20,6 +33,7 @@
   {% endfor %}
 </table></div>
 <p>Only verified episodes count. A positive gap means behind target; a negative gap means ahead.</p>
+</div></details>
 
 <h2>Where the time went</h2>
 {% set cls_names = {'invest': 'Invest', 'maintain': 'Maintain', 'rest': 'Rest', 'drain': 'Drain (what you flagged)'} %}

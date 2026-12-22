@@ -137,3 +137,13 @@ CREATE TABLE IF NOT EXISTS command_log (id TEXT PRIMARY KEY, type TEXT, status T
 CREATE TABLE IF NOT EXISTS tracker_day_read (date TEXT PRIMARY KEY, read_at TEXT NOT NULL, ingest_version TEXT);   -- when each day was last read from ActivityWatch
 CREATE TABLE IF NOT EXISTS app_kv (name TEXT PRIMARY KEY, value TEXT NOT NULL, at TEXT);   -- small app facts, e.g. the last system check the phone asked for
 CREATE TABLE IF NOT EXISTS snapshot_state (id TEXT PRIMARY KEY, sha TEXT NOT NULL, at TEXT);
+
+-- M9/M10 (2026-12-16). Which sources and areas helped (Thompson sampling inside a Learn slot), and spaced recall of cards already read.
+CREATE TABLE IF NOT EXISTS learn_bandit (
+  kind TEXT NOT NULL CHECK (kind IN ('source','area')), key TEXT NOT NULL, alpha REAL NOT NULL, beta REAL NOT NULL, updated_at TEXT,
+  PRIMARY KEY (kind, key));
+CREATE TABLE IF NOT EXISTS recall (
+  id INTEGER PRIMARY KEY, pick_id INTEGER NOT NULL REFERENCES pick(id), step INTEGER NOT NULL, due TEXT NOT NULL,
+  question_id INTEGER REFERENCES quiz_question(id), correct INTEGER, answered_at TEXT, UNIQUE (pick_id, step));
+-- Learn reserve: cards already ranked and picked for today but not yet shown. The phone reveals them with Load more even when the laptop is off.
+CREATE TABLE IF NOT EXISTS pick_reserve (pick_id INTEGER PRIMARY KEY REFERENCES pick(id));

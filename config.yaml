@@ -1,7 +1,10 @@
 timezone: Asia/Kolkata
 day_start_hour: 4
 server: {host: 127.0.0.1, port: 8765, extra_hosts: []}  # extra_hosts: e.g. the Tailscale name, set in config.local.yaml
-ollama: {url: "http://localhost:11434", model: "llama3.1:8b", keep_alive: "2m", num_ctx: 4096}
+# label_model (optional): a smaller model for tracker labelling only, e.g. "llama3.2:3b" (run `ollama pull llama3.2:3b` first). The 8B model does not fit a 6 GB card
+# (logs showed 78% on the GPU, the rest on the CPU); a 3B model fits fully, so labelling is faster and keeps the CPU free. Journal analysis keeps `model`.
+# think: false turns off a reasoning model's thinking (needed for Nemotron 3.5 Bolt, which thinks by default); leave null for Llama.
+ollama: {url: "http://localhost:11434", model: "qwen3.5:4b", keep_alive: "2m", num_ctx: 4096, label_model: null, label_num_ctx: 2048, label_batch: 8, think: false}
 journal: {max_words: 1000, max_chars: 6000}  # about 1000 words; must fit ollama.num_ctx with the prompt and reply
 activitywatch: {url: "http://localhost:5600", enabled: false}  # true once ActivityWatch runs on the personal laptop
 # Phone usage: ActivityWatch-Android -> Syncthing -> aw-sync -> buckets "aw-watcher-android-synced-from-<phone>".
@@ -25,7 +28,8 @@ significance:
   weights: {scale: 0.15, magnitude: 0.15, potential: 0.10, novelty: 0.10, immediacy: 0.10, actionability: 0.15, positivity: 0.05, credibility: 0.20}
 # UNUSED since the Claude cloud routine replaced the owner-paid API design (nothing in src reads this block); kept until that design is dropped for good.
 claude: {sonnet_model: claude-sonnet-5-5, opus_model: claude-opus-5-5, daily_budget_usd: 1.0}
-bandit: {prior: [2, 2], mc_samples: 10000}
+bandit: {prior: [2, 2], mc_samples: 1000}   # Monte Carlo rounds for the logged pick probability; 10000 took 1.7 s per slot
+learn: {recall_days: [2, 10], recall_max: 3, hide_contradicted: true, reserve: 30, reshow_days: 14, reshow_max: 3, reshow_share: 0.1, queue_days: 30}   # recall: a finished card comes back after these many days, at most recall_max per day; reserve: the queue of ranked cards kept ready but hidden (survives days, dropped after 7) so the phone loads with the laptop off; reshow_*: cards that helped may return after reshow_days, up to reshow_max more times, as reshow_share of a batch
 novelty: {ema_alpha: 0.2}
 picks_enabled_from: null
 jobs: {}
@@ -35,7 +39,7 @@ fetch: {contact: null, feeds_file: feeds.yaml, max_item_age_days: 30, batch_size
 # cloud.url is your Cloudflare Worker address (https only). The token is NOT here: put NEEDFUL_CLOUD_TOKEN in the laptop .env file.
 cloud: {url: null}
 # Phone sync (Trip B): remote_commands false refuses every command from the phone (snapshots still go out). The passphrase is NOT here: put NEEDFUL_SYNC_PASSPHRASE in the laptop .env file.
-sync: {remote_commands: true, journal_days: 14}
+sync: {remote_commands: true, journal_days: 14, poll_seconds: 15}   # poll_seconds: how often the laptop asks the cloud if a phone action is waiting (0 = off)
 user_agent: null   # TODO: personal (non-work) contact, needed at M6
 # Learn reliability score (0-100): how far to trust a card's SOURCE and our summary, never a verdict that a claim is true.
 # Source points: primary 40, established 30, independent 20, anything else 10. A domain matches itself and its subdomains. Edit freely; no redeploy needed.
@@ -54,3 +58,5 @@ tracker:
   settle_hours: 24
   extra_days: 1
   blocked_terms: []
+# Temporary debugging file data/claude_logs.txt (laptop and phone events, counts only). Set to false to stop writing it; delete the file and scripts/claude_report.py when development is over.
+debug_log: true

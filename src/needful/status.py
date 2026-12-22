@@ -6,10 +6,11 @@ It never makes a model call: Ollama is only asked what is loaded (/api/ps).
 """
 import json
 import re
+import time
 import urllib.request
 from datetime import datetime
 
-from needful import db, logs
+from needful import claude_log, connections, db, logs
 from needful.capture import android
 from needful.capture.aw_client import AWClient
 
@@ -83,7 +84,7 @@ def _sync_folder(cfg: dict, conn) -> list[Row]:
         return pre + [("FAIL", "phone sync folder", "no .db file found inside it: copy the phone's ActivityWatch data there")]
     own = platform.node().lower()
     # The laptop's own ActivityWatch file is rewritten all day: it must not make an old phone file look fresh.
-    phone_files = [f for f in files if f.parent != root and f.parent.name.lower() != own] or files
+    phone_files = [f for f in files if f.parent != root and f.relative_to(root).parts[0].lower() != own] or files   # <folder>/<device>/<id>/x.db
     newest = max(phone_files, key=lambda f: f.stat().st_mtime)
     when = datetime.fromtimestamp(newest.stat().st_mtime)
     rows = pre + [("INFO", "phone sync folder", f"{len(files)} .db file(s), newest phone file changed {when:%Y-%m-%d %H:%M}, "
@@ -93,7 +94,7 @@ def _sync_folder(cfg: dict, conn) -> list[Row]:
     age_h = (datetime.now() - when).total_seconds() / 3600
     if age_h > 36:  # with automatic phone sync running, the file changes daily: a long silence means the sync stopped
         rows.append(("WARN", "phone sync folder", f"the newest phone file changed {age_h:.0f} hours ago: the phone may have "
-                     "stopped syncing (is Syncthing running on both devices, and the ActivityWatch app on the phone?)"))
+                     "stopped syncing (is Tailscale ON on the phone? Syncthing here only connects over it; is Syncthing running on both devices, and the ActivityWatch app on the phone?)"))
     for f in files:  # a -wal/-shm left from the OLD file is replayed over the new one: stale data or a corrupt read
         for suf in ("-wal", "-shm"):
             side = f.with_name(f.name + suf)
@@ -116,7 +117,7 @@ def _sync_folder(cfg: dict, conn) -> list[Row]:
         stale = when > done
     if stale:
         rows.append(("WARN", "phone sync folder", "the phone file changed after the last aw-sync run, so ActivityWatch "
-                     "does not have it yet: press 'Sync phone data now'"))
+                     "does not have it yet: press 'Sync and check now' (or 'Sync now' on the phone)"))
     return rows
 
 
@@ -125,7 +126,7 @@ def _activitywatch(cfg: dict, conn, now: datetime) -> list[Row]:
     if not aw.get("enabled"):
         return [("INFO", "activitywatch", "disabled in config (activitywatch.enabled)")]
     try:
-        client = AWClient(aw["url"])
+        client = android.Memo(AWClient(aw["url"]))   # one fetch per bucket for the whole check
         b = client.buckets()
     except Exception as e:  # noqa: BLE001
         return [("FAIL", "activitywatch", f"not reachable ({type(e).__name__}); is ActivityWatch running?")]
@@ -204,10 +205,25 @@ def _phone_sync(s, conn) -> list[Row]:
     return [("WARN" if err else "INFO", "phone sync", f"{snaps[0]} snapshot(s) sent; commands from the phone: {done}{last}{err}")]
 
 
+def log_problems(rows) -> None:
+    """One log line per FAIL or WARN row (its name only), so a count of problems always says which."""
+    for level, name, _ in rows:
+        if level in ("FAIL", "WARN"):
+            slug = re.sub(r"[^a-z0-9]+", "_", str(name).lower()).strip("_")[:30] or "row"
+            claude_log.note("status_row", level=level.lower(), name=slug if slug[0].isalpha() else "r_" + slug)
+
+
 def run_checks(s, conn, now: datetime | None = None, progress=None) -> list[Row]:
     now = now or datetime.now()
     say = progress or (lambda line: None)
     rows: list[Row] = []
+    took: dict[str, float] = {}   # seconds per step, logged as one line so a slow check can be traced to its step
+    mark = [time.perf_counter()]
+
+    def lap(name: str) -> None:
+        t = time.perf_counter()
+        took[name] = round(t - mark[0], 2)
+        mark[0] = t
     say("Checking the database")
     try:
         rows.append(("PASS", "database", f"{len(db.tables(conn))} tables, "
@@ -215,8 +231,10 @@ def run_checks(s, conn, now: datetime | None = None, progress=None) -> list[Row]
     except Exception as e:  # noqa: BLE001
         rows.append(("FAIL", "database", f"error ({type(e).__name__})"))
         return rows
+    lap("db")
     say("Checking background jobs")
     rows += _jobs(conn, now)
+    lap("jobs")
     say("Checking the log file")
     log = s.root / "data" / "logs" / "needful.log"
     try:
@@ -227,14 +245,24 @@ def run_checks(s, conn, now: datetime | None = None, progress=None) -> list[Row]
     except OSError as e:
         text = ""
         rows.append(("FAIL", "log file", f"not writable ({type(e).__name__})"))
+    lap("log")
     say("Checking Ollama (the local model)")
     rows += _ollama(s.cfg, text)
+    lap("ollama")
     say("Checking ActivityWatch and the phone data (reading bucket names and counts)")
     rows += _activitywatch(s.cfg, conn, now)
+    lap("aw")
     say("Checking the Learn feed")
     rows += _learn_feed(s, conn)
     rows += _library(s, conn)
+    lap("learn")
     rows += _phone_sync(s, conn)
+    lap("phone")
+    links = connections.collect(s.cfg, conn, now, fresh=True)   # the chain: laptop-cloud, Tailscale, Syncthing, phone file
+    rows += connections.rows(links)
+    connections.log_problems(links)
+    lap("links")
+    claude_log.note("status_steps", **took)
     return rows
 
 

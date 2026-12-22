@@ -41,13 +41,50 @@ def _ingest_tracker(ctx: dict) -> None:
     days = [today - timedelta(days=b) for b in range(window)]
     todo = [d for d in days if _needs_read(ctx, d)]
     extra = int((ctx["cfg"].get("tracker") or {}).get("extra_days", 1))   # the newest already-settled day(s) are read once more every run:
-    todo = sorted(set(todo) | set([d for d in days if d not in todo][:extra]), reverse=True)   # phone data that arrives days late still lands
+    late, marks = _late_phone_days(ctx, days)   # phone data that arrived for a day already settled: read that day again
+    todo = sorted(set(todo) | set([d for d in days if d not in todo][:extra]) | set(late), reverse=True)   # (and the newest settled day always)
     for i, day in enumerate(todo, 1):   # only days not read yet, or not settled yet; a settled day is never read again
         ctx.get("progress", lambda line: None)(f"Reading ActivityWatch: {day} ({i} of {len(todo)})")
         ingest.ingest_day(ctx["conn"], client, day, ctx["cfg"], rules, ctx["hour"])
         _mark_read(ctx, day)
+    _save_phone_marks(ctx, marks)   # only now: a failed read leaves the old marker, so the next run still sees the late data
     ctx["days_read"] = todo
     claude_log.note("tracker_read", days=len(todo), window=window, extra=extra)
+
+
+def _save_phone_marks(ctx: dict, marks: list) -> None:
+    for name, value in marks:
+        ctx["conn"].execute("INSERT INTO app_kv(name, value, at) VALUES (?,?,?) ON CONFLICT(name) DO UPDATE SET value=excluded.value, at=excluded.at",
+                            (name, value, ctx["now"].isoformat(timespec="seconds")))
+    ctx["conn"].commit()
+
+
+def _late_phone_days(ctx: dict, days: list) -> tuple[list, list]:
+    """Days (inside the window) that a NEW phone file may cover, however old the day is. The signal is the modification time of each
+    phone file in the Syncthing folder (<sync_dir>/<device>/<id>/x.db; the laptop's own device folder is skipped, it changes all day):
+    when it moves forward, every day from its old time to the new one is read again even if it was settled. (ActivityWatch's bucket
+    `last_updated` was tried first and moves on every aw-sync import, so it fired with no new data.) Markers are returned, not saved:
+    the caller saves them after the days were read."""
+    import platform
+    from pathlib import Path
+    root = (ctx["cfg"].get("android") or {}).get("sync_dir")
+    if not root or not Path(root).is_dir():
+        return [], []
+    own, conn = platform.node().lower(), ctx["conn"]
+    late, marks, files = set(), [], 0
+    for f in sorted(Path(root).rglob("*.db")):
+        rel = f.relative_to(root)
+        if len(rel.parts) < 2 or rel.parts[0].lower() == own:
+            continue
+        files += 1
+        cur, name = datetime.fromtimestamp(f.stat().st_mtime), f"phone_file:{rel.as_posix()}"[:120]
+        row = conn.execute("SELECT value FROM app_kv WHERE name=?", (name,)).fetchone()
+        marks.append((name, cur.isoformat(timespec="seconds")))
+        if row and cur > datetime.fromisoformat(row["value"]):
+            lo, hi = store.journal_day(datetime.fromisoformat(row["value"]), ctx["hour"]), store.journal_day(cur, ctx["hour"])
+            late |= {d for d in days if lo <= d <= hi}
+    claude_log.note("phone_late", days=len(late), files=files)
+    return sorted(late), marks
 
 
 def _needs_read(ctx: dict, day) -> bool:
@@ -77,9 +114,13 @@ def _aw_sync(ctx: dict) -> None:
 
 def _label_unknown(ctx: dict) -> None:
     c = ctx["conn"]
+    batch = int((ctx["cfg"].get("ollama") or {}).get("label_batch", 8))   # pairs per request; 1 = one request per pair
+    if batch <= 1 and (n := categorize.forget_batch_labels(c)):
+        claude_log.note("batch_labels_forgotten", pairs=n)   # label_batch was set back to 1: the batched answers are asked again alone
     if c.execute("SELECT 1 FROM tracker_block WHERE label_source IS NULL AND area IS NULL LIMIT 1").fetchone():
-        n = categorize.label_unknown(c, ctx["llm"](), ctx["areas"], ctx["now"])
-        claude_log.note("labelled", pairs=n)
+        st: dict = {}
+        n = categorize.label_unknown(c, (ctx.get("label_llm") or ctx["llm"])(), ctx["areas"], ctx["now"], batch=batch, stats=st)
+        claude_log.note("labelled", pairs=n, batch=batch, calls=st.get("calls", 0), fallback=st.get("fallback", 0))
 
 
 def _compute_needs(ctx: dict) -> None:
@@ -114,7 +155,12 @@ def _check_claims(ctx: dict) -> None:
     if fetcher is None and (fc.get("contact") or "").strip():
         fetcher = cfetch.Fetcher(ctx["conn"], fc["contact"], opener=cclaims.guarded_opener(),
                                  accept="text/html, application/xhtml+xml;q=0.9, */*;q=0.1")
-    claude_log.counts("claims_checked", cclaims.run(ctx["conn"], fetcher, ctx["now"]), fetcher=fetcher is not None)
+    bf = cclaims.backfill_links(ctx["conn"], fetcher, ctx["now"])   # older items: find the link in the article's own paragraph
+    if bf["items"]:
+        claude_log.counts("claim_links_backfilled", bf)
+    open_n, linked = ctx["conn"].execute("SELECT COUNT(*), COUNT(cited_url) FROM item_claim WHERE status='unchecked'").fetchone()
+    stats = cclaims.run(ctx["conn"], fetcher, ctx["now"])
+    claude_log.counts("claims_checked", stats, fetcher=fetcher is not None, open_claims=open_n, with_link=linked)
 
 
 def _sync_cloud(ctx: dict) -> None:
@@ -124,8 +170,8 @@ def _sync_cloud(ctx: dict) -> None:
 
 
 def build() -> list[Job]:
-    return [Job("aw_sync", _aw_sync, 15), Job("ingest_tracker", _ingest_tracker, 15),
+    # sync_cloud runs FIRST: phone actions and fresh snapshots never wait behind a slow job (tracker read, labelling)
+    return [Job("sync_cloud", _sync_cloud, 3), Job("aw_sync", _aw_sync, 15), Job("ingest_tracker", _ingest_tracker, 15),
             Job("label_unknown", _label_unknown, 30, gpu=True),  # local model: waits on battery or a busy GPU
             Job("fuse_recent", _fuse_recent, 30), Job("compute_needs", _compute_needs, 60),
-            Job("fetch_content", _fetch_content, 180), Job("library_pull", _library_pull, 30), Job("check_claims", _check_claims, 120),
-            Job("sync_cloud", _sync_cloud, 5)]
+            Job("fetch_content", _fetch_content, 180), Job("library_pull", _library_pull, 30), Job("check_claims", _check_claims, 120)]

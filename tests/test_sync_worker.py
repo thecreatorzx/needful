@@ -217,3 +217,140 @@ def test_do_answers_queued_for_weeks_are_still_accepted_and_a_wrong_passphrase_h
     worker._KEYS.clear()
     with pytest.raises(worker.WrongPassphrase):
         run(mem(), cloud)
+
+
+def _key():
+    return crypto.derive_key(PASS, "AAAAAAAAAAAAAAAAAAAAAA==", crypto.ITERATIONS)
+
+
+class PickyCloud(FakeCloud):
+    """Answers 400 for any push that contains an oversized record, like the real Worker (64 KB limit)."""
+    def request(self, method, path, obj=None):
+        if path == "/v1/push" and any(len(json.dumps(r)) > 2000 for r in obj["records"]):
+            self.log.append((method, path))
+            raise CloudError("http_400")
+        return super().request(method, path, obj)
+
+
+def test_one_oversized_record_is_skipped_and_logged_and_the_rest_of_the_batch_still_arrives(tmp_path):
+    from needful import claude_log
+    cloud = PickyCloud()
+    key = _key()
+    conn = db.connect(":memory:")
+    db.migrate(conn)
+    claude_log.configure(tmp_path)
+    try:
+        items = [("snap-do", "snapshot", {"a": 1}), ("snap-learn", "snapshot", {"big": "x" * 5000}), ("snap-week", "snapshot", {"b": 2})]
+        refused = []
+        took = worker._push(cloud, key, conn, items, NOW, refused)
+        text = (tmp_path / "data" / "claude_logs.txt").read_text()
+    finally:
+        claude_log.configure(None)
+    assert took == 2 and set(cloud.rows) == {"snap-do", "snap-week"} and refused == ["snap-learn"]
+    assert "app.snap_largest name=snap_learn kb=" in text
+    assert "app.push_rejected kind=snapshot name=snap_learn kb=" in text
+
+
+def test_other_cloud_errors_still_stop_the_push():
+    class Down(FakeCloud):
+        def request(self, method, path, obj=None):
+            raise CloudError("http_500")
+    with pytest.raises(CloudError):
+        conn = db.connect(":memory:")
+        db.migrate(conn)
+        worker._push(Down(), _key(), conn, [("snap-do", "snapshot", {"a": 1})], NOW)
+
+
+def test_the_learn_snapshot_is_trimmed_to_the_record_limit_done_cards_first_and_the_counts_stay_true():
+    posts = [{"id": i, "state": "done" if i < 3 else "new", "slides": [{"text": "x" * 1500}]} for i in range(60)]
+    snap = snapshots.fit_learn({"date": "2026-12-16", "posts": [dict(p) for p in posts], "done": 3, "total": 60})
+    size = len(json.dumps(snap, separators=(",", ":")).encode())
+    assert size <= snapshots.LEARN_BUDGET and snap["trimmed"] > 3 and snap["total"] == 60 and snap["done"] == 3
+    assert [p["id"] for p in snap["posts"]][:1] == [3] and snap["posts"][-1]["id"] == 3 + len(snap["posts"]) - 1   # the 3 done cards went first, the newest last
+    small = snapshots.fit_learn({"date": "d", "posts": [dict(p) for p in posts[:2]], "done": 0, "total": 2})
+    assert small["trimmed"] == 0 and len(small["posts"]) == 2
+
+
+def test_a_refused_snapshot_is_not_marked_sent_so_it_is_tried_again_and_the_worker_reason_is_logged(tmp_path):
+    from needful import claude_log
+    conn = db.connect(":memory:")
+    db.migrate(conn)
+    snaps = {"snap-do": {"a": 1}, "snap-learn": {"big": "x" * 5000}}
+    cloud, refused = PickyCloud(), []
+    worker._push(cloud, _key(), conn, [(k, "snapshot", v) for k, v in snaps.items()], NOW, refused)
+    snapshots.mark_pushed(conn, {k: v for k, v in snaps.items() if k not in refused}, NOW)
+    assert set(snapshots.changed(conn, snaps)) == {"snap-learn"}   # only the refused one is still "changed"
+
+
+def test_the_learn_budget_keeps_the_real_encrypted_record_under_the_worker_limit_even_with_non_ascii_text():
+    posts = [{"id": i, "state": "new", "slides": [{"text": "भारत न्याय रिपोर्ट ünï " * 60}]} for i in range(80)]
+    snap = snapshots.fit_learn({"date": "2026-12-16", "posts": posts, "done": 0, "total": 80})
+    rec = crypto.encrypt_record(_key(), {"id": "snap-learn", "kind": "snapshot", "v": 1, "updated_at": 1}, snap)
+    assert len(json.dumps(rec)) < 64 * 1024
+
+
+def test_the_workers_short_error_text_is_kept_as_a_reason_and_anything_else_is_dropped():
+    import io
+    import urllib.error
+    from needful.content.cloud import Cloud
+
+    def failing(body):
+        def opener(req, timeout):
+            raise urllib.error.HTTPError(req.full_url, 400, "bad", {}, io.BytesIO(body))
+        return Cloud("https://x.example", "tok", opener=opener)
+    with pytest.raises(CloudError) as e:
+        failing(b'{"error": "record too large"}').request("POST", "/v1/push", {"records": []})
+    assert str(e.value) == "http_400" and e.value.reason == "record too large"
+    with pytest.raises(CloudError) as e2:
+        failing(b'{"error": "SECRET <script>"}').request("POST", "/v1/push", {"records": []})
+    assert e2.value.reason == ""
+
+
+def test_peek_sees_a_waiting_command_without_running_it_and_ignores_known_ones_and_other_records():
+    cloud, c = FakeCloud(), mem()
+    run(c, cloud)   # sets the salt and pushes the laptop's own snapshots
+    key = crypto.derive_key(PASS, cloud.meta["salt"], cloud.meta["iterations"])
+    assert worker.peek(None, {}, c, cloud=cloud) is False          # only the laptop's own records are there
+    cloud.phone_send(key, "cmd-9", {"type": "journal.submit", "args": {"date": "2026-12-07", "text": "x"}})
+    assert worker.peek(None, {}, c, cloud=cloud) is True           # a command is waiting
+    assert worker.peek(None, {}, c, cloud=cloud) is True           # peeking runs and moves nothing
+    run(c, cloud)                                                   # the real sync runs it
+    assert worker.peek(None, {}, c, cloud=cloud) is False
+
+
+def test_the_poller_runs_the_sync_only_when_peek_says_yes_and_survives_failures(monkeypatch):
+    import threading
+    from needful.jobs import background
+    calls = {"peek": 0, "fire": 0}
+    answers = iter([False, RuntimeError("offline"), True, False])
+    done = threading.Event()
+
+    def peek():
+        calls["peek"] += 1
+        a = next(answers, False)
+        if isinstance(a, Exception):
+            raise a
+        return a
+
+    def fire():
+        calls["fire"] += 1
+        done.set()
+    stop = background.start_poller(peek, fire, 0.01)
+    assert done.wait(3)
+    stop.set()
+    assert calls["fire"] == 1 and calls["peek"] >= 3
+    assert background.start_poller(peek, fire, 0) is None
+
+
+def test_pushed_updated_at_never_goes_back_when_the_clock_does():
+    """The Worker refuses a write older than the stored one, so the stamp is monotonic across a clock that moved back."""
+    import sqlite3
+    from datetime import datetime
+    from needful import db
+    from needful.sync import worker
+    c = db.connect(":memory:")
+    db.migrate(c)
+    a = worker._stamp(c, datetime(2026, 12, 31, 12, 0))
+    b = worker._stamp(c, datetime(2026, 12, 16, 12, 0))     # the clock went back 15 days
+    d = worker._stamp(c, datetime(2026, 12, 16, 12, 0))
+    assert b == a + 1 and d == b + 1

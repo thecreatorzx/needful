@@ -18,7 +18,7 @@ PAGES = ["journal", "timeline", "week", "status", "static/offline.html", "static
 
 def _code(url: str, timeout: int = 10):
     try:
-        with urllib.request.urlopen(url, timeout=timeout) as r:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "needful-smoke"}), timeout=timeout) as r:
             return r.status
     except Exception as e:  # noqa: BLE001 - the type only
         return type(e).__name__

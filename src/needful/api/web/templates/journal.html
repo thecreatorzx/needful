@@ -3,14 +3,16 @@
 {% block body %}
 <h1>Journal</h1>
 {% if message %}<p><strong>{{ message }}</strong></p>{% endif %}
+<nav class="daystrip" aria-label="Pick a day">{% for s in strip %}<a href="/journal?date={{ s.iso }}" aria-label="{{ s.label }}{% if s.has %}, has an entry{% endif %}"{% if s.current %} aria-current="date"{% endif %}><span class="dow">{{ s.dow }}</span><span>{{ s.num }}</span>{% if s.has %}<span class="dot" aria-hidden="true"></span><span class="sr-only">has an entry</span>{% else %}<span class="nodot" aria-hidden="true"></span>{% endif %}</a>{% endfor %}</nav>
 <form method="post" action="/journal" id="jform" data-max="{{ max_chars }}" data-max-words="{{ max_words }}" data-saved='{{ saved_days|tojson }}'>
-  <p><label>Day <input type="date" name="date" value="{{ day }}" required></label>
+  <p><label>Other day <input type="date" name="date" value="{{ day }}" required></label>
      {% if reliability == 'stale' %}<em>older than yesterday: less reliable</em>{% endif %}</p>
   <p><textarea name="text" required placeholder="Walk through the day, one episode at a time, with how it felt.">{{ draft if draft is not none else (b.journal.text if b.journal else '') }}</textarea></p>
   <p class="counts" aria-live="polite"><span id="wc" class="count"></span> <span id="cc" class="count"></span></p>
   <p><button type="submit" id="save">{{ 'Replace and re-analyse' if b.journal else 'Save and extract' }}</button>
      <button type="button" id="clear" class="alt">Clear</button></p>
 </form>
+<script type="module" src="/static/laptop-predict.js"></script>
 <script>
 (function () {
   var f = document.getElementById("jform"), t = f.elements.text, wc = document.getElementById("wc"), cc = document.getElementById("cc"),
@@ -43,6 +45,12 @@
       curDay = dateEl.value; return;
     }
     location.href = "/journal?date=" + encodeURIComponent(dateEl.value);
+  });
+  Array.prototype.forEach.call(document.querySelectorAll(".daystrip a"), function (a) {   // the day strip is a second way to change day: same lock, same question
+    a.addEventListener("click", function (ev) {
+      if (save.dataset.busy) { ev.preventDefault(); return; }
+      if (t.value !== firstText && !window.confirm("You have unsaved text. OK opens that day and discards what you typed. Cancel stays here, so you can save it first.")) ev.preventDefault();
+    });
   });
   save.dataset.label = save.textContent;
   var busy = document.createElement("p"); busy.setAttribute("aria-live", "polite"); f.appendChild(busy);

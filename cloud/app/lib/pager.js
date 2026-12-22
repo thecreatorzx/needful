@@ -1,0 +1,71 @@
+// The Learn pager (phone): ONE fixed viewport, ONE track that is moved with a transform, one card per swipe. Nothing here scrolls the page and nothing calls scrollTo,
+// so there is no scroll momentum to fight, no snap points to overshoot and no sticky header arithmetic. The card height is the viewport's own height (cards are 100% high),
+// so there is no unit guessing (svh/dvh) and nothing to measure except at the start of a drag. Horizontal swipes belong to the browser (the parts inside a card).
+// Redraws wait: `busy()` is true while a finger is down and for one second after a card moved, and the page never redraws Learn then.
+
+export function createPager(viewport, track, opts = {}) {
+  const reduce = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const cards = () => [...track.children];
+  let index = 0, drag = null, movedAt = 0, wheelAt = 0;
+  const clamp = (i) => Math.max(0, Math.min(cards().length - 1, i));
+  const place = (animate, px = 0) => {
+    track.style.transition = animate && !reduce() ? "transform 240ms cubic-bezier(.2,.8,.2,1)" : "none";
+    track.style.transform = `translate3d(0, calc(${-index * 100}% + ${px}px), 0)`;
+  };
+  let lit = -1;   // only the card that was in view and the one that is now are touched: with dozens of cards a full pass costs a visible stall on a slow phone
+  const mark = (c, i) => { if (!c) return; const off = i !== index; if (c.inert !== off) c.inert = off; const v = String(off); if (c.getAttribute("aria-hidden") !== v) c.setAttribute("aria-hidden", v); };
+  const settle = (all) => { const k = cards(); if (all) k.forEach(mark); else { mark(k[lit], lit); mark(k[index], index); } lit = index; };   // the cards out of view cannot be tabbed to or read
+  const go = (d) => {
+    const n = clamp(index + d);
+    movedAt = performance.now();
+    if (n !== index) { index = n; settle(); if (opts.onChange) opts.onChange(index); }
+    place(true);
+  };
+  const set = (i) => { index = clamp(i); settle(); place(false); };
+  const down = (e) => {
+    if ((e.pointerType === "mouse" && e.button !== 0) || e.target.closest("input, textarea, select")) return;
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), on: false, h: viewport.clientHeight || 1 };
+  };
+  const move = (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dy = e.clientY - drag.y, dx = e.clientX - drag.x;
+    if (!drag.on) {
+      if (Math.abs(dy) < 8 || Math.abs(dy) < Math.abs(dx)) return;   // not a vertical swipe (yet): taps and horizontal swipes pass through untouched
+      drag.on = true;
+      try { viewport.setPointerCapture(e.pointerId); } catch { /* the gesture still works without capture */ }
+    }
+    const edge = (index === 0 && dy > 0) || (index === cards().length - 1 && dy < 0);
+    place(false, edge ? dy / 3 : dy);
+    movedAt = performance.now();
+  };
+  const up = (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const d = drag; drag = null;
+    if (!d.on) return;
+    const dy = e.clientY - d.y, speed = Math.abs(dy) / Math.max(1, performance.now() - d.t);
+    const from = index;
+    if (e.type !== "pointercancel" && (Math.abs(dy) > d.h * 0.16 || speed > 0.4)) go(dy < 0 ? 1 : -1); else { movedAt = performance.now(); place(true); }
+    if (opts.onGesture) opts.onGesture({ from, to: index, ms: Math.round(performance.now() - d.t), speed });   // one line per swipe in the phone log, so real-phone behaviour can be read back
+  };
+  viewport.addEventListener("pointerdown", down);
+  viewport.addEventListener("pointermove", move);
+  viewport.addEventListener("pointerup", up);
+  viewport.addEventListener("pointercancel", up);
+  viewport.addEventListener("wheel", (e) => {   // a narrow desktop window: one wheel notch = one card
+    e.preventDefault();
+    const now = performance.now();
+    if (now - wheelAt < 420 || Math.abs(e.deltaY) < 4) return;
+    wheelAt = now; go(e.deltaY > 0 ? 1 : -1);
+  }, { passive: false });
+  viewport.addEventListener("scroll", () => { viewport.scrollTop = 0; viewport.scrollLeft = 0; }, { passive: true });   // focus can push a hidden-overflow box; it always goes back
+  const resize = () => { place(false); if (opts.onResize) opts.onResize(); };
+  window.addEventListener("resize", resize);
+  settle(true); place(false);
+  const api = {
+    go, set, index: () => index, current: () => cards()[index] || null,
+    busy: () => drag !== null || performance.now() - movedAt < 1000,
+    destroy: () => { window.removeEventListener("resize", resize); },
+  };
+  viewport.__pager = api;
+  return api;
+}

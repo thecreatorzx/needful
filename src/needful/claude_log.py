@@ -70,6 +70,9 @@ _PHONE_EV = re.compile(r"[a-z][a-z ]{0,29}")
 _PHONE_D = re.compile(r"[A-Za-z0-9_=.:\- ]{0,80}")
 
 
+_seen_phone: dict = {}   # (t, ev, d) of recent phone lines: a batch the phone sent twice must not be written twice
+
+
 def phone(entries) -> int:
     """The phone's own event log (event names and codes only, never text), written next to the laptop's lines. Anything odd is dropped."""
     n = 0
@@ -79,6 +82,13 @@ def phone(entries) -> int:
         ev, d = e.get("ev"), e.get("d", "")
         if not isinstance(ev, str) or not _PHONE_EV.fullmatch(ev) or not isinstance(d, str) or not _PHONE_D.fullmatch(d):
             continue
+        k = (e["t"], ev, d)
+        if k in _seen_phone:
+            continue
+        _seen_phone[k] = True
+        if len(_seen_phone) > 3000:
+            for old in list(_seen_phone)[:1000]:
+                del _seen_phone[old]
         try:
             when = datetime.fromtimestamp(e["t"] / 1000)
         except (OverflowError, OSError, ValueError):
