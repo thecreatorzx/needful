@@ -95,6 +95,10 @@ export function runLibrary(label, makeStore, dump) {
       { url: "https://blog.example/zzz", title: "a story", publisher: "example blog" }] }), ROUTINE)).json();
     assert.deepEqual(k.known, [0, 2]);
     assert.equal((await call("/v1/library/known", post({ entries: [] }), ROUTINE)).status, 400);
+    const many = (n) => post({ entries: Array.from({ length: n }, (_, i) => ({ url: "https://blog.example/m" + i })) });
+    assert.equal((await call("/v1/library/known", many(LIB.known), ROUTINE)).status, 200);
+    const over = await call("/v1/library/known", many(LIB.known + 1), ROUTINE);
+    assert.deepEqual([over.status, await over.json()], [400, { error: "too many entries: max 100 per request" }]);
     assert.equal((await call("/v1/library/known", post({ entries: [{ url: "x" }] }), "wrong")).status, 401);
     assert.equal(canon("https://a.example/p/?b=2&a=1&utm_x=3"), "https://a.example/p?a=1&b=2");
     assert.equal((await (await call("/v1/library/stats")).json()).approved, 2);

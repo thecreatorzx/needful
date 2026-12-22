@@ -2,6 +2,14 @@
 // stores, so the same contract tests run against both. Only ciphertext and public library content are stored.
 import { LIB, titleKey } from "../library.js";
 
+export const FILL = 100;   // old library rows given a title_key per scheduled run
+const MAX_PARAM = 1000000; // D1 refuses a bound string over 2,000,000 bytes
+const noKeyColumn = (e) => /no (such )?column:? (named )?(\w+\.)?title_key/i.test(String(e && e.message));
+// One statement for a whole request. Each EXISTS is an index lookup; the + keeps SQLite off ix_library_status, which would read every approved row.
+const KNOWN_MANY = `SELECT e.key AS i FROM json_each(?1) AS e WHERE
+  EXISTS (SELECT 1 FROM library_item l WHERE (l.ext_id = e.value->>'ext_id' OR l.url = e.value->>'url' OR l.url = e.value->>'canon') AND (+l.status = 'approved' OR ?2 = 1))
+  OR EXISTS (SELECT 1 FROM library_item l WHERE l.title_key = e.value->>'tk' AND +l.status = 'approved' AND lower(l.publisher) = lower(e.value->>'publisher'))`;
+
 async function nextSeq(db, ns) {
   const r = await db.prepare("INSERT INTO seqno(ns, n) VALUES (?1, 1) ON CONFLICT(ns) DO UPDATE SET n = n + 1 RETURNING n").bind(ns).first();
   return r.n;
@@ -43,10 +51,17 @@ export class D1LibStore {
     const old = await this.db.prepare("SELECT status FROM library_item WHERE ext_id=?1").bind(meta.ext_id).first();
     if (old && old.status === "approved") return false;  // approved items are never replaced
     const seq = status === "approved" ? await nextSeq(this.db, "__library__") : 0;
-    await this.db.prepare("INSERT INTO library_item(ext_id, status, url, title, publisher, published, body, reasons, submitted_at, seq) " +
-      "VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10) ON CONFLICT(ext_id) DO UPDATE SET status=?2, url=?3, title=?4, publisher=?5, published=?6, " +
-      "body=?7, reasons=?8, submitted_at=?9, seq=?10")
-      .bind(meta.ext_id, status, meta.url, meta.title, meta.publisher, meta.published, JSON.stringify(body ?? {}), JSON.stringify(reasons), now, seq).run();
+    const row = [meta.ext_id, status, meta.url, meta.title, meta.publisher, meta.published, JSON.stringify(body ?? {}), JSON.stringify(reasons), now, seq];
+    try {
+      await this.db.prepare("INSERT INTO library_item(ext_id, status, url, title, publisher, published, body, reasons, submitted_at, seq, title_key) " +
+        "VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11) ON CONFLICT(ext_id) DO UPDATE SET status=?2, url=?3, title=?4, publisher=?5, published=?6, " +
+        "body=?7, reasons=?8, submitted_at=?9, seq=?10, title_key=?11").bind(...row, titleKey(meta.title)).run();
+    } catch (e) {
+      if (!noKeyColumn(e)) throw e; // deployed before migrations/0002 was run: keep working without the key
+      await this.db.prepare("INSERT INTO library_item(ext_id, status, url, title, publisher, published, body, reasons, submitted_at, seq) " +
+        "VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10) ON CONFLICT(ext_id) DO UPDATE SET status=?2, url=?3, title=?4, publisher=?5, published=?6, " +
+        "body=?7, reasons=?8, submitted_at=?9, seq=?10").bind(...row).run();
+    }
     return true;
   }
   async epoch() { // a random number made once and kept in the same table as the counter: a recreated database gets a new one
@@ -55,6 +70,39 @@ export class D1LibStore {
     if (r) return r.n;
     await this.db.prepare("INSERT OR IGNORE INTO seqno(ns, n) VALUES ('__epoch__', ?1)").bind(1 + Math.floor(Math.random() * 2147483000)).run();
     return (await get()).n;
+  }
+  async keysReady() { // true only when every row has a title_key; one indexed read
+    try { return !(await this.db.prepare("SELECT 1 x FROM library_item WHERE title_key IS NULL LIMIT 1").first()); }
+    catch (e) { if (!noKeyColumn(e)) throw e; return false; }
+  }
+  async fillKeys(limit = FILL) { // titleKey needs JavaScript, so SQL alone cannot fill old rows
+    let rows;
+    try { ({ results: rows } = await this.db.prepare("SELECT ext_id, title FROM library_item WHERE title_key IS NULL LIMIT ?1").bind(limit).all()); }
+    catch (e) { if (!noKeyColumn(e)) throw e; return 0; }
+    if (!rows.length) return 0;
+    const keys = JSON.stringify(Object.fromEntries(rows.map((r) => [r.ext_id, titleKey(r.title)])));
+    await this.db.prepare("UPDATE library_item SET title_key = j.value FROM json_each(?1) AS j WHERE library_item.ext_id = j.key").bind(keys).run();
+    return rows.length;
+  }
+  async knownMany(ks, withRejected) { // -> [bool], one per k
+    if (!(await this.keysReady())) { // old check until the old rows are filled
+      const out = [];
+      for (const k of ks) out.push(await this.known(k, withRejected));
+      return out;
+    }
+    const entries = ks.map((k) => ({ ext_id: k.ext_id, url: k.url, canon: k.canon, publisher: k.publisher, tk: k.title && k.publisher ? titleKey(k.title) : null }));
+    return this.lookup(entries, withRejected);
+  }
+  async lookup(entries, withRejected) { // one query; split only when very long links would not fit in one parameter
+    // a broken emoji (lone surrogate) must become U+FFFD, as it does when a value is bound directly
+    const json = JSON.stringify(entries, (_, v) => (typeof v === "string" ? v.toWellFormed() : v));
+    if (entries.length > 1 && new TextEncoder().encode(json).length > MAX_PARAM) {
+      const half = Math.ceil(entries.length / 2);
+      return [...await this.lookup(entries.slice(0, half), withRejected), ...await this.lookup(entries.slice(half), withRejected)];
+    }
+    const { results } = await this.db.prepare(KNOWN_MANY).bind(json, withRejected ? 1 : 0).all();
+    const found = new Set(results.map((r) => r.i));
+    return entries.map((_, i) => found.has(i));
   }
   async known(k, withRejected) {
     const r = await this.db.prepare("SELECT 1 x FROM library_item WHERE (ext_id=?1 OR url=?2 OR url=?3) AND (status='approved' OR ?4=1) LIMIT 1")

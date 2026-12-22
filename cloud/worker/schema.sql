@@ -10,3 +10,7 @@ CREATE TABLE IF NOT EXISTS library_item (
   ext_id TEXT PRIMARY KEY, status TEXT NOT NULL, url TEXT, title TEXT, publisher TEXT, published TEXT,
   body TEXT, reasons TEXT, submitted_at INTEGER, seq INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS ix_library_status ON library_item(status, seq);
+CREATE INDEX IF NOT EXISTS ix_library_url ON library_item(url);
+CREATE INDEX IF NOT EXISTS ix_library_title_pub ON library_item(title, publisher);
+CREATE INDEX IF NOT EXISTS ix_library_seq ON library_item(seq);
+-- Then run each file in migrations/ once, in order.
