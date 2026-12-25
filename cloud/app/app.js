@@ -355,14 +355,27 @@ async function viewLearn(out) {
       moreLoading = true;
       try {
         const now = (await readLearn()).v;   // not `v`: a load may have added cards since the page was drawn
-        const work = refreshCards(store, queue, now, Date.now(), { get: (path) => engine.call("GET", path), primary: primary && primary.primary });
+        let stayed = null;   // the card to stay on, if you swiped on while it loaded
+        const keep = async () => {
+          await new Promise((r) => setTimeout(r, Math.max(0, 700 - (performance.now() - started))));   // long enough to be seen
+          for (let g = here(), i = 0; g && (g.touching() || (g.index() > 0 && g.busy())) && i < 25; i++) await new Promise((r) => setTimeout(r, 200));   // let the swipe finish
+          const g = here() || livePager, card = g && g.index() > 0 && g.current(), post = card && now.posts.find((p) => "p" + String(p.pick_id ?? p.direct_id) === card.dataset.key);
+          stayed = card && card.dataset.key !== "end" ? card.dataset.key : null;
+          return post ? post.url : null;
+        };
+        const work = refreshCards(store, queue, now, Date.now(), { get: (path) => engine.call("GET", path), primary: primary && primary.primary }, keep);
         const slow = setTimeout(() => say("Still loading\u2026", true), 20000);   // still "refreshing" until it ends
         const r = await work.finally(() => clearTimeout(slow));
-        await new Promise((done) => setTimeout(done, Math.max(0, 700 - (performance.now() - started))));   // long enough to be seen
         runSync();
         text = r.text;
         if (r.revealed) {
-          moreLoading = false; refreshing = false; learnAt = "first"; moreFlash = null;   // the new set opens on its first card, wherever you had got to
+          const at = here() || livePager, card = at && at.index() > 0 && at.current(), moved = card && card.dataset.key !== stayed && now.posts.find((p) => "p" + String(p.pick_id ?? p.direct_id) === card.dataset.key);
+          if (moved) {   // you swiped on just as they arrived
+            const d = await store.get("ldropped");
+            if (d) await store.set("ldropped", { ...d, urls: d.urls.filter((u) => u !== moved.url) });
+            stayed = card.dataset.key;
+          }
+          moreLoading = false; refreshing = false; learnAt = stayed || "first"; moreFlash = null;   // the new set opens on its first card, unless you moved on
           pullFlash = `${r.revealed} new card${r.revealed === 1 ? "" : "s"} loaded`;
           const g = here(); if (g) g.unlock();
           if (routeOf(location.hash) === "learn") await render();   // another tab is open: it must not be rebuilt under you
