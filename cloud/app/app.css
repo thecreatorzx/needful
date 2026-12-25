@@ -492,6 +492,12 @@ label:has(> input[type=checkbox]:not(.switch)), label:has(> input[type=radio]) {
 .more-link { align-self: flex-start; min-height: 32px; padding: 0 var(--s4); font-size: .875rem; }
 .post .segments { margin: var(--s2) 0 0; justify-content: center; gap: 5px; }
 .post .segments .seg { flex: 0 0 18px; height: 5px; }
+html:has(#feed), html:has(#feed) body { overscroll-behavior-y: contain; }   /* our own pull-to-refresh, not the browser's page reload */
+.pullnote { position: fixed; z-index: 30; top: var(--s3); left: 50%; transform: translateX(-50%); width: max-content; max-width: 90%; padding: var(--s1) var(--s3); border-radius: 999px; background: var(--surface); color: var(--fg); border: 1px solid var(--control); font-size: var(--t-xs); pointer-events: none; }
+.pullnote[hidden] { display: none; }
+.pullnote.busy { display: flex; align-items: center; gap: var(--s2); }
+.pullnote.busy::before { content: ""; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent); animation: nf-spin .9s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .pullnote.busy::before { animation: none; } }
 .post-details { display: flex; flex-direction: column; gap: var(--s2); }
 .post-details > * { margin: 0; }
 .post-details .badge { align-self: flex-start; }
@@ -516,6 +522,9 @@ dialog.sheet > button { width: 100%; }
   body.on-learn .feedbar progress { flex: 1 1 auto; margin: 0; }
   body.on-learn .feedbar .hint { flex: none; font-size: var(--t-xs); }
   .pager { flex: 1 1 auto; min-height: 0; position: relative; overflow: hidden; touch-action: pan-x; overscroll-behavior: contain; user-select: none; -webkit-user-select: none; }
+  .pager .pull { position: absolute; z-index: 2; top: var(--s2); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: var(--s2); width: max-content; max-width: 90%; padding: var(--s1) var(--s3); border-radius: 999px; background: var(--surface); border: 1px solid var(--control); font-size: var(--t-xs); pointer-events: none; }
+  .pager .pull[hidden] { display: none; }
+  .pager .pull.busy::before { content: ""; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent); animation: nf-spin .9s linear infinite; }
   .pager .track { height: 100%; max-width: none; margin: 0; will-change: transform; }
   .pager .track > * { height: 100%; box-sizing: border-box; margin: 0; border: 4px solid transparent; background-clip: padding-box; border-radius: var(--r); overflow: hidden; }
   .pager .post { display: flex; flex-direction: column; background-color: var(--surface); box-shadow: inset 0 0 0 1px var(--line); padding: var(--s3) var(--s4); }
@@ -532,7 +541,7 @@ dialog.sheet > button { width: 100%; }
   .pager .feedend .lead { margin: 0; }
   .pager .feedend p { margin: 0; }
 }
-@media (prefers-reduced-motion: reduce) { .pager .track { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { .pager .track { transition: none !important; } .pager .pull.busy::before { animation: none; } }
 .sbar { scroll-margin-bottom: calc(var(--bar) + var(--s6)); }
 html:has(.sbar) { scroll-padding-bottom: calc(var(--bar) + 5rem + env(safe-area-inset-bottom, 0px)); }   /* a focused field is never left under the Back / Save / Next bar */
 

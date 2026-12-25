@@ -36,6 +36,7 @@ export function createPager(viewport, track, opts = {}) {
     }
     const edge = (index === 0 && dy > 0) || (index === cards().length - 1 && dy < 0);
     place(false, edge ? dy / 3 : dy);
+    if (index === 0 && opts.onPullMove) opts.onPullMove(Math.max(0, dy), dy > drag.h * 0.16);
     movedAt = performance.now();
   };
   const up = (e) => {
@@ -43,9 +44,11 @@ export function createPager(viewport, track, opts = {}) {
     const d = drag; drag = null;
     if (!d.on) return;
     const dy = e.clientY - d.y, speed = Math.abs(dy) / Math.max(1, performance.now() - d.t);
-    const from = index;
+    const from = index, pulled = from === 0 && e.type !== "pointercancel" && dy > 0 && (dy > d.h * 0.16 || speed > 0.4);   // the same swipe that moves a card
+    if (from === 0 && opts.onPullMove) opts.onPullMove(0, false);
     if (e.type !== "pointercancel" && (Math.abs(dy) > d.h * 0.16 || speed > 0.4)) go(dy < 0 ? 1 : -1); else { movedAt = performance.now(); place(true); }
     if (opts.onGesture) opts.onGesture({ from, to: index, ms: Math.round(performance.now() - d.t), speed });   // one line per swipe in the phone log, so real-phone behaviour can be read back
+    if (pulled && opts.onPull) opts.onPull();
   };
   viewport.addEventListener("pointerdown", down);
   viewport.addEventListener("pointermove", move);

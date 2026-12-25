@@ -3,7 +3,7 @@
 import { IdbStore } from "./store.js";
 import { Engine, SyncError } from "./sync.js";
 import * as outbox from "./outbox.js";
-import { MAX_CHUNKS, answerRecall, checkView, directAction, connectionsView, syncReportRows, doView, fin, journalDay, journalView, learnView, loadMore, moreNote, statusView, timelineDays, timelineView, tooLong, weekView, listRows, ago } from "./views.js";
+import { MAX_CHUNKS, answerRecall, checkView, directAction, connectionsView, syncReportRows, doView, fin, journalDay, journalView, learnView, loadMore, moreNote, refreshCards, statusView, timelineDays, timelineView, tooLong, weekView, listRows, ago } from "./views.js";
 import { bindKeys, drawFeed, fitCards, openSheet, progressText, recallEl, settle } from "./lib/feed.js";
 import { HELP } from "./help.js";
 import { attachSuggest } from "./lib/suggestbar.js";
@@ -287,7 +287,7 @@ let keysBound = false, moreFlash = null, learnSeen = { day: "", done: -1 };   //
 async function viewLearn(out) {
   const today = journalDay(), snap = await engine.snap("snap-learn"), key = `lans:${today}`;   // answers are kept per phone day (a laptop snapshot of the same day shows them too)
   const extra = []; for (let k = 1; k < Math.min(MAX_CHUNKS, Math.max(1, Number(snap && snap.payload.chunks) || 1)); k++) extra.push(await engine.snap(`snap-learn-${k}`));
-  const v = learnView({ snap, local: (await store.get(key)) || {}, today, recalled: (await store.get("lrecall")) || {}, extra, revealed: await store.get("lrev"), direct: await store.get("ldirect") });
+  const v = learnView({ snap, local: (await store.get(key)) || {}, today, recalled: (await store.get("lrecall")) || {}, extra, revealed: await store.get("lrev"), direct: await store.get("ldirect"), dropped: await store.get("ldropped") });
   if (v.adopted && v.adopted.length) {   // the laptop now has these cards: keep this phone's answers in the normal per-card state and drop the local copies
     const cur = (await store.get(key)) || {}, dd = (await store.get("ldirect")) || { date: today, posts: [] };
     for (const a of v.adopted) { const l = { ...(cur[a.pick_id] || {}) }; if (a.state !== "open" && !l.state) l.state = a.state; if (a.helped && !l.helped) l.helped = a.helped; cur[a.pick_id] = l; }
@@ -322,7 +322,7 @@ async function viewLearn(out) {
   if (v.state === "empty") { const c = el("article", "post"); c.dataset.key = "empty"; c.append(el("p", "body", v.mode === "queue" ? "No cards are ready for today. They are prepared when the laptop next syncs." : "No cards yet. The laptop fills Learn from your cloud library when it syncs.")); feed.append(c); }
   const note = el("p", "hint"), pressed = await store.get("lmore");
   note.setAttribute("aria-live", "polite");
-  const sig = async () => `${((await store.get("lrev")) || {}).through}|${(((await store.get("ldirect")) || {}).posts || []).length}`;
+  const sig = async () => `${((await store.get("lrev")) || {}).through}|${(((await store.get("ldirect")) || {}).posts || []).length}|${(((await store.get("ldropped")) || {}).urls || []).length}`;
   note.textContent = moreFlash && moreFlash.sig === (await sig()) ? moreFlash.text : moreNote(v.more, pressed);   // a message stays until the next try or the next change of cards
   const retry = btn("Try again", () => autoLoad(true), "alt"); retry.hidden = !note.textContent;
   if (moreLoading) note.textContent = LOADING;   // the page was redrawn while a load was running: the end card still says so
@@ -332,10 +332,23 @@ async function viewLearn(out) {
     try {
       const r = await loadMore(store, queue, v, Date.now(), { get: (path) => engine.call("GET", path), primary: primary && primary.primary });
       moreFlash = { sig: await sig(), text: r.text }; note.textContent = r.text; runSync();
-      if (r.revealed) render();   // the new cards appear at once, with the laptop off; the pager slides on to the first new one
+      if (r.revealed) { moreTry = 0; render(); }   // the 20 s wait is only for failed tries. The new cards appear at once, with the laptop off; the pager slides on to the first new one
       else retry.hidden = false;
     } catch { note.textContent = "Could not load more cards. Check the connection and try again."; retry.hidden = false; }
     moreLoading = false; end.classList.remove("loading");
+  };
+  const pull = el("div", "pull"); pull.setAttribute("role", "status"); pull.hidden = true;   // the line above the first card while you pull down
+  const say = (text, busy = false) => { pull.textContent = text; pull.hidden = !text; pull.classList.toggle("busy", busy); };
+  const refresh = async () => {
+    if (moreLoading) { say(""); return; }
+    moreLoading = true; say("Refreshing\u2026", true);
+    try {
+      const r = await refreshCards(store, queue, v, Date.now(), { get: (path) => engine.call("GET", path), primary: primary && primary.primary });
+      runSync();
+      if (r.revealed) { learnAt = null; moreFlash = null; say(""); render(); }   // the new set opens on its first card
+      else { say(r.text); setTimeout(() => say(""), 3000); }
+    } catch { say("Could not refresh. Check the connection and try again."); setTimeout(() => say(""), 3000); }
+    moreLoading = false;
   };
   const end = el("div", "feedend"); end.dataset.key = "end";   // the last card: a loading card while the next cards come
   if (moreLoading) end.classList.add("loading");
@@ -344,15 +357,16 @@ async function viewLearn(out) {
   if (v.total > 0 && v.done >= v.total) end.append(el("p", "lead", "You have finished today's cards."));
   end.append(note, retry); feed.append(end);
   const nav = el("div", "pager-nav");   // a tap alternative to swiping: two buttons that appear only when focused (screen readers, switch and keyboard users)
-  nav.append(btn("Previous card", () => pager.__pager && pager.__pager.go(-1)), btn("Next card", () => pager.__pager && pager.__pager.go(1)));
-  pager.append(feed); out.append(nav, pager);
+  nav.append(btn("Refresh cards", refresh), btn("Previous card", () => pager.__pager && pager.__pager.go(-1)), btn("Next card", () => pager.__pager && pager.__pager.go(1)));
+  pager.append(pull, feed); out.append(nav, pager);
   out.dataset.sig = JSON.stringify([v.posts, v.recalls, v.done, v.total, v.loading, v.state, note.textContent]);
   out.restore = () => { const g = pager.__pager; if (g) fitNear(feed, g.index()); };   // the transform and the card states come back with the nodes   // the page is shown again from the cache: put the cards back in place and fit them
   out.mount = () => {   // runs once the page is on screen: only then can the cards be measured
     const grew = learnSeen.day === v.today && v.done > learnSeen.done; learnSeen = { day: v.today, done: v.done };   // the thread twangs when it grows, and the last card of the day gets a sting
     if (grew && bar) { bar.classList.add("pluck"); bar.addEventListener("animationend", () => bar.classList.remove("pluck")); if (v.done >= v.total && window.NeedfulTheme && window.NeedfulTheme.milestone) window.NeedfulTheme.milestone(); }
     if (livePager) livePager.destroy();   // the old pager's window listener goes with it
-    const pg = livePager = createPager(pager, feed, { onChange: (i) => { const c = feed.children[i]; learnAt = c ? c.dataset.key : null; fitNear(feed, i); if (learnAt === "end" || i >= feed.children.length - 3) autoLoad(false); }, onResize: () => fitNear(feed, pg ? pg.index() : 0), onGesture: (g) => plog.note(store, "learn swipe", `${g.from}>${g.to} ${g.ms}ms ${g.speed.toFixed(1)}px/ms`) });
+    const pg = livePager = createPager(pager, feed, { onChange: (i) => { const c = feed.children[i]; learnAt = c ? c.dataset.key : null; fitNear(feed, i); if (learnAt === "end" || i >= feed.children.length - 3) autoLoad(false); }, onResize: () => fitNear(feed, pg ? pg.index() : 0), onPull: refresh,
+      onPullMove: (px, ready) => { if (!moreLoading) say(px ? (ready ? "Release to refresh" : "") : ""); }, onGesture: (g) => plog.note(store, "learn swipe", `${g.from}>${g.to} ${g.ms}ms ${g.speed.toFixed(1)}px/ms`) });
     const at = [...feed.children].findIndex((c) => c.dataset.key === learnAt), endAt = feed.children.length - 1;
     if (learnAt === "end" && lastEnd !== null && endAt > lastEnd) { pg.set(lastEnd - 1); pg.go(1); }   // new cards arrived while you were on the end card: slide on to the first new one
     else if (at > 0) pg.set(at);
