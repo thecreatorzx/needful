@@ -113,7 +113,7 @@ const LOADING = "Loading more cards\u2026";   // learnAt: the card the reader is
 async function markReview(setup) {   // how many episodes wait in the Review queue: beside its menu entry, and a dot on More
   const link = document.querySelector('#tabs a[data-tab="review"]'), snap = setup ? null : await engine.snap("snap-review");
   let n = 0;
-  if (snap) { const v = reviewView(snap, (await store.get("more:review")) || {}, new Set()); n = v.items.length + (v.left || 0); }
+  if (snap) { const v = reviewView(snap, (await store.get("more:review")) || {}); n = v.items.length + (v.left || 0); }
   if (link) link.textContent = n ? `Review queue (${n})` : "Review queue";
   document.getElementById("more").toggleAttribute("data-waiting", n > 0);
 }
@@ -601,6 +601,8 @@ function visit(force) {
   lastPage = r;
   plog.note(store, "page", PAGES.has(r) ? r : "other");
 }
+const intro = document.getElementById("intro");   // the opening (app.css ends it by itself); a tap ends it at once and is not passed on
+if (intro) { const done = () => { intro.remove(); document.documentElement.removeAttribute("data-intro"); }; intro.addEventListener("click", done); intro.addEventListener("animationend", (e) => { if (e.animationName === "intro-open") done(); }); if (!document.documentElement.hasAttribute("data-intro")) done(); }
 function renderPage() { main.dataset.dirty = ""; syncSwipeAttr(); showCached(); render(); }   // a page change shows the page built last time at once, then refreshes it
 main.addEventListener("input", (e) => { if (e.target.closest && e.target.closest("form, .fgroup")) main.dataset.dirty = "1"; });
 main.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("form .seg, form .chips, form .stepper, .fgroup .stepper")) main.dataset.dirty = "1"; });   // choices that are buttons, not inputs

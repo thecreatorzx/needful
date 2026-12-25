@@ -304,6 +304,12 @@
   applySize(readSize());
   applyOpts();
   apply(read());
+  try {   // the opening (phone only, #intro in its page): once per launch of the installed app, never with reduced motion or Calm
+    var installed = window.navigator.standalone || window.matchMedia("(display-mode: standalone)").matches;
+    if (installed && !window.sessionStorage.getItem("needful.intro") && !window.matchMedia("(prefers-reduced-motion: reduce)").matches && readOpt("motion", MOTION) !== "reduce" && readOpt("fx", FX) !== "calm") {
+      window.sessionStorage.setItem("needful.intro", "1"); root.setAttribute("data-intro", "");
+    }
+  } catch (e) { /* no opening, nothing else changes */ }
   document.addEventListener("click", function (e) {   // one tick for every press of a control (the screen answers at once with CSS :active)
     var pressed = e.target && e.target.closest ? e.target.closest("button, a[href], summary, label, [role=button]") : null;
     if (pressed) { lastPress = pressed; lastPressAt = Date.now(); }   // remembered so a callout can appear beside the thing you pressed

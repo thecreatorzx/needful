@@ -914,3 +914,22 @@ html.reading:has(.feed:not([data-view="pager"])) { overflow: hidden; }
   html.reading body.on-learn main { padding: calc(env(safe-area-inset-top, 0px) + var(--s2)) 0 calc(env(safe-area-inset-bottom, 0px) + var(--s1)); }
 }
 @media (min-width: 720px) { html.reading .feed[data-view="pager"] .post { font-size: 1.2rem; } }
+
+/* The opening (phone, installed app, once per launch): the icon carries on from the system splash, its slider runs, and the screen opens from the knob.
+   CSS alone ends it, so it can never stay in the way; a tap ends it at once. */
+.intro { display: none; }
+@property --intro-hole { syntax: "<length>"; inherits: false; initial-value: 0px; }
+html[data-intro] .intro { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; background: #1f6f66;
+  -webkit-mask-image: radial-gradient(circle at 54% 62%, transparent calc(var(--intro-hole) - 1px), #000 var(--intro-hole)); mask-image: radial-gradient(circle at 54% 62%, transparent calc(var(--intro-hole) - 1px), #000 var(--intro-hole));
+  animation: intro-open .34s .42s cubic-bezier(.5, 0, .8, .4) forwards; }
+.intro path { fill: none; stroke-linecap: round; stroke-width: 9; }
+.intro .intro-n { fill: #f3f4f1; animation: intro-n .42s cubic-bezier(.2, .8, .2, 1.2) both; }
+.intro .intro-rest { stroke: #f3f4f1; opacity: .35; }
+.intro .intro-fill { stroke: #f3f4f1; stroke-dasharray: 52 60; animation: intro-fill .4s cubic-bezier(.3, .7, .2, 1) both; }
+.intro .intro-knob { fill: #f3f4f1; animation: intro-knob .4s cubic-bezier(.3, .7, .2, 1) both; }
+.intro .intro-dot { fill: #1f6f66; }
+@keyframes intro-n { from { transform: translateY(6px); } }
+@keyframes intro-fill { from { stroke-dashoffset: 52; } }
+@keyframes intro-knob { from { transform: translateX(-52px); } }
+@keyframes intro-open { to { --intro-hole: 150vmax; opacity: 0; visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) { html[data-intro] .intro { display: none; } }
