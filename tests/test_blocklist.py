@@ -1,6 +1,8 @@
 """Adult / gambling site names are hidden where they first enter (laptop and phone), and names stored earlier are hidden once."""
 from datetime import datetime, timedelta
 
+import pytest
+
 from needful import blocklist, db
 from needful.capture import aw_blocks, categorize
 
