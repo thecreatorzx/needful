@@ -492,6 +492,12 @@ label:has(> input[type=checkbox]:not(.switch)), label:has(> input[type=radio]) {
 .more-link { align-self: flex-start; min-height: 32px; padding: 0 var(--s4); font-size: .875rem; }
 .post .segments { margin: var(--s2) 0 0; justify-content: center; gap: 5px; }
 .post .segments .seg { flex: 0 0 18px; height: 5px; }
+html:has(#feed), html:has(#feed) body { overscroll-behavior-y: contain; }   /* our own pull-to-refresh, not the browser's page reload */
+.pullnote { position: fixed; z-index: 30; top: var(--s3); left: 50%; transform: translateX(-50%); width: max-content; max-width: 90%; padding: var(--s1) var(--s3); border-radius: 999px; background: var(--surface); color: var(--fg); border: 1px solid var(--control); font-size: var(--t-xs); pointer-events: none; }
+.pullnote[hidden] { display: none; }
+.pullnote.busy { display: flex; align-items: center; gap: var(--s2); }
+.pullnote.busy::before { content: ""; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent); animation: nf-spin .9s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .pullnote.busy::before { animation: none; } }
 .post-details { display: flex; flex-direction: column; gap: var(--s2); }
 .post-details > * { margin: 0; }
 .post-details .badge { align-self: flex-start; }

@@ -366,7 +366,7 @@ async function viewLearn(out) {
     if (grew && bar) { bar.classList.add("pluck"); bar.addEventListener("animationend", () => bar.classList.remove("pluck")); if (v.done >= v.total && window.NeedfulTheme && window.NeedfulTheme.milestone) window.NeedfulTheme.milestone(); }
     if (livePager) livePager.destroy();   // the old pager's window listener goes with it
     const pg = livePager = createPager(pager, feed, { onChange: (i) => { const c = feed.children[i]; learnAt = c ? c.dataset.key : null; fitNear(feed, i); if (learnAt === "end" || i >= feed.children.length - 3) autoLoad(false); }, onResize: () => fitNear(feed, pg ? pg.index() : 0), onPull: refresh,
-      onPullMove: (px, ready) => { if (!moreLoading) say(px ? (ready ? "Release to refresh" : "Pull down to refresh") : ""); }, onGesture: (g) => plog.note(store, "learn swipe", `${g.from}>${g.to} ${g.ms}ms ${g.speed.toFixed(1)}px/ms`) });
+      onPullMove: (px, ready) => { if (!moreLoading) say(px ? (ready ? "Release to refresh" : "") : ""); }, onGesture: (g) => plog.note(store, "learn swipe", `${g.from}>${g.to} ${g.ms}ms ${g.speed.toFixed(1)}px/ms`) });
     const at = [...feed.children].findIndex((c) => c.dataset.key === learnAt), endAt = feed.children.length - 1;
     if (learnAt === "end" && lastEnd !== null && endAt > lastEnd) { pg.set(lastEnd - 1); pg.go(1); }   // new cards arrived while you were on the end card: slide on to the first new one
     else if (at > 0) pg.set(at);
