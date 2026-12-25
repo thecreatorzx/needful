@@ -133,10 +133,10 @@ export function learnView({ snap, local, today, recalled, extra, revealed, direc
     return { ...post, state, helped: l.helped || post.helped,
       slides: post.slides.map((s) => (s.type === "quiz" && state !== "open" ? { ...s, question: null, answered: true } : s)) };
   });
-  const hidden = posts.filter((x) => x.reserve === true && !(x.pick_id <= shown));   // prepared by the laptop, not revealed yet (the laptop may have revealed them since: then reserve is gone)
-  const shownDirect = dd.filter((d) => !snapUrls.has(d.url));
-  const own = posts.filter((x) => !hidden.includes(x));
   const away = new Set(dropped && dropped.date === today ? dropped.urls : []);   // cards a pull-to-refresh took off this phone today (nothing is recorded as skipped)
+  const hidden = posts.filter((x) => x.reserve === true && !(x.pick_id <= shown) && !away.has(x.url));   // prepared by the laptop, not revealed yet (the laptop may have revealed them since: then reserve is gone); never one already removed
+  const shownDirect = dd.filter((d) => !snapUrls.has(d.url));
+  const own = posts.filter((x) => !(x.reserve === true && !(x.pick_id <= shown)));
   const visible = own.concat(shownDirect).filter((x) => !away.has(x.url));
   const gone = recalled || {};   // recall ids this phone already answered: hidden even before the laptop has processed them
   const recalls = (Array.isArray(p.recalls) ? p.recalls : []).filter((r) => r && !gone[r.recall_id] && (!r.due || r.due <= today))   // due up to 3 days ahead: not before its day on this phone
