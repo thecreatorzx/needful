@@ -214,7 +214,7 @@ export function directPost(it, primary, rng = Math.random) {
     badge: "not_checkable", badge_text: BADGE_RANDOM, state: "open", helped: null, has_quiz: qs.length > 0, digest: qs.length > 0 || slides.length > 1, slides };
 }
 
-// Up to n unseen items from a random page of the library. `get(path)` is the Worker call (rejects or returns !ok when offline). Never throws.
+// Up to n unseen items from the library, starting at a random place. `get(path)` is the Worker call (rejects or returns !ok when offline). Never throws.
 export async function directCards(store, get, { today, seen = [], primary = [], n = 10, rng = Math.random, queue } = {}) {
   try {
     const st = await get("/v1/library/stats");
@@ -222,10 +222,19 @@ export async function directCards(store, get, { today, seen = [], primary = [], 
     const approved = Number((await st.json()).approved) || 0;
     const page = async (since) => { const r = await get(`/v1/library/approved?since=${since}&limit=40`); if (!r.ok) throw new Error("page"); return (await r.json()).items || []; };
     const since = Math.floor(rng() * (Math.max(0, approved - 30) + 1));
-    let items = await page(since);
-    if (!items.length && since > 0) items = await page(0);
     const old = (await store.get("ldirect_seen")) || [], skip = new Set([...seen, ...old]);
-    const fresh = items.filter((it) => it && typeof it.url === "string" && !skip.has(it.url));
+    // Start at a random place and read on (wrapping to the start once) until there are n unseen items: one page can be mostly seen already.
+    const byLink = new Map(), unseen = () => [...byLink.values()].filter((it) => !skip.has(it.url));
+    let at = since, wrapped = since === 0;
+    for (let k = 0; k < 8; k++) {
+      const r = await get(`/v1/library/approved?since=${at}&limit=40`);
+      if (!r.ok) { if (k) break; throw new Error("page"); }
+      const j = await r.json();
+      for (const it of j.items || []) if (it && typeof it.url === "string") byLink.set(it.url, it);
+      if (unseen().length >= n) break;
+      if (j.more && j.cursor > at) at = j.cursor; else if (!wrapped) { at = 0; wrapped = true; } else break;
+    }
+    const items = [...byLink.values()], fresh = unseen();
     const added = shuffle(fresh, rng).map((it) => directPost(it, primary, rng)).filter(Boolean).slice(0, n);
     const cur = await store.get("ldirect"), todays = cur && cur.date === today ? cur.posts : [];
     // Not enough unseen items: fill the rest from items shown before, the one shown longest ago first (no randomness). Never one shown today (on the laptop's list or this phone's),

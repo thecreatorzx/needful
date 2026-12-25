@@ -540,3 +540,14 @@ test("refresh after several load-mores removes every card on screen and leaves e
   assert.equal(v.total, 10); assert.ok(v.posts.every((p) => p.direct));
   assert.equal(learnView({ snap: rec({ date: dayPlus(D, 1), posts: many([1], false) }), today: dayPlus(D, 1), dropped: await store.get("ldropped") }).total, 1);   // the removal lasts for that day only
 });
+
+test("random cards read on through the library until there are 10 unseen ones, though the first page is all seen", async () => {
+  const store = new MemoryStore(), items = lib(100);
+  const paged = async (path) => { if (path.startsWith("/v1/library/stats")) return resp({ approved: items.length });
+    const since = Number(new URL(path, "http://x").searchParams.get("since")); return resp({ items: items.slice(since, since + 40), cursor: Math.min(since + 40, 100), more: since + 40 < 100 }); };
+  await store.set("ldirect_seen", items.slice(0, 95).map((x) => x.url));   // only the last five and nothing before them are unseen
+  const five = await directCards(store, paged, { today: D, rng: () => 0 });
+  assert.deepEqual(five.added.filter((x) => !x.reshow).length, 5);
+  const other = new MemoryStore(); await other.set("ldirect_seen", items.slice(0, 60).map((x) => x.url));
+  assert.equal((await directCards(other, paged, { today: D, rng: () => 0 })).added.filter((x) => !x.reshow).length, 10);
+});
