@@ -307,6 +307,8 @@ async function viewLearn(out) {
     const cur = (await store.get(key)) || {}, dd = (await store.get("ldirect")) || { date: today, posts: [] };
     for (const a of v.adopted) { const l = { ...(cur[a.pick_id] || {}) }; if (a.state !== "open" && !l.state) l.state = a.state; if (a.helped && !l.helped) l.helped = a.helped; cur[a.pick_id] = l; }
     await store.set(key, cur); await store.set("ldirect", { ...dd, posts: dd.posts.filter((d) => !v.adopted.some((a) => a.url === d.url)) });
+    const prev = (await store.get("lrev")) || {}, same = prev.date === today;   // and remember they were shown: a card still queued on the laptop must not vanish from the screen
+    await store.set("lrev", { date: today, through: same ? Number(prev.through) || 0 : 0, ids: [...new Set([...(same && Array.isArray(prev.ids) ? prev.ids : []), ...v.adopted.map((a) => a.pick_id)])] });
   }
   const primary = ((await engine.snap("snap-model")) || { payload: {} }).payload.tiers;
   if (v.needAuto) { await loadMore(store, queue, v); runSync(); return viewLearn(out); }   // new day, laptop not synced: reveal the first batch by ourselves (once: lrev now holds today)
