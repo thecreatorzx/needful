@@ -182,12 +182,11 @@ export async function loadMore(store, queue, view, now = Date.now(), net = null)
 }
 
 // Pull down at the top of Learn: bring the next batch, THEN take the old cards off this phone. With nothing new (offline, queue empty) the old cards stay.
-export async function refreshCards(store, queue, view, now = Date.now(), net = null, keep = null) {   // keep(): the link of a card the reader moved on to while it loaded
+export async function refreshCards(store, queue, view, now = Date.now(), net = null) {
   const r = await loadMore(store, queue, view, now, net);
   if (r.revealed) {
-    const stay = keep ? await keep() : null;
     const prev = await store.get("ldropped"), old = prev && prev.date === view.today ? prev.urls : [];
-    await store.set("ldropped", { date: view.today, urls: [...new Set([...old, ...view.posts.map((p) => p.url).filter((u) => u !== stay)])] });
+    await store.set("ldropped", { date: view.today, urls: [...new Set([...old, ...view.posts.map((p) => p.url)])] });
   }
   return r;
 }

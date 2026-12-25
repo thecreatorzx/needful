@@ -109,16 +109,12 @@ async function main() {
     pill.style.height = height ? `${height}px` : "";
     if (ms) pillTimer = setTimeout(() => say(""), ms);
   };
-  const inView = () => {   // the card being read, or null when still at the top
-    const cards = [...feed.querySelectorAll(".post")], at = cards.findIndex((c) => c.getBoundingClientRect().bottom > 120);
-    return at > 0 ? cards[at] : null;
-  };
   const show = () => pill.scrollIntoView({ block: "start" });   // Snap view rests below the page top: bring the gap into sight
   let renewing = false;
   async function renew() {
     if (renewing) return;
     renewing = true; pill.classList.remove("float"); say("Refreshing\u2026", 0, true); show();
-    let away = false;
+    let added = false;
     for (let i = 0; loading && i < 75; i++) await new Promise((r) => setTimeout(r, 200));   // a load is already running: wait for it, never drop the pull
     let text = "Could not refresh. Try again.";
     if (!loading) {
@@ -128,18 +124,17 @@ async function main() {
         await new Promise((done) => setTimeout(done, Math.max(0, 700 - (performance.now() - began))));   // long enough to be seen
         text = "No new cards are ready yet.";
         if (r.added) {
-          const card = inView(), stay = card ? old[+card.dataset.index] : null;   // scrolled on meanwhile: that card stays
-          dropped = [...dropped, ...old.filter((id) => id !== stay)].slice(-2000);
+          dropped = [...dropped, ...old].slice(-2000);
           try { localStorage.setItem("needful.dropped", JSON.stringify(dropped)); } catch (e) { /* kept until the page closes */ }
           await refresh();
           note.textContent = ""; retry.hidden = true;
-          if (stay !== null) { away = true; const same = feed.querySelector(`.post[data-index="${shown.indexOf(stay)}"]`); if (same) same.scrollIntoView({ block: "start" }); }
+          added = true;
           text = `${r.added} new card${r.added === 1 ? "" : "s"} loaded`;
         }
       } catch (e) { /* the message says so */ }
       loading = false;
     }
-    pill.classList.toggle("float", away || !atTop());
+    pill.classList.toggle("float", !added && !atTop());   // nothing new: do not move you, just say so
     say(text, 2500); if (!pill.classList.contains("float")) show();
     renewing = false;
   }
