@@ -164,7 +164,10 @@ function postEl(post, posts, i, actions) {
   const info = el("button", "info", "i");
   info.type = "button";
   info.setAttribute("aria-label", "About this card: what was checked, who wrote it, the original link");
-  meta.append(info);
+  const big = el("button", "info expand", "\u2922");   // tapping the card does the same; this is for keyboards and screen readers
+  big.type = "button";
+  big.setAttribute("aria-label", "Read this card full screen");
+  meta.append(big, info);
   a.append(meta);
   const who = [post.publisher, post.published].filter(Boolean).join(", ");
   if (who) a.append(el("p", "hint post-who", who));
@@ -213,7 +216,7 @@ function postEl(post, posts, i, actions) {
 // Sets the text size of every part so it fits the card without scrolling: at the size you chose in Appearance, only smaller if the part would not fit. A part that still does not fit
 // gets "Read more", which opens it in a sheet. Only for the phone pager (cards have a fixed height there).
 export function fitCards(root, cards = null, force = false, current = null) {
-  const base = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  const base = (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) * (document.documentElement.classList?.contains("reading") ? 1.15 : 1);   // full-screen reading: larger text
   const key = `${base}|${root.clientWidth}|${root.clientHeight}|${document.documentElement.dataset.density || ""}`;   // a card is measured again only when the text size or the screen changed
   const SCALES = [1.0625, 1, 0.94, 0.88, 0.82];   // starts at the size you chose (the page text size) and only shrinks, never grows, so a long part fits
   const fit = (card) => {
@@ -281,8 +284,46 @@ export function drawRecalls(box, recalls, actions) {
 export function drawFeed(feed, posts, actions) {
   const keep = document.activeElement && document.activeElement.closest ? document.activeElement.closest(".post") : null;
   const keepIndex = keep ? keep.dataset.index : null;
+  const big = feed.querySelector ? feed.querySelector(".post.zoomed") : null, bigKey = big && big.dataset.key;
   feed.replaceChildren(...posts.map((p, i) => postEl(p, posts, i, actions)));
+  if (bigKey) [...feed.children].filter((c) => c.dataset.key === bigKey).forEach((c) => c.classList.add("zoomed"));   // a redraw keeps the open card open
+  if (bigKey && feed.dataset.view !== "pager" && !feed.querySelector(".post.zoomed")) { const x = document.querySelector(".zoom-close"); if (x) x.click(); }   // that card is gone: leave full screen
   if (keepIndex !== null && feed.dataset.view !== "pager") { const t = feed.querySelector(`.post[data-index="${keepIndex}"]`); if (t) t.scrollIntoView({ block: "nearest" }); }
+}
+
+// Full-screen reading: tap a card and it fills the screen, with the tabs and bars out of the way; tap again, the cross, Escape or Back to leave.
+// `changed()` lets the page fit its cards again. Returns close().
+export function bindZoom(root, changed = () => {}) {
+  const page = document.documentElement;
+  let cross = null;
+  const close = (fromBack = false) => {
+    if (!page.classList.contains("reading")) return;
+    page.classList.remove("reading");
+    document.querySelectorAll(".post.zoomed").forEach((c) => c.classList.remove("zoomed"));
+    if (cross) cross.remove();
+    cross = null;
+    if (!fromBack && history.state && history.state.reading) history.back();
+    changed();
+  };
+  const open = (card) => {
+    page.classList.add("reading");
+    card.classList.add("zoomed");
+    cross = el("button", "alt zoom-close", "\u2715");
+    cross.type = "button";
+    cross.setAttribute("aria-label", "Close full screen");
+    cross.addEventListener("click", () => close());
+    document.body.append(cross);
+    history.pushState({ reading: 1 }, "");
+    changed();
+  };
+  root.addEventListener("click", (e) => {
+    const t = e.target, card = t.closest && t.closest(".post");
+    if (!card || (!t.closest(".expand") && (t.closest("button, a, input, label, summary, dialog, .options, .post-acts") || String(getSelection()).length))) return;   // controls keep their own job
+    if (page.classList.contains("reading")) close(); else open(card);
+  });
+  addEventListener("popstate", () => close(true));
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && !document.querySelector("dialog[open]")) close(); });
+  return () => close();
 }
 
 // Smooth card-to-card movement for the arrow keys, instant for people who asked for less motion.

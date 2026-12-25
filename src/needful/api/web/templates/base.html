@@ -48,6 +48,7 @@
 (function () { var w = window.matchMedia('(min-width: 1000px)'), keep = function () { var m = document.querySelector('.tabs .more'); if (w.matches && m) m.open = true; }; w.addEventListener('change', keep); keep(); })();   // in the left rail the More items stay open (browsers without ::details-content would hide them)
 document.addEventListener('keydown', function (e) { var m = document.querySelector('.tabs .more'); if (e.key === 'Escape' && m && m.open) { m.open = false; m.querySelector('summary').focus(); } });
 document.addEventListener('click', function (e) { var m = document.querySelector('.tabs .more'); if (!window.matchMedia('(min-width: 1000px)').matches && m && m.open && !m.contains(e.target)) m.open = false; });
+document.querySelector('.tabs').addEventListener('click', function (e) { var a = e.target.closest('a'); if (a && a.pathname === location.pathname && a.search === location.search && !a.hash) { e.preventDefault(); window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); } });   // the tab you are on, tapped again: back to its top, no reload
 try { localStorage.setItem('needful.lastSeen', new Date().toISOString()); } catch (e) {}
 try { if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js'); } catch (e) {}
 </script>
