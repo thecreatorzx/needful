@@ -74,7 +74,8 @@ export function createPager(viewport, track, opts = {}) {
   const api = {
     go, set, index: () => index, current: () => cards()[index] || null,
     busy: () => held > 0 || drag !== null || performance.now() - movedAt < 1000,
-    release: () => { if (held) { held = 0; place(true); } },
+    release: () => { held = 0; if (!drag) place(true); },   // also after unlock(), when no redraw took the card away
+    touching: () => drag !== null,
     unlock: () => { held = 0; movedAt = -1e9; },   // new cards are about to replace these: let the redraw happen with the card still down
     destroy: () => { window.removeEventListener("resize", resize); },
   };
