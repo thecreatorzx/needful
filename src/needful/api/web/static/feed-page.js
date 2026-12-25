@@ -1,5 +1,5 @@
 // The laptop's Learn page: gets the posts from this app and sends every answer back to it. The drawing is feed.js (shared with the phone).
-import { bindKeys, bindSwipeGuard, drawFeed, drawRecalls, firstOpen, progressText } from "./feed.js";
+import { bindKeys, bindSwipeGuard, bindZoom, drawFeed, drawRecalls, firstOpen, progressText } from "./feed.js";
 
 async function send(url, fields) {
   const body = new URLSearchParams(fields);
@@ -10,29 +10,32 @@ async function send(url, fields) {
 
 // Pull down at the top (touch), or scroll up once more there (mouse wheel, trackpad). Scrolling that merely ARRIVES at the top
 // never counts: the wheel must start again, after a pause, while already there.
-function bindPull(say, renew) {
-  const TOUCH = 60, WHEEL = 60;
-  const atTop = () => {   // Snap view rests on the first card, a little below the page's own top: that is the top too
-    if (document.querySelector("dialog[open]")) return false;
+function atTop() {
+  // Snap view rests on the first card, a little below the page's own top: that is the top too
+    if (document.querySelector("dialog[open]") || document.documentElement.classList.contains("reading")) return false;
     const first = document.getElementById("feed").dataset.view === "snap" && document.querySelector("#recalls:not([hidden]), #feed .post");
     const rest = first ? first.getBoundingClientRect().top + window.scrollY - (parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0) : 0;
     return window.scrollY <= Math.max(0, rest) + 2;
-  };
-  let y0 = null, x0 = 0, ready = false;
-  addEventListener("touchstart", (e) => { y0 = e.touches.length === 1 && atTop() ? e.touches[0].clientY : null; x0 = e.touches[0].clientX; ready = false; }, { passive: true });
+  }
+function bindPull(say, renew, busy) {
+  const TOUCH = 70, WHEEL = 60;
+  let y0 = null, x0 = 0, ready = false, showed = false;
+  let rested = atTop(), moved = -1e9;   // updated by scroll events, so a wheel notch that itself reaches the top does not count
+  addEventListener("scroll", () => { rested = atTop(); moved = performance.now(); }, { passive: true });
+  addEventListener("touchstart", (e) => { y0 = e.touches.length === 1 && !busy() && atTop() ? e.touches[0].clientY : null; x0 = e.touches[0].clientX; ready = false; }, { passive: true });
   addEventListener("touchmove", (e) => {
     if (y0 === null) return;
     const dy = e.touches[0].clientY - y0;
-    if (dy < 8 || dy < Math.abs(e.touches[0].clientX - x0)) { if (ready) say(""); ready = false; return; }
-    ready = dy > TOUCH; say(ready ? "Release to refresh" : "");
+    if (dy < 8 || dy < Math.abs(e.touches[0].clientX - x0)) { if (showed) say(""); showed = ready = false; return; }
+    ready = dy > TOUCH; showed = true; say(ready ? "Release to refresh" : "Pull down to refresh", 0, false, Math.min(120, Math.round(dy * 0.7)));
   }, { passive: true });
-  addEventListener("touchend", () => { if (y0 === null) return; y0 = null; if (ready) renew(); else say(""); ready = false; }, { passive: true });
-  addEventListener("touchcancel", () => { y0 = null; ready = false; say(""); }, { passive: true });
+  addEventListener("touchend", () => { if (y0 === null) return; y0 = null; if (ready) renew(); else if (showed) say(""); showed = ready = false; }, { passive: true });
+  addEventListener("touchcancel", () => { y0 = null; if (showed) say(""); showed = ready = false; }, { passive: true });
   let sum = 0, last = -1e9, armed = false;
   addEventListener("wheel", (e) => {
-    const now = performance.now(), fresh = now - last > 300;
+    const now = performance.now(), fresh = now - last > 150;
     last = now;
-    if (fresh) { sum = 0; armed = atTop(); }
+    if (fresh) { sum = 0; armed = rested && atTop() && now - moved > 300 && !busy(); }
     if (!armed || e.deltaY >= 0 || e.ctrlKey || !atTop()) return;
     sum -= e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
     if (sum < WHEEL) return;
@@ -101,28 +104,66 @@ async function main() {
   // Refresh: bring the next cards, THEN take the old ones off. With nothing new the old cards stay.
   const pill = document.getElementById("pull");
   let pillTimer = 0;
-  const say = (text, ms, busy) => { clearTimeout(pillTimer); pill.textContent = text; pill.hidden = !text; pill.classList.toggle("busy", !!busy); if (ms) pillTimer = setTimeout(() => say(""), ms); };
+  const say = (text, ms, busy, height) => {   // height: how far the cards are pushed down while the finger pulls
+    clearTimeout(pillTimer); pill.textContent = text; pill.hidden = !text && !height; pill.classList.toggle("busy", !!busy);
+    pill.style.height = height ? `${height}px` : "";
+    if (ms) pillTimer = setTimeout(() => say(""), ms);
+  };
+  const inView = () => {   // the card being read, or null when still at the top
+    const cards = [...feed.querySelectorAll(".post")], at = cards.findIndex((c) => c.getBoundingClientRect().bottom > 120);
+    return at > 0 ? cards[at] : null;
+  };
+  const show = () => pill.scrollIntoView({ block: "start" });   // Snap view rests below the page top: bring the gap into sight
+  let renewing = false;
   async function renew() {
-    if (loading) return;
-    loading = true; say("Refreshing\u2026", 0, true);
-    try {
-      const old = shown, r = await send("/learn/more", {});
-      if (r.added) {
-        dropped = [...dropped, ...old].slice(-2000);
-        try { localStorage.setItem("needful.dropped", JSON.stringify(dropped)); } catch (e) { /* kept until the page closes */ }
-        await refresh();
-        window.scrollTo(0, 0);
-        note.textContent = ""; retry.hidden = true; say("");
-      } else say("No new cards are ready yet.", 3000);
-    } catch (e) { say("Could not refresh. Try again.", 3000); }
-    loading = false;
+    if (renewing) return;
+    renewing = true; pill.classList.remove("float"); say("Refreshing\u2026", 0, true); show();
+    let away = false;
+    for (let i = 0; loading && i < 75; i++) await new Promise((r) => setTimeout(r, 200));   // a load is already running: wait for it, never drop the pull
+    let text = "Could not refresh. Try again.";
+    if (!loading) {
+      loading = true;
+      try {
+        const old = shown, began = performance.now(), r = await send("/learn/more", {});
+        await new Promise((done) => setTimeout(done, Math.max(0, 700 - (performance.now() - began))));   // long enough to be seen
+        text = "No new cards are ready yet.";
+        if (r.added) {
+          const card = inView(), stay = card ? old[+card.dataset.index] : null;   // scrolled on meanwhile: that card stays
+          dropped = [...dropped, ...old.filter((id) => id !== stay)].slice(-2000);
+          try { localStorage.setItem("needful.dropped", JSON.stringify(dropped)); } catch (e) { /* kept until the page closes */ }
+          await refresh();
+          note.textContent = ""; retry.hidden = true;
+          if (stay !== null) { away = true; const same = feed.querySelector(`.post[data-index="${shown.indexOf(stay)}"]`); if (same) same.scrollIntoView({ block: "start" }); }
+          text = `${r.added} new card${r.added === 1 ? "" : "s"} loaded`;
+        }
+      } catch (e) { /* the message says so */ }
+      loading = false;
+    }
+    pill.classList.toggle("float", away || !atTop());
+    say(text, 2500); if (!pill.classList.contains("float")) show();
+    renewing = false;
   }
   document.getElementById("refresh").addEventListener("click", renew);
-  bindPull(say, renew);
+  bindPull(say, renew, () => renewing);
   await refresh();
+  // Back on Learn from another tab: the card you were reading. (Tapping Learn while on it goes to the top, which forgets it.)
+  try {
+    const saved = JSON.parse(sessionStorage.getItem("needful.at") || "null");   // {id, top}: that card, where it was on the screen
+    const at = saved ? shown.indexOf(saved.id) : -1, card = at >= 0 && feed.querySelector(`.post[data-index="${at}"]`);
+    if (card) window.scrollBy(0, card.getBoundingClientRect().top - saved.top);
+    const keep = () => {
+      const c = window.scrollY > 0 && [...feed.querySelectorAll(".post")].find((p) => p.getBoundingClientRect().bottom > 0);
+      if (c) sessionStorage.setItem("needful.at", JSON.stringify({ id: shown[+c.dataset.index], top: Math.round(c.getBoundingClientRect().top) }));
+      else sessionStorage.removeItem("needful.at");
+    };
+    let timer = 0;
+    addEventListener("scroll", () => { clearTimeout(timer); timer = setTimeout(keep, 150); }, { passive: true });
+    addEventListener("pagehide", keep);
+  } catch (e) { /* private mode */ }
   // only now: before the cards are drawn the end is on screen, and watching it then would load more on every visit
   if ("IntersectionObserver" in window) new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) autoLoad(false); }, { rootMargin: "0px 0px 600px 0px" }).observe(end);
   bindKeys(feed);
+  bindZoom(feed);
   bindSwipeGuard();
 }
 

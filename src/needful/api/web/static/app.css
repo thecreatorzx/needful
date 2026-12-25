@@ -493,9 +493,9 @@ label:has(> input[type=checkbox]:not(.switch)), label:has(> input[type=radio]) {
 .post .segments { margin: var(--s2) 0 0; justify-content: center; gap: 5px; }
 .post .segments .seg { flex: 0 0 18px; height: 5px; }
 html:has(#feed), html:has(#feed) body { overscroll-behavior-y: contain; }   /* our own pull-to-refresh, not the browser's page reload */
-.pullnote { position: fixed; z-index: 30; top: var(--s3); left: 50%; transform: translateX(-50%); width: max-content; max-width: 90%; padding: var(--s1) var(--s3); border-radius: 999px; background: var(--surface); color: var(--fg); border: 1px solid var(--control); font-size: var(--t-xs); pointer-events: none; }
+.pullnote { display: flex; align-items: center; justify-content: center; gap: var(--s2); min-height: 56px; box-sizing: border-box; margin: 0 auto var(--s3); width: max-content; max-width: 90%; overflow: hidden; padding: var(--s1) var(--s3); border-radius: 999px; background: var(--surface); color: var(--fg); font-size: var(--t-xs); pointer-events: none; }
 .pullnote[hidden] { display: none; }
-.pullnote.busy { display: flex; align-items: center; gap: var(--s2); }
+.pullnote.float { position: fixed; z-index: 30; top: var(--s3); left: 50%; transform: translateX(-50%); min-height: 0; margin: 0; padding: var(--s1) var(--s3); border: 1px solid var(--control); }
 .pullnote.busy::before { content: ""; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent); animation: nf-spin .9s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .pullnote.busy::before { animation: none; } }
 .post-details { display: flex; flex-direction: column; gap: var(--s2); }
@@ -883,3 +883,17 @@ progress.pluck { animation: nf-pluck .24s var(--spring); }
 .swipe-web .sw-cross { stroke: var(--ink, #0b0d12); stroke-width: 1.6; stroke-linecap: round; }
 .swipe-web .sw-tip { fill: var(--caption, #ffd60a); stroke: var(--ink, #0b0d12); stroke-width: 2.2; }
 :root[data-fx=calm] .swipe-web, :root[data-motion=reduce] .swipe-web { display: none; }
+
+/* Full-screen reading (feed.js bindZoom) */
+.zoom-close { position: fixed; z-index: 60; top: calc(env(safe-area-inset-top, 0px) + var(--s2)); right: var(--s2); width: 44px; min-height: 44px; padding: 0; border-radius: 50%; background: var(--surface); }
+html.reading .tabs, html.reading .topbar, html.reading .banner, html.reading .feedbar, html.reading .skip { display: none !important; }
+html.reading .post .expand { display: none; }
+html.reading .post .post-meta { padding-right: 48px; }
+html.reading .post .post-title { font-size: 1.5rem; }
+html.reading .post .post-acts button { min-height: 40px; }
+html.reading .feed:not([data-view="pager"]) .post.zoomed { position: fixed; inset: 0; z-index: 50; margin: 0; border-radius: 0; overflow-y: auto; overscroll-behavior: contain; background: var(--surface); font-size: 1.2rem; padding: var(--s5) max(var(--s4), calc((100% - 44rem) / 2)); }
+html.reading:has(.feed:not([data-view="pager"])) { overflow: hidden; }
+@media (max-width: 719px) {
+  html.reading body.on-learn main { padding: calc(env(safe-area-inset-top, 0px) + var(--s1)) var(--s1) calc(env(safe-area-inset-bottom, 0px) + var(--s1)); }
+}
+@media (min-width: 720px) { html.reading .feed[data-view="pager"] .post { font-size: 1.2rem; } }

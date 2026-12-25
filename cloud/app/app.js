@@ -4,7 +4,7 @@ import { IdbStore } from "./store.js";
 import { Engine, SyncError } from "./sync.js";
 import * as outbox from "./outbox.js";
 import { MAX_CHUNKS, answerRecall, checkView, directAction, connectionsView, syncReportRows, doView, fin, journalDay, journalView, learnView, loadMore, moreNote, refreshCards, statusView, timelineDays, timelineView, tooLong, weekView, listRows, ago } from "./views.js";
-import { bindKeys, drawFeed, fitCards, openSheet, progressText, recallEl, settle } from "./lib/feed.js";
+import { bindKeys, bindZoom, drawFeed, fitCards, openSheet, progressText, recallEl, settle } from "./lib/feed.js";
 import { HELP } from "./help.js";
 import { attachSuggest } from "./lib/suggestbar.js";
 import { changed, hash, rebuildChunked } from "./lib/predict.js";
@@ -108,7 +108,7 @@ function showCached() {
   markTab(e.route);
   if (e.restore) e.restore();
 }
-let gen = 0, learnAt = null, livePager = null, shownHash = null, lastEnd = null, moreLoading = false, moreTry = 0;
+let gen = 0, learnAt = null, livePager = null, shownHash = null, lastEnd = null, moreLoading = false, moreTry = 0, pullFlash = null, refreshing = false, pullTimer = 0, closeZoom = null;
 const LOADING = "Loading more cards\u2026";   // learnAt: the card the reader is on, so a redraw puts them back on it
 async function render() {
   const mine = ++gen, out = document.createElement("div"); // build off-screen; only the newest render is shown
@@ -284,10 +284,14 @@ async function viewJournal(out) {
 }
 
 let keysBound = false, moreFlash = null, learnSeen = { day: "", done: -1 };   // how far the day line was when this page last showed it
-async function viewLearn(out) {
+async function readLearn() {   // today's cards as this phone sees them right now
   const today = journalDay(), snap = await engine.snap("snap-learn"), key = `lans:${today}`;   // answers are kept per phone day (a laptop snapshot of the same day shows them too)
   const extra = []; for (let k = 1; k < Math.min(MAX_CHUNKS, Math.max(1, Number(snap && snap.payload.chunks) || 1)); k++) extra.push(await engine.snap(`snap-learn-${k}`));
   const v = learnView({ snap, local: (await store.get(key)) || {}, today, recalled: (await store.get("lrecall")) || {}, extra, revealed: await store.get("lrev"), direct: await store.get("ldirect"), dropped: await store.get("ldropped") });
+  return { today, key, v };
+}
+async function viewLearn(out) {
+  const { today, key, v } = await readLearn();
   if (v.adopted && v.adopted.length) {   // the laptop now has these cards: keep this phone's answers in the normal per-card state and drop the local copies
     const cur = (await store.get(key)) || {}, dd = (await store.get("ldirect")) || { date: today, posts: [] };
     for (const a of v.adopted) { const l = { ...(cur[a.pick_id] || {}) }; if (a.state !== "open" && !l.state) l.state = a.state; if (a.helped && !l.helped) l.helped = a.helped; cur[a.pick_id] = l; }
@@ -338,17 +342,44 @@ async function viewLearn(out) {
     moreLoading = false; end.classList.remove("loading");
   };
   const pull = el("div", "pull"); pull.setAttribute("role", "status"); pull.hidden = true;   // the line above the first card while you pull down
-  const say = (text, busy = false) => { pull.textContent = text; pull.hidden = !text; pull.classList.toggle("busy", busy); };
-  const refresh = async () => {
-    if (moreLoading) { say(""); return; }
-    moreLoading = true; say("Refreshing\u2026", true);
-    try {
-      const r = await refreshCards(store, queue, v, Date.now(), { get: (path) => engine.call("GET", path), primary: primary && primary.primary });
-      runSync();
-      if (r.revealed) { learnAt = null; moreFlash = null; say(""); render(); }   // the new set opens on its first card
-      else { say(r.text); setTimeout(() => say(""), 3000); }
-    } catch { say("Could not refresh. Check the connection and try again."); setTimeout(() => say(""), 3000); }
-    moreLoading = false;
+  const say = (text, busy = false) => { clearTimeout(pullTimer); pull.textContent = text; pull.hidden = !text; pull.classList.toggle("busy", busy); };
+  const refresh = async () => {   // the first card stays down, with the message in the gap, until the new cards are here
+    const pg = pager.__pager, started = performance.now();
+    say("Refreshing\u2026", true);
+    if (refreshing) return;   // pulled again while it is still loading
+    refreshing = true;
+    const here = () => document.querySelector(".pager") && document.querySelector(".pager").__pager;   // the page may have been redrawn since
+    for (let i = 0; moreLoading && i < 75; i++) await new Promise((r) => setTimeout(r, 200));   // a load is already running: wait for it, never drop the pull
+    let text = "Could not refresh. Check the connection and try again.";
+    if (!moreLoading) {
+      moreLoading = true;
+      try {
+        const now = (await readLearn()).v;   // not `v`: a load may have added cards since the page was drawn
+        let stayed = null;   // the card to stay on, if you swiped on while it loaded
+        const keep = async () => {
+          for (let g = here(), i = 0; g && g.busy() && i < 25 && g.index() > 0; i++) await new Promise((r) => setTimeout(r, 200));   // let the swipe finish
+          await new Promise((r) => setTimeout(r, Math.max(0, 700 - (performance.now() - started))));   // long enough to be seen
+          const g = here() || livePager, card = g && g.index() > 0 && g.current(), post = card && now.posts.find((p) => "p" + String(p.pick_id ?? p.direct_id) === card.dataset.key);
+          stayed = card && card.dataset.key !== "end" ? card.dataset.key : null;
+          return post ? post.url : null;
+        };
+        const work = refreshCards(store, queue, now, Date.now(), { get: (path) => engine.call("GET", path), primary: primary && primary.primary }, keep);
+        const slow = setTimeout(() => { say("Still loading\u2026", true); const g = here(); if (g) g.release(); }, 20000);   // still "refreshing" until it ends
+        const r = await work.finally(() => clearTimeout(slow));
+        runSync();
+        text = r.text;
+        if (r.revealed) {
+          moreLoading = false; refreshing = false; learnAt = stayed || "first"; moreFlash = null;   // the new set opens on its first card, unless you moved on
+          pullFlash = `${r.revealed} new card${r.revealed === 1 ? "" : "s"} loaded`;
+          const g = here(); if (g) g.unlock();
+          if (routeOf(location.hash) === "learn") await render();   // another tab is open: it must not be rebuilt under you
+          if (g) g.release();
+          return;
+        }
+      } catch { /* the message below says so */ }
+      moreLoading = false;
+    }
+    refreshing = false; say(text); pullTimer = setTimeout(() => { say(""); const g = here(); if (g && !refreshing) g.release(); }, 2000);
   };
   const end = el("div", "feedend"); end.dataset.key = "end";   // the last card: a loading card while the next cards come
   if (moreLoading) end.classList.add("loading");
@@ -360,22 +391,23 @@ async function viewLearn(out) {
   nav.append(btn("Refresh cards", refresh), btn("Previous card", () => pager.__pager && pager.__pager.go(-1)), btn("Next card", () => pager.__pager && pager.__pager.go(1)));
   pager.append(pull, feed); out.append(nav, pager);
   out.dataset.sig = JSON.stringify([v.posts, v.recalls, v.done, v.total, v.loading, v.state, note.textContent]);
-  out.restore = () => { const g = pager.__pager; if (g) fitNear(feed, g.index()); };   // the transform and the card states come back with the nodes   // the page is shown again from the cache: put the cards back in place and fit them
+  out.restore = () => { const g = pager.__pager; if (g) { if (!moreLoading) { g.release(); say(""); } fitNear(feed, g.index()); } };   // the transform and the card states come back with the nodes   // the page is shown again from the cache: put the cards back in place and fit them
   out.mount = () => {   // runs once the page is on screen: only then can the cards be measured
     const grew = learnSeen.day === v.today && v.done > learnSeen.done; learnSeen = { day: v.today, done: v.done };   // the thread twangs when it grows, and the last card of the day gets a sting
     if (grew && bar) { bar.classList.add("pluck"); bar.addEventListener("animationend", () => bar.classList.remove("pluck")); if (v.done >= v.total && window.NeedfulTheme && window.NeedfulTheme.milestone) window.NeedfulTheme.milestone(); }
     if (livePager) livePager.destroy();   // the old pager's window listener goes with it
-    const pg = livePager = createPager(pager, feed, { onChange: (i) => { const c = feed.children[i]; learnAt = c ? c.dataset.key : null; fitNear(feed, i); if (learnAt === "end" || i >= feed.children.length - 3) autoLoad(false); }, onResize: () => fitNear(feed, pg ? pg.index() : 0), onPull: refresh,
-      onPullMove: (px, ready) => { if (!moreLoading) say(px ? (ready ? "Release to refresh" : "") : ""); }, onGesture: (g) => plog.note(store, "learn swipe", `${g.from}>${g.to} ${g.ms}ms ${g.speed.toFixed(1)}px/ms`) });
-    const at = [...feed.children].findIndex((c) => c.dataset.key === learnAt), endAt = feed.children.length - 1;
+    const pg = livePager = createPager(pager, feed, { onChange: (i) => { const c = feed.children[i]; learnAt = c ? c.dataset.key : null; fitNear(feed, i); if (learnAt === "end" || i >= feed.children.length - 3) autoLoad(false); }, onResize: () => fitNear(feed, pg ? pg.index() : 0), onPull: refresh, onLeave: () => say(""),
+      onPullMove: (px, ready) => { say(px ? (ready ? "Release to refresh" : "") : ""); }, onGesture: (g) => plog.note(store, "learn swipe", `${g.from}>${g.to} ${g.ms}ms ${g.speed.toFixed(1)}px/ms`) });
+    const at = [...feed.children].findIndex((c) => (learnAt === "first" ? c.classList.contains("post") && !c.classList.contains("recall") : c.dataset.key === learnAt)), endAt = feed.children.length - 1;
     if (learnAt === "end" && lastEnd !== null && endAt > lastEnd) { pg.set(lastEnd - 1); pg.go(1); }   // new cards arrived while you were on the end card: slide on to the first new one
     else if (at > 0) pg.set(at);
     lastEnd = endAt;
     fitNear(feed, pg.index());
+    if (pullFlash) { say(pullFlash); pullFlash = null; pullTimer = setTimeout(() => say(""), 2500); }
     if (learnAt === "end") autoLoad(false);
     if (document.fonts && document.fonts.status !== "loaded" && document.fonts.ready) document.fonts.ready.then(() => { if (document.body.contains(feed)) fitNear(feed, pg.index(), true); });   // the font arrives late on a cold start
   };
-  if (!keysBound) { bindKeys(main); keysBound = true; }   // the page container that stays, not the off-screen div the page is built in
+  if (!keysBound) { bindKeys(main); closeZoom = bindZoom(main, () => window.dispatchEvent(new Event("resize"))); keysBound = true; }   // the page container that stays, not the off-screen div the page is built in
 }
 
 const table = (head, rows) => listRows(head, rows, el);
@@ -591,11 +623,20 @@ attachSwipeNav(document, (dir) => {   // dir -1: the page follows the finger to 
   if (swipeHook && swipeHook(dir) !== false) return;   // a page with its own steps (Setup) moves a step first; at its first or last step the swipe goes on to the neighbouring page
   const next = pageAfter(order(), routeOf(location.hash), dir);
   if (next) location.hash = "#/" + next;
-}, swipeOn, { move: (dx, dy, x0, y0) => window.NeedfulTheme && window.NeedfulTheme.fx && window.NeedfulTheme.fx.drag(x0, dx, dy, false, y0), end: () => window.NeedfulTheme && window.NeedfulTheme.fx && window.NeedfulTheme.fx.drag(0, 0, 0, true) });
+}, () => swipeOn() && !document.documentElement.classList.contains("reading"), { move: (dx, dy, x0, y0) => window.NeedfulTheme && window.NeedfulTheme.fx && window.NeedfulTheme.fx.drag(x0, dx, dy, false, y0), end: () => window.NeedfulTheme && window.NeedfulTheme.fx && window.NeedfulTheme.fx.drag(0, 0, 0, true) });
 const wide = matchMedia("(min-width: 1000px)");   // at this width the More items sit in the left rail: always open
 const keepMoreOpen = () => { if (wide.matches) document.getElementById("more").open = true; };
 wide.addEventListener("change", keepMoreOpen); keepMoreOpen();
-addEventListener("hashchange", () => { if (!wide.matches) document.getElementById("more").open = false; visit(false); renderPage(); });   // a sync redraw must not shut the menu
+// The tab you are already on, tapped again: just go back to its top (Learn: the first card). Nothing is reloaded.
+document.getElementById("tabs").addEventListener("click", (e) => {
+  const a = e.target.closest && e.target.closest("a[data-tab]");
+  if (!a || a.getAttribute("href") !== (location.hash || "#/do")) return;
+  e.preventDefault();
+  window.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  const pager = document.querySelector(".pager"), g = pager && pager.__pager;
+  if (g) { learnAt = null; g.set(0); fitNear(pager.querySelector(".track"), 0); }
+});   // switching to another tab opens it at its top; Learn alone keeps the card you were reading
+addEventListener("hashchange", () => { if (closeZoom) closeZoom(); if (!wide.matches) document.getElementById("more").open = false; visit(false); renderPage(); });   // a sync redraw must not shut the menu
 document.addEventListener("click", (e) => { const m = document.getElementById("more"); if (!wide.matches && m && m.open && (!m.contains(e.target) || e.target.closest(".menu a"))) m.open = false; });   // outside, or any item (even the current page)
 document.addEventListener("keydown", (e) => { const m = document.getElementById("more"); if (e.key === "Escape" && m && m.open) { m.open = false; m.querySelector("summary").focus(); } });
 addEventListener("online", () => { plog.note(store, "connection", "online"); runSync("online"); });

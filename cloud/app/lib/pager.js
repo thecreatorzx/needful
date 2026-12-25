@@ -6,7 +6,8 @@
 export function createPager(viewport, track, opts = {}) {
   const reduce = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   const cards = () => [...track.children];
-  let index = 0, drag = null, movedAt = 0, wheelAt = 0;
+  const PULL = 70, HOLD = 64;   // px of finger travel that asks for a refresh; px the first card stays down while it loads
+  let held = 0, index = 0, drag = null, movedAt = 0, wheelAt = 0;
   const clamp = (i) => Math.max(0, Math.min(cards().length - 1, i));
   const place = (animate, px = 0) => {
     track.style.transition = animate && !reduce() ? "transform 240ms cubic-bezier(.2,.8,.2,1)" : "none";
@@ -15,7 +16,9 @@ export function createPager(viewport, track, opts = {}) {
   let lit = -1;   // only the card that was in view and the one that is now are touched: with dozens of cards a full pass costs a visible stall on a slow phone
   const mark = (c, i) => { if (!c) return; const off = i !== index; if (c.inert !== off) c.inert = off; const v = String(off); if (c.getAttribute("aria-hidden") !== v) c.setAttribute("aria-hidden", v); };
   const settle = (all) => { const k = cards(); if (all) k.forEach(mark); else { mark(k[lit], lit); mark(k[index], index); } lit = index; };   // the cards out of view cannot be tabbed to or read
+  const leave = () => { held = 0; if (opts.onLeave) opts.onLeave(); };   // moving on while it loads: the message goes, the loading carries on
   const go = (d) => {
+    if (held) { if (d < 0) return; leave(); }
     const n = clamp(index + d);
     movedAt = performance.now();
     if (n !== index) { index = n; settle(); if (opts.onChange) opts.onChange(index); }
@@ -32,11 +35,14 @@ export function createPager(viewport, track, opts = {}) {
     if (!drag.on) {
       if (Math.abs(dy) < 8 || Math.abs(dy) < Math.abs(dx)) return;   // not a vertical swipe (yet): taps and horizontal swipes pass through untouched
       drag.on = true;
+      if (held) leave();
       try { viewport.setPointerCapture(e.pointerId); } catch { /* the gesture still works without capture */ }
     }
     const edge = (index === 0 && dy > 0) || (index === cards().length - 1 && dy < 0);
-    place(false, edge ? dy / 3 : dy);
-    if (index === 0 && opts.onPullMove) opts.onPullMove(Math.max(0, dy), dy > drag.h * 0.16);
+    const pulling = index === 0 && dy > 0 && opts.onPull;
+    drag.dy = dy;
+    place(false, pulling ? Math.min(160, dy * 0.7) : edge ? dy / 3 : dy);
+    if (index === 0 && opts.onPullMove) opts.onPullMove(Math.max(0, dy), dy > PULL);
     movedAt = performance.now();
   };
   const up = (e) => {
@@ -44,11 +50,12 @@ export function createPager(viewport, track, opts = {}) {
     const d = drag; drag = null;
     if (!d.on) return;
     const dy = e.clientY - d.y, speed = Math.abs(dy) / Math.max(1, performance.now() - d.t);
-    const from = index, pulled = from === 0 && e.type !== "pointercancel" && dy > 0 && (dy > d.h * 0.16 || speed > 0.4);   // the same swipe that moves a card
+    const from = index, last = e.type === "pointercancel" ? d.dy || 0 : dy;   // a cancelled touch still counts if it had already pulled far enough
+    const pulled = from === 0 && !!opts.onPull && (last > PULL || (e.type !== "pointercancel" && dy > 50 && speed > 0.4));
     if (from === 0 && opts.onPullMove) opts.onPullMove(0, false);
+    if (pulled) { held = HOLD; movedAt = performance.now(); place(true, held); if (opts.onGesture) opts.onGesture({ from, to: from, ms: Math.round(performance.now() - d.t), speed }); opts.onPull(); return; }
     if (e.type !== "pointercancel" && (Math.abs(dy) > d.h * 0.16 || speed > 0.4)) go(dy < 0 ? 1 : -1); else { movedAt = performance.now(); place(true); }
     if (opts.onGesture) opts.onGesture({ from, to: index, ms: Math.round(performance.now() - d.t), speed });   // one line per swipe in the phone log, so real-phone behaviour can be read back
-    if (pulled && opts.onPull) opts.onPull();
   };
   viewport.addEventListener("pointerdown", down);
   viewport.addEventListener("pointermove", move);
@@ -61,12 +68,14 @@ export function createPager(viewport, track, opts = {}) {
     wheelAt = now; go(e.deltaY > 0 ? 1 : -1);
   }, { passive: false });
   viewport.addEventListener("scroll", () => { viewport.scrollTop = 0; viewport.scrollLeft = 0; }, { passive: true });   // focus can push a hidden-overflow box; it always goes back
-  const resize = () => { place(false); if (opts.onResize) opts.onResize(); };
+  const resize = () => { place(false, held); if (opts.onResize) opts.onResize(); };
   window.addEventListener("resize", resize);
   settle(true); place(false);
   const api = {
     go, set, index: () => index, current: () => cards()[index] || null,
-    busy: () => drag !== null || performance.now() - movedAt < 1000,
+    busy: () => held > 0 || drag !== null || performance.now() - movedAt < 1000,
+    release: () => { if (held) { held = 0; place(true); } },
+    unlock: () => { held = 0; movedAt = -1e9; },   // new cards are about to replace these: let the redraw happen with the card still down
     destroy: () => { window.removeEventListener("resize", resize); },
   };
   viewport.__pager = api;
