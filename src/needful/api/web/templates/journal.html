@@ -9,7 +9,7 @@
      {% if reliability == 'stale' %}<em>older than yesterday: less reliable</em>{% endif %}</p>
   <p><textarea name="text" required placeholder="Walk through the day, one episode at a time, with how it felt.">{{ draft if draft is not none else (b.journal.text if b.journal else '') }}</textarea></p>
   <p class="counts" aria-live="polite"><span id="wc" class="count"></span> <span id="cc" class="count"></span></p>
-  <p><button type="submit" id="save">{{ 'Replace and re-analyse' if b.journal else 'Save and extract' }}</button>
+  <p><button type="submit" id="save">{{ 'Replace and re-analyse' if b.journal else 'Save and analyse' }}</button>
      <button type="button" id="clear" class="alt">Clear</button></p>
 </form>
 <script type="module" src="/static/laptop-predict.js"></script>

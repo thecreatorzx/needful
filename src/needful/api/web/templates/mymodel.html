@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% block title %}My model{% endblock %}
+{% block title %}Learn preferences{% endblock %}
 {% block body %}
-<h1>My model</h1>
+<h1>Learn preferences</h1>
 {% if message %}<p><strong>{{ message }}</strong></p>{% endif %}
 <h2>How many Learn cards of each kind</h2>
 <p class="hint">Out of a batch. The rule: each number 0 to {{ m.limits.each_max }}, together {{ m.limits.total_min }} to {{ m.limits.total_max }}, and at least {{ m.limits.slot3_min }} for "Outside your areas" (so the feed does not shrink to what you already do).</p>

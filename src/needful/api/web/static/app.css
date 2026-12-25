@@ -72,6 +72,8 @@ h1 + p:last-child, .empty { color: var(--muted); }   /* empty and waiting states
   border-radius: var(--r); box-shadow: var(--shadow); padding: var(--s1); }
 .tabs .more .menu a { display: flex; justify-content: flex-start; min-height: var(--tap); padding: 0 var(--s3); border-radius: var(--r-sm); font-size: var(--t-md); box-shadow: none; }
 .tabs .more .menu a[aria-current="page"] { background: var(--accent-soft); box-shadow: none; }
+.tabs .more .menu-head { margin: var(--s2) var(--s3) 0; font-size: var(--t-xs); font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.tabs .more[data-waiting] > summary::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 3px; border-radius: 50%; background: var(--accent); vertical-align: super; }
 @media (min-width: 720px) {   /* laptop: tabs go to the top and stay there */
   html { scroll-padding: 56px 0 0; }
   body { padding-bottom: 0; }

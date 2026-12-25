@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}Appearance{% endblock %}
+{% block body %}
+<h1>Appearance</h1>
+<div class="appearance" id="appearance"></div>
+<script>if (window.NeedfulTheme) window.NeedfulTheme.mountAppearance(document.getElementById("appearance"));</script>
+{% endblock %}

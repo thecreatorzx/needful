@@ -116,7 +116,7 @@ test("privacy page draws; the links list offers all three pages", async () => {
   const out = el("div"); await drawPrivacy(out, { el, engine: { snap: async () => ({ payload: { never: ["n"], days: [] }, updated_at: 1 }) } });
   assert.ok(texts(out).includes("Nothing was sent or fetched in this time."));
   const links = []; moreLinks(el).walk((x) => { if (x.tag === "a") links.push(x.text); });
-  assert.deepEqual(links, ["Review queue", "Privacy ledger", "My model"]);
+  assert.deepEqual(links, ["Review queue", "Privacy ledger", "Learn preferences"]);
 });
 
 test("Sync phone data now is a repeatable command: a second press after the first finished is not dropped", async () => {

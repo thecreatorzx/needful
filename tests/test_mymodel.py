@@ -92,7 +92,7 @@ def test_laptop_page_quota_form_and_reset_checkbox(tmp_path):
     bandit(con, "source", "Src A", 9, 2)
     con.commit()
     page = c.get("/model").text
-    assert "My model" in page and "tends to help" in page and "Src A" in page and 'name="q3"' in page and "min_minutes" in page and "rbi.org.in" in page
+    assert "Learn preferences" in page and "tends to help" in page and "Src A" in page and 'name="q3"' in page and "min_minutes" in page and "rbi.org.in" in page
     go = lambda path, data, hdr=H: c.post(path, data=data, headers=hdr, follow_redirects=False)   # noqa: E731
     assert go("/model/quotas", {"q1": "5", "q2": "3", "q3": "3"}, {}).status_code == 403          # the Origin guard
     assert go("/model/quotas", {"q1": "5", "q2": "3", "q3": "3"}).headers["location"] == "/model?msg=saved" and mymodel.quotas(con) == {1: 5, 2: 3, 3: 3}
@@ -104,7 +104,7 @@ def test_laptop_page_quota_form_and_reset_checkbox(tmp_path):
     assert go("/model/reset", {"confirm": "on"}).headers["location"] == "/model?msg=noconfirm"
     assert go("/model/reset", {"confirm": "yes"}).headers["location"] == "/model?msg=reset" and con.execute("SELECT COUNT(*) FROM learn_bandit").fetchone()[0] == 0
     assert c.post("/model/reset", data={"confirm": "yes"}).status_code == 403
-    assert "My model" in c.get("/week").text and "My model" in c.get("/status").text
+    assert "Learn preferences" in c.get("/week").text and "Learn preferences" in c.get("/status").text
 
 
 def test_phone_commands_validate_and_apply(tmp_path):

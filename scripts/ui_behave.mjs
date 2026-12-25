@@ -39,13 +39,13 @@ const parts = await p.evaluate(() => document.querySelector(".pager .post:not([i
 if (parts > 1) { await swipe(320, 400, 80, 405); const r = await p.evaluate(() => ({ h: location.hash, x: Math.round((document.querySelector(".pager .track > :not([inert]) .slides") || {}).scrollLeft || 0) })); ok(r.h === "#/learn" && r.x > 100, `swiping a card's text moves to its next part and stays on Learn (${JSON.stringify(r)})`); } else ok(true, "Learn: no multi-part card on screen (skipped)");
 await go("#/appearance"); await p.evaluate(() => window.NeedfulTheme.getOpt && localStorage.setItem("needful.swipe", "off")); await go("#/do"); await swipe(300, 420, 120, 430);
 ok(await p.evaluate(() => location.hash) === "#/do", "with Swipe set to Off, a swipe does nothing"); await p.evaluate(() => localStorage.removeItem("needful.swipe"));
-// swipes walk the whole page order, More pages included (Do, Learn, Journal, Week, Timeline, Status, Review, Privacy, My model, Appearance, Setup), and More stays lit
+// swipes walk the whole page order, More pages included (Do, Learn, Journal, Week, Timeline, Review, Setup, Learn preferences, Appearance, Status, Privacy), and More stays lit
 await go("#/journal"); await swipe(300, 110, 120, 115); ok(await p.evaluate(() => location.hash) === "#/week", "swipe left on Journal goes on to Week (first More page)");
 ok(await p.evaluate(() => document.getElementById("more").hasAttribute("data-active")), "More stays lit on a More page");
 await swipe(100, 700, 300, 705); ok(await p.evaluate(() => location.hash) === "#/journal", "swipe right on Week goes back to Journal");
 await go("#/week"); await swipe(300, 420, 120, 430); ok(await p.evaluate(() => location.hash) === "#/timeline", "swipe left on Week goes to Timeline");
 await swipe(100, 700, 300, 705); ok(await p.evaluate(() => location.hash) === "#/week", "swipe right on Timeline goes back to Week (not to Journal)");
-await go("#/status"); await p.waitForTimeout(1200); await swipe(100, 110, 300, 115); ok(await p.evaluate(() => location.hash) === "#/timeline", "swipe right on Status goes to Timeline");
+await go("#/status"); await p.waitForTimeout(1200); await swipe(100, 110, 300, 115); ok(await p.evaluate(() => location.hash) === "#/appearance", "swipe right on Status goes to Appearance");
 
 // word suggestions: put a learned model into the phone store, reload, type in the Journal box
 await p.evaluate(async () => { const { newModel, learn } = await import("/lib/predict.js"); const m = newModel();

@@ -15,7 +15,7 @@ import { createPager } from "./lib/pager.js";
 import * as plog from "./log.js";
 import { SHELL, RELEASE } from "./version.js";
 import { drawAbout } from "./setup.js";
-import { MORE_LABELS, drawModel, drawPrivacy, drawReview, moreLinks } from "./more.js";   // Review queue, Privacy ledger, My model
+import { MORE_LABELS, drawModel, drawPrivacy, drawReview, moreLinks, reviewView } from "./more.js";   // Review queue, Privacy ledger, My model
 
 const store = new IdbStore(), engine = new Engine({ store });
 const main = document.getElementById("main"), banner = document.getElementById("banner");
@@ -110,12 +110,20 @@ function showCached() {
 }
 let gen = 0, learnAt = null, livePager = null, shownHash = null, lastEnd = null, moreLoading = false, moreTry = 0, pullFlash = null, refreshing = false, pullTimer = 0, closeZoom = null;
 const LOADING = "Loading more cards\u2026";   // learnAt: the card the reader is on, so a redraw puts them back on it
+async function markReview(setup) {   // how many episodes wait in the Review queue: beside its menu entry, and a dot on More
+  const link = document.querySelector('#tabs a[data-tab="review"]'), snap = setup ? null : await engine.snap("snap-review");
+  let n = 0;
+  if (snap) { const v = reviewView(snap, (await store.get("more:review")) || {}, new Set()); n = v.items.length + (v.left || 0); }
+  if (link) link.textContent = n ? `Review queue (${n})` : "Review queue";
+  document.getElementById("more").toggleAttribute("data-waiting", n > 0);
+}
 async function render() {
   const mine = ++gen, out = document.createElement("div"); // build off-screen; only the newest render is shown
   const route = routeOf(location.hash);
   const setup = !(await engine.isSetUp());
   document.body.classList.toggle("first-run", setup);   // the tab bar waits until the phone is set up
   markTab(route, setup);
+  markReview(setup).catch(() => {});
   if (setup) viewSetup(out);
   else if (route === "journal") await viewJournal(out);
   else if (route === "learn") await viewLearn(out);
@@ -452,7 +460,7 @@ async function viewWeek(out) {
     out.append(ul);
   }
   if (v.drain.length) { const ul = el("ul"); v.drain.forEach((x) => ul.append(el("li", null, x))); out.append(ul); }
-  if (v.waiting_area) out.append(el("p", "hint", `${v.waiting_area} episode(s) need an area: assign them on the laptop.`));
+  if (v.waiting_area) out.append(el("p", "hint", `${v.waiting_area} episode(s) need an area: assign them in Review queue.`));
   if (v.waiting_area) out.append(moreLinks(el, ["review"]));   // the link only when something is waiting there
   if (v.rate.length) {   // weekly rating: kept on this phone at once, sent to the laptop as a command
     out.append(el("h2", "fhead", "How did this week go?"));
@@ -519,7 +527,7 @@ function fold(out, key, title) {
 let syncReport = null;   // what the last Sync now did, part by part; kept across redraws
 async function viewStatus(out) {
   const s = statusView({ status: await engine.snap("snap-status"), commands: await outbox.states(store), lastSync: await store.get("kv:last_sync"), now: Date.now() });
-  out.append(el("h1", null, "Status and help"));
+  out.append(el("h1", null, "Status"));
   const conns = connectionsView({ status: await engine.snap("snap-status"), lastResult: await store.get("kv:last_sync_result"), now: Date.now() });
   out.append(el("p", conns.rows.some((x) => x.state === "warn" || x.state === "bad") ? "lead verdict warn" : "lead verdict", conns.where));   // one sentence: everything works, or the first thing that does not and how to fix it
   out.append(el("p", "hint", `${s.waiting ? `${s.waiting} action(s) waiting for the laptop` : "Nothing waiting"}, ${s.library} Learn item(s) on the laptop.`));
@@ -536,12 +544,12 @@ async function viewStatus(out) {
       const st = await outbox.states(store); data = st.find((c) => c.id === ids[0]) || null; check = st.find((c) => c.id === ids[1]) || null;
     }
     const conns = connectionsView({ status: await engine.snap("snap-status"), lastResult: await store.get("kv:last_sync_result"), now: Date.now() }), cv = checkView(await engine.snap("snap-check"));
-    syncReport = { at: new Date().toTimeString().slice(0, 5), rows: syncReportRows({ cloud, conns, data, check, checkSummary: cv ? cv.summary : "" }) };
+    syncReport = { at: new Date().toTimeString().slice(0, 5), rows: syncReportRows({ cloud, conns, data, check, checkSummary: cv ? cv.summary : "", checkProblems: cv ? cv.problems.length : 0 }) };
     render(); if (cloud && !cloud.ok) throw new Error(cloud.reason);
   }, null, "Syncing…"));
   if (syncReport) {
     const box = el("div", "syncreport"); box.setAttribute("role", "status"); box.append(el("p", "hint", `Last sync ${syncReport.at}: ${syncReport.rows.filter((r) => r.state === "ok").length} of ${syncReport.rows.length} parts done`));
-    const ul = el("ul", "links"); syncReport.rows.forEach((r) => { const li = el("li", `link-${r.state === "ok" ? "ok" : r.state === "bad" ? "bad" : "warn"}`); li.append(el("strong", null, { ok: "DONE ", bad: "FAILED ", wait: "NOT DONE " }[r.state]), document.createTextNode(`${r.name}: ${r.text}`)); ul.append(li); });
+    const ul = el("ul", "links"); syncReport.rows.forEach((r) => { const li = el("li", `link-${r.state === "ok" ? "ok" : r.state === "bad" ? "bad" : "warn"}`); li.append(el("strong", null, { ok: "DONE ", warn: "CHECK ", bad: "FAILED ", wait: "NOT DONE " }[r.state]), document.createTextNode(`${r.name}: ${r.text}`)); ul.append(li); });
     box.append(ul); out.append(box);
   }
   out.append(el("h2", null, "Connections"));
@@ -557,7 +565,8 @@ async function viewStatus(out) {
     cmds.filter((c) => c.type !== "phone.log").slice(0, 15).forEach((c) => { const r = el("tr"); r.append(el("td", null, { "journal.submit": "Journal", "phonedata.sync": "Phone data sync", "do.feedback": "Do answer", "learn.quiz": "Learn answer", "learn.feedback": "Learn rating", "learn.state": "Learn card", "learn.more": "More cards", "learn.recall": "Recall answer", "learn.direct": "Random card", "profile.save": "Setup change", "appclass.set": "App class", "week.rate": "Week rating", "episode.assign": "Area for an episode", "status.check": "System check" }[c.type] || MORE_LABELS[c.type] || c.type), el("td", null, outbox.explain(c))); tab.append(r); });
     const wrap = el("div", "scroll"); wrap.append(tab); rb.append(wrap);
   }
-  const sb = fold(out, "check", "System check").body;
+  const checkFold = fold(out, "check", "System check"), sb = checkFold.body;
+  if (syncReport && syncReport.rows.some((r) => r.state === "warn")) checkFold.details.open = true;
   const cv = checkView(await engine.snap("snap-check"));
   sb.append(el("p", null, cv ? `Last check ${ago(Date.parse(cv.at), Date.now())}: ${cv.summary}` : "No check yet."));
   if (cv) { const ul = el("ul"); cv.problems.forEach((x) => ul.append(el("li", null, x))); sb.append(ul); }

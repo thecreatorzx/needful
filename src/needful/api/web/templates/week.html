@@ -4,7 +4,7 @@
 <h1>Week ending {{ n.days[-1] }}</h1>
 {% if message %}<p><strong>{{ message }}</strong></p>{% endif %}
 <form method="get" action="/week"><input type="date" name="date" value="{{ day }}" required> <button>Show</button></form>
-<p><a href="/review">Review queue</a> (episodes the analysis was not sure about) · <a href="/privacy">Privacy ledger</a> · <a href="/model">My model</a></p>
+{% if review_count() %}<p><a href="/review">Review queue</a>: {{ review_count() }} episode(s) the analysis was not sure about.</p>{% endif %}
 <p>{{ n.coverage_days }} of {{ n.window_days }} days have a journal.
   {% if not n.enough %}<strong>Not enough data yet: at least {{ n.min_days }} journaled days are needed before gaps are shown.</strong>
   Missing days are not counted as zero.{% endif %}</p>

@@ -2,7 +2,7 @@
 import { planDay } from "./do.js";
 
 export const MESSAGES = {
-  finish_setup: "Add a weekly target for one area and one routine time on the laptop, then Do can suggest actions.",
+  finish_setup: "Add a weekly target for one area and one routine time, then Do can suggest actions.",
   low_mood: "Take it easy today. Nothing is needed. If the last days have been heavy, talk to someone you trust.",
   not_enough_data: "Not enough journaled days yet. Do needs at least 4 of the last 7 days.",
   on_track: "You are on track. Nothing needed today.",
@@ -84,7 +84,7 @@ export function connectionsView({ status, lastResult, now }) {
     text: `${lastResult.reason === "offline" ? "no internet" : lastResult.reason === "bad_token" ? "token refused" : "error (" + lastResult.reason + ")"} ${ago(lastResult.at, now)}` });
   if (!status) rows.push({ name: "Laptop", state: "unknown", text: "has not sent an update yet", fix: "Open Needful on the laptop with the cloud switched on." });
   else rows.push({ name: "Laptop", state: laptopOnline ? "ok" : "bad", text: laptopOnline ? `connected (seen ${ago(Date.parse(status.payload.laptop_seen), now)})` : `NOT CONNECTED, last seen ${ago(Date.parse(status.payload.laptop_seen), now)}`,
-    fix: laptopOnline ? "" : "Either the laptop is off, asleep or Needful is not running, or it cannot reach the cloud: open Check system on the laptop. What you do here is kept and goes to it when it is back." });
+    fix: laptopOnline ? "" : "Either the laptop is off, asleep or Needful is not running, or it cannot reach the cloud: open Status on the laptop. What you do here is kept and goes to it when it is back." });
   const theirs = status && Array.isArray(status.payload.links) ? status.payload.links : [];
   theirs.forEach((l) => rows.push({ name: l.name, state: laptopOnline ? l.state : "unknown", text: laptopOnline ? l.text : `${l.text} (laptop's view from ${ago(Date.parse(status.payload.laptop_seen), now)})`, fix: laptopOnline ? l.fix : "" }));
   const firstBad = rows.find((r, i) => i < 2 && r.state === "bad");
@@ -346,7 +346,7 @@ export function listRows(head, rows, el) {
 // The report under "Sync now": every part of the sync with what happened to it. `cloud` = the result of the phone-cloud exchange ({ok, sent, got, reason} or null),
 // `conns` = connectionsView(...), `data` / `check` = the states of the two commands sent along ({state, code} or null), `checkView` = the laptop's answer or null.
 // Each row: {name, state: ok | bad | wait, text}. A part that did not finish says why and what it needs.
-export function syncReportRows({ cloud, conns, data, check, checkSummary }) {
+export function syncReportRows({ cloud, conns, data, check, checkSummary, checkProblems = 0 }) {
   const rows = [];
   rows.push(!cloud ? { name: "Phone and cloud", state: "wait", text: "a sync was already running; press again in a moment" }
     : cloud.ok ? { name: "Phone and cloud", state: "ok", text: `sent ${cloud.sent || 0}, received ${cloud.got || 0}` }
@@ -360,6 +360,7 @@ export function syncReportRows({ cloud, conns, data, check, checkSummary }) {
     : fin(c) ? { name, state: "bad", text: c.state === "rejected" ? `the laptop did not accept it${c.code ? " (" + c.code + ")" : ""}` : "the laptop reported an error" }
     : { name, state: "wait", text: online ? "waiting for the laptop's answer" : "queued; the laptop is not connected, so it runs when it is back" };
   rows.push(part("Phone app-time data", data, `the laptop is importing the newest phone file${file ? " (" + file.name + ": " + file.text + ")" : ""}`));
-  rows.push(part("System check", check, checkSummary || "done"));
+  const sys = part("System check", check, checkSummary || "done");
+  rows.push(sys.state === "ok" && checkProblems ? { ...sys, state: "warn", text: `${sys.text}. See System check below.` } : sys);
   return rows;
 }

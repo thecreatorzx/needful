@@ -64,7 +64,7 @@ def create_app(settings: config.Settings | None = None, conn=None, llm=None, now
     def cur_areas() -> dict:
         return profile.store.areas(app.state.conn)  # the user's own list, read per request
 
-    PAGE_NAMES = {"/": "do", "/journal": "journal", "/timeline": "timeline", "/learn": "learn", "/week": "week", "/status": "status", "/about": "about", "/setup": "setup", "/review": "review", "/privacy": "privacy", "/model": "model"}
+    PAGE_NAMES = {"/": "do", "/journal": "journal", "/timeline": "timeline", "/learn": "learn", "/week": "week", "/status": "status", "/about": "about", "/setup": "setup", "/review": "review", "/privacy": "privacy", "/model": "model", "/appearance": "appearance"}
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
@@ -608,6 +608,16 @@ def create_app(settings: config.Settings | None = None, conn=None, llm=None, now
             return RedirectResponse("/week?msg=assign_failed", status_code=303)  # a friendly page, not raw JSON
         log.info("review assign ok")  # no ids, no area names
         return RedirectResponse("/week", status_code=303)
+
+    def review_count() -> int:   # shown beside Review queue in the menu
+        with app.state.lock:
+            return len(review.queue(app.state.conn, store.journal_day(clock(), hour), cur_areas()))
+
+    templates.env.globals["review_count"] = review_count
+
+    @app.get("/appearance", response_class=HTMLResponse)
+    def appearance_page(request: Request):
+        return templates.TemplateResponse(request, "appearance.html", {})
 
     REVIEW_MESSAGES = {"done": "Saved.", "failed": "That episode changed since the page loaded (a re-analysis replaces episodes), or the choice was not allowed. Pick again from the list."}
 
