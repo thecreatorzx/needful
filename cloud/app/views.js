@@ -71,7 +71,7 @@ export function checkView(snap) {
   return { summary: p.summary, at: p.at, problems: (p.rows || []).filter((r) => ["FAIL", "WARN"].includes(r[0])).slice(0, 12).map((r) => `${r[0]} ${r[1]}: ${r[2]}`) };
 }
 
-// The chain phone - cloud - laptop - Tailscale - Syncthing, one row each, so a break is seen on the phone and not searched for in logs.
+// The chain phone - cloud - laptop - Syncthing, one row each, so a break is seen on the phone and not searched for in logs.
 // The laptop sends its own view in snap-status (links, where) with every sync; the two links only the phone can see are added here.
 export const LAPTOP_FRESH_MS = 10 * 60000;   // the laptop syncs every 2 to 5 minutes while its app runs (a long import can hold it back about 2 more): 10 covers a healthy laptop
 export function connectionsView({ status, lastResult, now }) {

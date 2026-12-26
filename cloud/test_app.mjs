@@ -112,20 +112,20 @@ import { connectionsView } from "./app/views.js";
 {
   const T = Date.parse("2026-12-16T15:30:00Z");
   const snap = (agoMin, extra = {}) => ({ payload: { laptop_seen: new Date(T - agoMin * 60000).toISOString(), where: "All connections look fine.",
-    links: [{ id: "tailscale_phone", name: "Tailscale on the phone", state: "bad", text: "OFF", fix: "Turn Tailscale ON on the phone." }], ...extra } });
+    links: [{ id: "syncthing_laptop", name: "Syncthing on this laptop", state: "bad", text: "OFF", fix: "Start Syncthing on the laptop." }], ...extra } });
   test("laptop silent: NOT CONNECTED, its own links are shown as the laptop's old view, the where line names the laptop", () => {
     const v = connectionsView({ status: snap(90), lastResult: { at: T - 60000, ok: true }, now: T });
     assert.equal(v.laptopOnline, false);
     assert.match(v.rows.find((r) => r.name === "Laptop").text, /NOT CONNECTED/);
     assert.match(v.where, /^Laptop: NOT CONNECTED/);
-    const ts = v.rows.find((r) => r.name === "Tailscale on the phone");
+    const ts = v.rows.find((r) => r.name === "Syncthing on this laptop");
     assert.equal(ts.state, "unknown"); assert.match(ts.text, /laptop's view/);
   });
-  test("laptop fresh: its Tailscale finding passes through and the first problem is not the phone or laptop", () => {
-    const v = connectionsView({ status: snap(2, { where: "Tailscale on the phone: OFF. Turn Tailscale ON on the phone." }), lastResult: { at: T - 60000, ok: true }, now: T });
+  test("laptop fresh: its Syncthing finding passes through and the first problem is not the phone or laptop", () => {
+    const v = connectionsView({ status: snap(2, { where: "Syncthing on this laptop: OFF. Start Syncthing on the laptop." }), lastResult: { at: T - 60000, ok: true }, now: T });
     assert.equal(v.laptopOnline, true);
-    assert.equal(v.rows.find((r) => r.name === "Tailscale on the phone").state, "bad");
-    assert.match(v.where, /^Tailscale on the phone/);
+    assert.equal(v.rows.find((r) => r.name === "Syncthing on this laptop").state, "bad");
+    assert.match(v.where, /^Syncthing on this laptop/);
   });
   test("phone offline is the first problem, whatever the laptop says", () => {
     const v = connectionsView({ status: snap(1), lastResult: { at: T - 1000, ok: false, reason: "offline" }, now: T });

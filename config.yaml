@@ -1,6 +1,6 @@
 timezone: Asia/Kolkata
 day_start_hour: 4
-server: {host: 127.0.0.1, port: 8765, extra_hosts: []}  # extra_hosts: e.g. the Tailscale name, set in config.local.yaml
+server: {host: 127.0.0.1, port: 8765}
 # label_model (optional): a smaller model for tracker labelling only, e.g. "llama3.2:3b" (run `ollama pull llama3.2:3b` first). The 8B model does not fit a 6 GB card
 # (logs showed 78% on the GPU, the rest on the CPU); a 3B model fits fully, so labelling is faster and keeps the CPU free. Journal analysis keeps `model`.
 # think: false turns off a reasoning model's thinking (needed for Nemotron 3.5 Bolt, which thinks by default); leave null for Llama.

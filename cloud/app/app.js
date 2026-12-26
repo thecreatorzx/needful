@@ -183,15 +183,13 @@ function viewSetup(out) {
   const f = el("form");
   const [p1, token] = field("Owner token", "password", "token", "The value you set as TOKEN in Cloudflare.");
   const [p2, pass] = field("Passphrase", "password", "pass", "Lost passphrase means the cloud copy cannot be read again.");
-  const [p3, full] = field("Laptop address (optional)", "url", "full", "For the Full site link, for example http://laptop:8765. Needs Tailscale.", { optional: true });
   const err = el("p", "count over"); err.setAttribute("role", "alert");
   const go = el("button", null, "Set up"); go.type = "submit";
-  f.append(p1, p2, p3, err, go);
+  f.append(p1, p2, err, go);
   f.addEventListener("submit", async (e) => {
     e.preventDefault(); err.textContent = ""; go.disabled = true;
     try {
       await engine.setup(token.value.trim(), pass.value.trim());
-      if (/^https?:\/\//.test(full.value.trim())) await store.set("kv:fullsite", full.value.trim());
       pass.value = ""; token.value = "";
       await runSync(); location.hash = "#/do"; render();
     } catch (x) { err.textContent = ERR[x instanceof SyncError ? x.code : ""] || "Setup failed."; go.disabled = false; }
@@ -589,8 +587,6 @@ async function viewStatus(out) {
   const row = el("div", "row");
   row.append(btn("Copy log", async () => { try { await navigator.clipboard.writeText(plog.text(entries)); } catch { box.select(); } }, "alt"));
   lb.append(row);
-  const full = await store.get("kv:fullsite");
-  if (full) { const a = el("a", null, "Full site (needs the laptop and Tailscale)"); a.href = full; a.rel = "noopener noreferrer"; const p = el("p"); p.append(a); out.append(p); }
   out.append(btn("Set up again", async () => { if (!window.confirm("Set up this phone again? You will need the owner token and the passphrase.")) return; await store.del("kv:key"); await store.del("kv:token"); render(); }, "alt"));
 }
 

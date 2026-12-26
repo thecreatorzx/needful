@@ -94,7 +94,7 @@ def _sync_folder(cfg: dict, conn) -> list[Row]:
     age_h = (datetime.now() - when).total_seconds() / 3600
     if age_h > 36:  # with automatic phone sync running, the file changes daily: a long silence means the sync stopped
         rows.append(("WARN", "phone sync folder", f"the newest phone file changed {age_h:.0f} hours ago: the phone may have "
-                     "stopped syncing (is Tailscale ON on the phone? Syncthing here only connects over it; is Syncthing running on both devices, and the ActivityWatch app on the phone?)"))
+                     "stopped syncing (is Syncthing running on both devices with Global Discovery and Relaying on, and the ActivityWatch app on the phone?)"))
     for f in files:  # a -wal/-shm left from the OLD file is replayed over the new one: stale data or a corrupt read
         for suf in ("-wal", "-shm"):
             side = f.with_name(f.name + suf)
@@ -258,7 +258,7 @@ def run_checks(s, conn, now: datetime | None = None, progress=None) -> list[Row]
     lap("learn")
     rows += _phone_sync(s, conn)
     lap("phone")
-    links = connections.collect(s.cfg, conn, now, fresh=True)   # the chain: laptop-cloud, Tailscale, Syncthing, phone file
+    links = connections.collect(s.cfg, conn, now, fresh=True)   # the chain: laptop-cloud, Syncthing, phone file
     rows += connections.rows(links)
     connections.log_problems(links)
     lap("links")
