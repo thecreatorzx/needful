@@ -17,7 +17,7 @@ test("every file the shell names exists", () => {
   const shell = JSON.parse(sw.match(/const SHELL = (\[.*?\]);/s)[1]);
   for (const f of shell) assert.ok(f === "/" || exists(f), f);
   // every module the app imports is cached for offline start
-  for (const f of ["app.js", "sync.js", "outbox.js", "views.js", "do.js", "store.js", "log.js", "lib/crypto.js", "lib/feed.js", "learnfeed.js", "lib/stream.js", "lib/media.js", "media.css"]) assert.ok(shell.includes("/" + f), f);
+  for (const f of ["app.js", "sync.js", "outbox.js", "views.js", "do.js", "store.js", "log.js", "lib/crypto.js", "lib/feed.js", "learnfeed.js", "lib/stream.js", "lib/media.js", "lib/rate.js", "media.css"]) assert.ok(shell.includes("/" + f), f);
 });
 
 test("CSP: same-origin only, no inline script or style, no framing", () => {
@@ -30,7 +30,7 @@ test("CSP: same-origin only, no inline script or style, no framing", () => {
 });
 
 test("no file turns text into HTML or code", () => {
-  const files = ["app.js", "sync.js", "outbox.js", "views.js", "do.js", "store.js", "log.js", "sw.js", "lib/crypto.js", "lib/feed.js", "learnfeed.js", "lib/stream.js", "lib/media.js"];
+  const files = ["app.js", "sync.js", "outbox.js", "views.js", "do.js", "store.js", "log.js", "sw.js", "lib/crypto.js", "lib/feed.js", "learnfeed.js", "lib/stream.js", "lib/media.js", "lib/rate.js"];
   for (const f of files) {
     const s = read(f).replace(/\/\/.*$/gm, "");
     assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function|setAttribute\(\s*["']style/.test(s), f);
@@ -52,5 +52,5 @@ test("colours match the laptop stylesheet", () => {
 test("nothing of ours covers the YouTube player: the More menu closes it, theme decorations hide, messages go below it", () => {
   assert.match(read("app.js"), /getElementById\("more"\)\.addEventListener\("toggle".*learn\.covered\(\)/);
   assert.match(read("media.css"), /body:has\(\.mtube iframe\) :is\(\.web-spider, \.impact\), body:has\(\.mtube iframe\) \.swipe-web \{ visibility: hidden; \}/);
-  assert.match(read("lib/media.js"), /flash\(yt \? stage\.lastChild : stage, "Helped"\)/);
+  assert.match(read("lib/media.js"), /if \(!yt\) flash\(stage, "Helped"\)/);
 });

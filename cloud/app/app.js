@@ -4,7 +4,7 @@ import { IdbStore } from "./store.js";
 import { Engine, SyncError } from "./sync.js";
 import * as outbox from "./outbox.js";
 import { checkView, connectionsView, syncReportRows, doView, fin, journalDay, journalView, statusView, timelineDays, timelineView, tooLong, weekView, listRows, ago } from "./views.js";
-import { bindKeys, bindZoom, openSheet, settle } from "./lib/feed.js";
+import { bindKeys, openSheet, settle } from "./lib/feed.js";
 import { createLearn } from "./learnfeed.js";
 import { mountMediaSettings } from "./lib/media.js";
 import { HELP } from "./help.js";
@@ -107,7 +107,7 @@ function showCached() {
   markTab(e.route);
   if (e.restore) e.restore();
 }
-let gen = 0, shownHash = null, closeZoom = null;
+let gen = 0, shownHash = null;
 const learn = createLearn({ el, btn, store, queue, engine, runSync, journalDay, plog });
 async function markReview(setup) {   // how many episodes wait in the Review queue: beside its menu entry, and a dot on More
   const link = document.querySelector('#tabs a[data-tab="review"]'), snap = setup ? null : await engine.snap("snap-review");
@@ -292,7 +292,7 @@ async function viewJournal(out) {
 let keysBound = false;
 async function viewLearn(out) {
   await learn.build(out);
-  if (!keysBound) { bindKeys(main); closeZoom = bindZoom(main, () => window.dispatchEvent(new Event("resize"))); keysBound = true; }   // the page container that stays, not the off-screen div the page is built in
+  if (!keysBound) { bindKeys(main); keysBound = true; }   // the page container that stays, not the off-screen div the page is built in
 }
 
 const table = (head, rows) => listRows(head, rows, el);
@@ -519,7 +519,7 @@ document.getElementById("tabs").addEventListener("click", (e) => {
   window.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   if (learn.mounted()) learn.top();
 });   // switching to another tab opens it at its top; Learn alone keeps the card you were reading
-addEventListener("hashchange", () => { learn.leave(); if (closeZoom) closeZoom(); if (!wide.matches) document.getElementById("more").open = false; visit(false); renderPage(); });   // a sync redraw must not shut the menu
+addEventListener("hashchange", () => { learn.leave(); learn.unzoom(); if (!wide.matches) document.getElementById("more").open = false; visit(false); renderPage(); });   // a sync redraw must not shut the menu
 document.addEventListener("click", (e) => { const m = document.getElementById("more"); if (!wide.matches && m && m.open && (!m.contains(e.target) || e.target.closest(".menu a"))) m.open = false; }, true);   // outside, or any item (even the current page); in the capture phase, because a tap on a video or photo stops there
 document.getElementById("more").addEventListener("toggle", (e) => { if (e.target.open && !wide.matches) learn.covered(); });   // the menu opens over the card: a YouTube player may not be covered, so it closes
 document.addEventListener("keydown", (e) => { const m = document.getElementById("more"); if (e.key === "Escape" && m && m.open) { m.open = false; m.querySelector("summary").focus(); } });

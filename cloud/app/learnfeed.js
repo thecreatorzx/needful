@@ -1,10 +1,11 @@
 // The Learn page on the phone: one continuous feed per filter (Mix, Articles, Videos, Photos). It tops itself up a few cards before the end; cards are added to and taken out
 // of the track one by one, so the card in view is never redrawn or moved and a playing video never restarts. What comes next is decided in lib/stream.js.
 import { MAX_CHUNKS, answerRecall, changeDirect, directAction, learnView, loadMore } from "./views.js";
-import { drawFeed, fitCards, recallEl } from "./lib/feed.js";
+import { drawFeed, fitCards, recallEl, settle } from "./lib/feed.js";
 import { createPager } from "./lib/pager.js";
 import { AHEAD, BLOCK, KINDS, addRecalls, append, feedOf, lately, newState, nextKeys, replaced, syncMedia, trim, usable } from "./lib/stream.js";
 import { createMedia, getOpt } from "./lib/media.js";
+import { arch, closeRate, createRate, icon, rating } from "./lib/rate.js";
 
 const NEAR = 3, UNLOAD = 6, MEDIA_EVERY = 10 * 60000, RETRY = 20000;   // cards this near are drawn, cards this far are emptied again; how often new media is asked for; the pause after a failed top-up
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -13,7 +14,7 @@ const LOADING = "Loading more cards\u2026", NONE = { videos: "No videos yet. The
 export function createLearn({ el, btn, store, queue, engine, runSync, journalDay, plog }) {
   let S = null, live = null, known = new Map(), media = [], filling = null, failedAt = 0, tail = LOADING, refreshing = false, mediaAt = 0, later = 0, saver = 0, sayT = 0, doneSeen = null, loading = null, mediaDown = false;
   let kind = "mix"; try { const k = localStorage.getItem("needful.learnkind"); if (KINDS.some(([x]) => x === k)) kind = k; } catch { /* starts on Mix */ }
-  const player = createMedia({ save: (id, patch) => saveMedia(id, patch), onSkip: () => live && live.pager.go(1), onHide: () => { player.stop(); update(true); }, note: (what, text) => plog.note(store, what, text) });
+  const player = createMedia({ save: (id, patch) => saveMedia(id, patch), onSkip: () => live && live.pager.go(1), onHide: () => { player.stop(); update(true); }, note: (what, text) => plog.note(store, what, text), zoom: { on: () => zoomed(), in: (keys) => zoomIn(keys) }, onSound: () => paint() });
   const feed = () => feedOf(S, kind);
   const save = () => { clearTimeout(saver); saver = setTimeout(() => store.set("lfeed", S), 300); };
   let saving = Promise.resolve();
@@ -103,7 +104,20 @@ export function createLearn({ el, btn, store, queue, engine, runSync, journalDay
     const x = known.get(k); if (!x) return null;
     if (k.startsWith("m:")) return player.card(x, (media.state || {})[x.ext_id]);
     if (k.startsWith("r:")) { const c = recallEl(x, recallActions); c.prepend(el("p", "post-slot", "Recall from earlier")); return c; }
-    const box = el("div"); box.dataset.view = "pager"; drawFeed(box, [x], actions); return box.firstElementChild;
+    const box = el("div"); box.dataset.view = "pager"; drawFeed(box, [x], actions); return dressArticle(box.firstElementChild, x);
+  }
+  function dressArticle(c, post) {   // the card feed.js draws, with what it says at its foot arranged for the phone: the part you are on, About, the bigger view and Rate instead of the row of answers
+    const pick = (q) => c.querySelector(q), dock = el("div", "dock no-swipe"), ctl = el("div", "dk-ctl"), part = el("p", "dk-part"), slides = pick(".slides"), about = pick(".info:not(.expand)"), big = pick(".expand"), n = post.slides.length, key = () => (c.isConnected ? c.dataset.key : null);
+    pick(".post-acts").remove();
+    about.className = "dk-src"; about.textContent = "About"; big.className = "mb dk-zoom"; big.replaceChildren(icon("zoom")); big.setAttribute("aria-label", "Zoom: a bigger view without the tabs"); big.addEventListener("click", (e) => zoomIn(e.detail === 0));
+    const count = () => { part.textContent = n > 1 ? `Part ${Math.min(n, Math.round(slides.scrollLeft / (slides.clientWidth || 1)) + 1)} of ${n}` : ""; }; slides.addEventListener("scroll", count, { passive: true }); count();
+    ctl.append(big); dock.append(part, about, pick(".segments"), arch(), ctl);
+    const rate = createRate({ value: post.helped || (post.state === "skipped" ? "skipped" : ""), options: ["helped", "meh", "no", ...(post.state === "open" ? ["skip"] : [])], pick: async (v) => {
+      const was = rate.value; rate.set(v === "skip" ? "skipped" : v);   // shown at once; put back if saving fails
+      try { if (v === "skip") { await actions.state(post, "skipped"); settle(rate.main, true); if (live && live.card && live.card.dataset.key === key()) live.pager.go(1); await update(); } else { await actions.feedback(post, v); settle(rate.main, true); } }
+      catch { rate.set(was); settle(rate.main, false); }
+    } });
+    c.append(dock, rate.el); return c;
   }
   const shell = (o) => { const c = el("article", "post far mshell"); c.dataset.key = o.u; c.__k = o.k; return c; };   // a place in the track with nothing in it: a long session holds a handful of real cards
   const sigOf = (k) => (k.startsWith("a:") ? JSON.stringify(known.get(k)) : k);   // media and recall cards keep their own state on screen: they are never rebuilt while near
@@ -129,8 +143,10 @@ export function createLearn({ el, btn, store, queue, engine, runSync, journalDay
   const atEnd = () => live.pager.index() >= live.track.children.length - 1 - AHEAD;
   function current() {   // another card is in view
     const i = live.pager.index(), c = live.track.children[i]; if (!c) return;
+    if (live.key !== c.dataset.key) closeRate();
     if (c !== live.end) { feed().at = c.dataset.key; save(); }
     if (live.key !== c.dataset.key || live.card !== c) { live.key = c.dataset.key; live.card = c; if (live.shown()) player.enter(c === live.end ? null : c); }
+    paint();
     if (atEnd()) topUp();
   }
 
@@ -173,16 +189,36 @@ export function createLearn({ el, btn, store, queue, engine, runSync, journalDay
     say(text, false, 2500); await wait(2000); if (live && !refreshing) live.pager.release();
   }
 
+  // ---- Two states: normal, and zoomed (larger, without the tabs). Cards, swipes and refreshing are the same in both. Only the arrow, Escape and the phone's Back leave it.
+  const page = document.documentElement, zoomed = () => page.classList.contains("reading");
+  function setZoom(on) {
+    if (on === zoomed()) return;
+    closeRate(); page.classList.toggle("reading", on); const c = live && live.card; if (on && c && !c.classList.contains("mpost")) { c.classList.add("zoomed"); setTimeout(() => c.classList.remove("zoomed"), 300); }
+    window.dispatchEvent(new Event("resize"));   // the cards are measured and fitted again
+  }
+  function zoomIn(keys = false) { if (zoomed() || !live) return; history.pushState({ reading: 1 }, ""); setZoom(true); if (keys) live.back.focus({ preventScroll: true }); }
+  function zoomOut() { if (!zoomed()) return; if (history.state && history.state.reading) history.back(); else setZoom(false); }   // the step back does the closing, so Back and the arrow can never disagree
+  addEventListener("popstate", (e) => setZoom(!!(e.state && e.state.reading) && !!live && live.box.isConnected));
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && zoomed() && !document.querySelector("dialog[open]")) zoomOut(); });
+  if (history.state && history.state.reading) history.replaceState(null, "");   // the app was closed while zoomed
+  const banner = document.getElementById("banner"); if (banner && window.ResizeObserver) new ResizeObserver(() => { document.body.style.setProperty("--ban", `${banner.offsetHeight}px`); if (live && live.box.isConnected) dress(live.pager.index(), true); }).observe(banner);   // the offline line sits under the filter: the cards start below it
+  function paint() {   // the filter and the tabs take the colours of the card in view
+    if (!live) return;
+    const c = live.card, m = c && c.classList.contains("mpost") && !(+c.dataset.slide > 0), look = !m ? "text" : c.classList.contains("tube") ? "tube" : c.classList.contains("m-photo") ? "photo" : "video";
+    if (document.body.dataset.card !== look) document.body.dataset.card = look;
+    live.mute.hidden = look !== "video"; const off = player.sound.muted(); if (live.mute.dataset.off !== String(off)) { live.mute.dataset.off = String(off); live.mute.replaceChildren(icon(off ? "muted" : "sound")); live.mute.setAttribute("aria-label", off ? "Turn sound on" : "Mute"); live.mute.title = off ? "Turn sound on" : "Mute"; }
+  }
+
   // ---- The page
   function head() {
-    live.count.textContent = live.v.done ? `${live.v.done} done today` : "";
+    live.count.textContent = live.v.done ? `${live.v.done} done` : ""; live.count.title = "Cards done today";
     if (doneSeen !== null && live.v.done > doneSeen && live.v.done % 10 === 0 && window.NeedfulTheme) window.NeedfulTheme.milestone();   // every tenth card of the day
     doneSeen = live.v.done;
     [...live.chips.children].forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.kind === kind)));
   }
   async function update(now = false) {   // after a sync or an answer: only what changed. Never under a finger, in the second after a swipe, or behind an open sheet.
     if (!live) return;
-    if (live.pager.touching() || (!now && live.pager.busy()) || document.querySelector("dialog[open]")) { clearTimeout(later); later = setTimeout(update, 600); return; }
+    if (live.pager.touching() || (!now && live.pager.busy()) || rating() || document.querySelector("dialog[open]")) { clearTimeout(later); later = setTimeout(update, 600); return; }
     const v = await data(); if (!live) return;
     live.v = v; head();
     const cur = live.track.children[live.pager.index()];
@@ -214,8 +250,13 @@ export function createLearn({ el, btn, store, queue, engine, runSync, journalDay
     const track = el("div", "track feed"), pager = el("div", "pager"), bar = el("div", "feedbar"), chips = el("div", "mchips"), count = el("p", "hint"), pull = el("div", "pull");
     track.dataset.view = "pager";
     chips.setAttribute("role", "group"); chips.setAttribute("aria-label", "What to show");
-    KINDS.forEach(([k, name]) => { const b = btn(name, () => setKind(k), "mchip"); b.dataset.kind = k; chips.append(b); });
-    bar.append(chips, count);
+    KINDS.forEach(([k, name]) => { const b = el("button", "alt mchip", name); b.type = "button"; b.addEventListener("click", () => setKind(k)); b.dataset.kind = k; chips.append(b); });
+    const back = el("button", "alt mb fb-back"), mute = el("button", "alt mb fb-mute"); back.type = mute.type = "button"; back.append(icon("back")); back.setAttribute("aria-label", "Back: leave the bigger view"); back.addEventListener("click", zoomOut); mute.hidden = true; mute.addEventListener("click", () => player.sound.toggle());
+    bar.append(back, chips, count, mute);
+    track.addEventListener("scroll", () => setTimeout(paint), { capture: true, passive: true });   // on its second part (source and summary) a media card is an ordinary page
+    pager.addEventListener("click", (e) => {   // a tap on an article opens the bigger view; controls keep their own job
+      const t = e.target; if (zoomed() || !t.closest(".post") || t.closest("button, a, input, label, summary, dialog, .options, .rate, .mpost") || String(getSelection()).length) return; zoomIn();
+    });
     pull.setAttribute("role", "status"); pull.hidden = true;
     const end = el("div", "feedend"), skel = el("div", "skel"), note = el("p", "hint"), retry = btn("Try again", () => { newMedia(true); return topUp(true); }, "alt"); end.dataset.key = "end";   // only seen when nothing is left to show, or while a slow load runs
     skel.setAttribute("aria-hidden", "true"); for (let i = 0; i < 4; i++) skel.append(el("span"));
@@ -226,8 +267,8 @@ export function createLearn({ el, btn, store, queue, engine, runSync, journalDay
     out.dataset.sig = "learn";
     out.mount = () => {   // on screen now: only then can cards be measured
       if (live) live.pager.destroy();   // the old pager's window listener goes with it
-      live = { track, end, pull, note, retry, skel, chips, count, v, key: null, card: null, shown: () => pager.isConnected && !document.hidden };
-      live.pager = createPager(pager, track, { onChange: (i) => { dress(i); current(); }, onResize: () => { if (live && live.track === track) dress(live.pager.index()); }, onPull: refresh, onPastEnd: () => topUp(true), onLeave: () => say(""),
+      live = { bar, back, mute, track, end, pull, note, retry, skel, chips, count, v, key: null, card: null, shown: () => pager.isConnected && !document.hidden };
+      live.pager = createPager(pager, track, { also: [bar], onMoving: (on) => bar.classList.toggle("moving", on), onChange: (i) => { dress(i); current(); }, onResize: () => { if (live && live.track === track && pager.isConnected) dress(live.pager.index()); }, onPull: refresh, onPastEnd: () => topUp(true), onLeave: () => say(""),
         onPullMove: (px, ready) => say(px && ready ? "Release to refresh" : ""), onGesture: (g) => plog.note(store, "learn swipe", `${g.from}>${g.to} ${g.ms}ms ${g.speed.toFixed(1)}px/ms`) });
       live.box = pager; setTail(tail, !!filling); fill(); head(); newMedia();
       if (document.fonts && document.fonts.status !== "loaded" && document.fonts.ready) document.fonts.ready.then(() => { if (live && live.track === track && pager.isConnected) dress(live.pager.index(), true); });   // the font arrives late on a cold start
@@ -237,6 +278,6 @@ export function createLearn({ el, btn, store, queue, engine, runSync, journalDay
       dress(live.pager.index()); current(); };   // shown again from the cache: the card you left, playing again if that is allowed
   }
   return { build, update, refit: () => { if (live) dress(live.pager.index()); }, mounted: () => !!live && live.box.isConnected,
-    leave: () => player.stop(), covered: () => player.covered(), hidden: () => { player.hidden(); if (S) { clearTimeout(saver); store.set("lfeed", S); } }, online: () => { failedAt = 0; mediaAt = 0; if (live) update(); },
+    unzoom: () => setZoom(false), leave: () => { closeRate(); player.stop(); }, covered: () => player.covered(), hidden: () => { player.hidden(); if (S) { clearTimeout(saver); store.set("lfeed", S); } }, online: () => { failedAt = 0; mediaAt = 0; if (live) update(); },
     top: () => { if (live) { live.pager.set(0); dress(0); current(); } } };
 }

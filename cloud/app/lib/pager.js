@@ -7,6 +7,8 @@ export function createPager(viewport, track, opts = {}) {
   const reduce = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   const cards = () => [...track.children];
   const PULL = 70, HOLD = 64;   // px of finger travel that asks for a refresh; px the first card stays down while it loads
+  let movingT = 0;
+  const moving = (on) => { if (!opts.onMoving) return; clearTimeout(movingT); if (on) opts.onMoving(true); else movingT = setTimeout(() => { if (!drag || !drag.on) opts.onMoving(false); }, 260); };   // true while two cards are in view
   let held = 0, index = 0, drag = null, movedAt = 0, wheelAt = 0;
   const clamp = (i) => Math.max(0, Math.min(cards().length - 1, i));
   const place = (animate, px = 0) => {
@@ -22,7 +24,7 @@ export function createPager(viewport, track, opts = {}) {
     const n = clamp(index + d);
     movedAt = performance.now();
     if (n !== index) { index = n; settle(); if (opts.onChange) opts.onChange(index); }
-    place(true);
+    moving(true); place(true); moving(false);
   };
   const set = (i) => { index = clamp(i); settle(); place(false); };
   const down = (e) => {
@@ -34,7 +36,7 @@ export function createPager(viewport, track, opts = {}) {
     const dy = e.clientY - drag.y, dx = e.clientX - drag.x;
     if (!drag.on) {
       if (Math.abs(dy) < 8 || Math.abs(dy) < Math.abs(dx)) return;   // not a vertical swipe (yet): taps and horizontal swipes pass through untouched
-      drag.on = true;
+      drag.on = true; moving(true);
       if (held) leave();
       try { viewport.setPointerCapture(e.pointerId); } catch { /* the gesture still works without capture */ }
     }
@@ -49,6 +51,7 @@ export function createPager(viewport, track, opts = {}) {
     if (!drag || e.pointerId !== drag.id) return;
     const d = drag; drag = null;
     if (!d.on) return;
+    moving(false);
     const dy = e.clientY - d.y, speed = Math.abs(dy) / Math.max(1, performance.now() - d.t);
     const from = index, last = e.type === "pointercancel" ? d.dy || 0 : dy;   // a cancelled touch still counts if it had already pulled far enough
     const pulled = from === 0 && !!opts.onPull && (last > PULL || (e.type !== "pointercancel" && dy > 50 && speed > 0.4));
@@ -58,10 +61,7 @@ export function createPager(viewport, track, opts = {}) {
     if (e.type !== "pointercancel" && (Math.abs(dy) > d.h * 0.16 || speed > 0.4)) go(dy < 0 ? 1 : -1); else { movedAt = performance.now(); place(true); }
     if (opts.onGesture) opts.onGesture({ from, to: index, ms: Math.round(performance.now() - d.t), speed });   // one line per swipe in the phone log, so real-phone behaviour can be read back
   };
-  viewport.addEventListener("pointerdown", down);
-  viewport.addEventListener("pointermove", move);
-  viewport.addEventListener("pointerup", up);
-  viewport.addEventListener("pointercancel", up);
+  [viewport, ...(opts.also || [])].forEach((v) => { v.addEventListener("pointerdown", down); v.addEventListener("pointermove", move); v.addEventListener("pointerup", up); v.addEventListener("pointercancel", up); });   // `also`: what lies over the cards but outside them (the filter) turns them too
   viewport.addEventListener("wheel", (e) => {   // a narrow desktop window: one wheel notch = one card
     e.preventDefault();
     const now = performance.now();
