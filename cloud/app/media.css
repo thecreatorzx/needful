@@ -54,6 +54,8 @@ body.on-learn .feedbar { gap: var(--s2); }
 .mswipe { flex: 1 1 5rem; min-height: 5rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s2); position: relative; }
 .mswipe .hint { margin: 0; }
 
+body:has(.mtube iframe) :is(.web-spider, .impact), body:has(.mtube iframe) .swipe-web { visibility: hidden; }   /* the decorations of a theme never pass over the YouTube player */
+
 .mabout { min-height: 0; }
 .mabout > * { flex: none; }
 .pager .mabout .mline { margin: var(--s2) 0 0; font-size: .95em; line-height: 1.4; }

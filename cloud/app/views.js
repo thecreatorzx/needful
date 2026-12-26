@@ -181,6 +181,10 @@ const onList = (u, list) => { const h = hostOf(u); return (list || []).some((d) 
 const shuffle = (a, rng) => { const x = [...a]; for (let i = x.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [x[i], x[j]] = [x[j], x[i]]; } return x; };
 const BADGE_RANDOM = "Picked at random from your library; not checked yet.";
 
+// This phone's own cards ("ldirect") are changed by answers, by loading and by the laptop's update, which can overlap: one change at a time, each on the newest copy.
+let directTurn = Promise.resolve();
+export function changeDirect(fn) { const run = directTurn.then(fn); directTurn = run.catch(() => {}); return run; }
+
 export function directPost(it, primary, rng = Math.random) {
   const slides = [];
   if (it.fact && it.fact.claim && onList(it.url, primary)) slides.push({ type: "fact", claim: it.fact.claim, line: it.fact.line });   // a fact only from a primary source, as on the laptop
@@ -203,7 +207,7 @@ export async function directCards(store, get, { today, skip = [], primary = [], 
     const st = await get("/v1/library/stats");
     if (!st.ok) return { added: [], error: "offline" };
     const approved = Number((await st.json()).approved) || 0, no = new Set(skip), since = Math.floor(rng() * (Math.max(0, approved - 30) + 1));
-    const cur = await store.get("ldirect"), todays = cur && cur.date === today ? cur.posts : [], mine = new Set(todays.map((d) => d.url));
+    const now = await store.get("ldirect"), mine = new Set((now && now.date === today ? now.posts : []).map((d) => d.url));
     const byLink = new Map();
     let at = since, wrapped = since === 0;
     for (let k = 0; k < 8 && byLink.size < n; k++) {   // reads on (and wraps to the start once) while a page had too few usable items
@@ -213,10 +217,14 @@ export async function directCards(store, get, { today, skip = [], primary = [], 
       for (const it of j.items || []) if (it && typeof it.url === "string" && !no.has(it.url) && !mine.has(it.url)) byLink.set(it.url, it);
       if (j.more && j.cursor > at) at = j.cursor; else if (!wrapped) { at = 0; wrapped = true; } else break;
     }
-    const added = shuffle([...byLink.values()], rng).map((it) => directPost(it, primary, rng)).filter(Boolean).slice(0, n);
+    const picked = shuffle([...byLink.values()], rng).map((it) => directPost(it, primary, rng)).filter(Boolean).slice(0, n);
+    const added = !picked.length ? [] : await changeDirect(async () => {
+      const cur = await store.get("ldirect"), same = !!cur && cur.date === today, todays = same ? cur.posts : [], add = picked.filter((x) => !todays.some((d) => d.url === x.url));   // read again: you may have answered a card while the pages were loading
+      const all = [...todays, ...add], old = all.slice(0, Math.max(0, all.length - DIRECT_KEEP));   // a very long day: the oldest cards leave this phone's memory, only their count stays
+      await store.set("ldirect", { date: today, posts: all.slice(old.length), gone: ((same && cur.gone) || 0) + old.filter((d) => d.state !== "open").length });
+      return add;
+    });
     if (!added.length) return { added: [], error: null };
-    const all = [...todays, ...added], old = all.slice(0, Math.max(0, all.length - DIRECT_KEEP));   // a very long day: the oldest cards leave this phone's memory, only their count stays
-    await store.set("ldirect", { date: today, posts: all.slice(old.length), gone: ((cur && cur.date === today && cur.gone) || 0) + old.filter((d) => d.state !== "open").length });
     if (queue) for (const x of added) await queue("learn.direct", { url: x.url, date: today, action: "shown" });   // the laptop keeps a record of everything shown
     return { added, error: null };
   } catch { return { added: [], error: "offline" }; }
@@ -224,13 +232,15 @@ export async function directCards(store, get, { today, skip = [], primary = [], 
 
 // An answer on a direct card: update the stored card at once and queue ONE learn.direct. quiz: value = chosen option index (original), q = its question.
 export async function directAction(store, queue, today, post, action, value, q) {
-  const cur = (await store.get("ldirect")) || { date: today, posts: [] };
-  const posts = cur.posts.map((d) => {
-    if (d.url !== post.url) return d;
-    if (action === "feedback") return { ...d, helped: value };
-    return { ...d, state: action === "quiz" ? "done" : value, slides: d.slides.map((s) => (s.type === "quiz" ? { ...s, question: null, answered: true } : s)) };
+  await changeDirect(async () => {
+    const cur = (await store.get("ldirect")) || { date: today, posts: [] };
+    const posts = cur.posts.map((d) => {
+      if (d.url !== post.url) return d;
+      if (action === "feedback") return { ...d, helped: value };
+      return { ...d, state: action === "quiz" ? "done" : value, slides: d.slides.map((s) => (s.type === "quiz" ? { ...s, question: null, answered: true } : s)) };
+    });
+    await store.set("ldirect", { ...cur, posts });
   });
-  await store.set("ldirect", { ...cur, posts });
   const args = { url: post.url, date: today, action };
   if (action === "quiz") Object.assign(args, { qi: q.qi, qtext: q.q, chosen: Number(value) });
   else if (action === "feedback") args.answer = value;

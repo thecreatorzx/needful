@@ -2,8 +2,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MemoryStore } from "./app/store.js";
-import { GAP, KEEP_BACK, MAX_FEED, append, feedOf, newState, nextKeys, pick, replaced, syncMedia, trim, usable } from "./app/lib/stream.js";
-import { REVIEW, autoplayAllowed, clock, reviewOf, ytSrc } from "./app/lib/media.js";
+import { GAP, KEEP_BACK, MAX_FEED, addRecalls, append, feedOf, lately, newState, nextKeys, pick, replaced, syncMedia, trim, usable } from "./app/lib/stream.js";
+import { REVIEW, autoplayAllowed, clock, gestures, reviewOf, ytSrc } from "./app/lib/media.js";
 
 const ks = (t, n) => Array.from({ length: n }, (_, i) => `${t}:${i}`);
 const rngOf = (seed) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -97,4 +97,29 @@ test("YouTube frames: the no-cookie player for a plain id only", () => {
   const u = new URL(ytSrc("dQw4w9WgXcQ", { muted: true })); assert.equal(u.origin, "https://www.youtube-nocookie.com"); assert.equal(u.searchParams.get("mute"), "1"); assert.equal(u.searchParams.has("enablejsapi"), false);
   for (const bad of ["", null, "short", "dQw4w9WgXcQ?x=1", "../../evil/aa", "dQw4w9WgXcQQ"]) assert.equal(ytSrc(bad), null);
   assert.deepEqual([clock(0), clock(75.9), clock(NaN)], ["0:00", "1:15", "0:00"]);
+});
+
+test("due recalls come first in a new feed, right after the card in view later on, and never twice", () => {
+  const S = newState("d"), k = () => feedOf(S, "mix").order.map((o) => o.k);
+  append(S, "mix", ["a:1", "m:1"]); assert.equal(addRecalls(S, "mix", ["r:1", "r:2"]), 2); assert.deepEqual(k(), ["r:1", "r:2", "a:1", "m:1"], "cards loaded before the page was shown do not push them out");
+  feedOf(S, "mix").at = feedOf(S, "mix").order[2].u; assert.equal(addRecalls(S, "mix", ["r:1", "r:2", "r:3"]), 1); assert.deepEqual(k(), ["r:1", "r:2", "a:1", "r:3", "m:1"]);
+});
+
+test("cards from before a refresh do not come straight back after it", () => {
+  const S = newState("d"), pools = { a: [], v: ks("v", 60), p: [] }, rng = rngOf(5); append(S, "videos", nextKeys("videos", pools, [], 16, rng));
+  const old = feedOf(S, "videos").order.map((o) => o.k); replaced(S, "videos", nextKeys("videos", pools, lately(feedOf(S, "videos")), 4, rng));
+  assert.deepEqual(lately(feedOf(S, "videos")).slice(0, 16), old);
+  assert.ok(nextKeys("videos", pools, lately(feedOf(S, "videos")), 4, rng).every((x) => !old.includes(x)));
+  for (let i = 0; i < 30; i++) replaced(S, "videos", ks("v", 8)); assert.ok(lately(feedOf(S, "videos")).length <= 100, "and that memory stays small");
+});
+
+test("press and hold ends when the finger lifts or starts a card swipe, even after the pager took the finger over", async () => {
+  const win = new EventTarget(), area = new EventTarget(), calls = [], pt = (type, x, y) => Object.assign(new Event(type), { pointerId: 1, clientX: x, clientY: y }), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const down = () => { const e = pt("pointerdown", 50, 50); Object.defineProperty(e, "target", { value: { closest: () => null } }); area.dispatchEvent(e); };
+  globalThis.addEventListener = win.addEventListener.bind(win); globalThis.removeEventListener = win.removeEventListener.bind(win);
+  try {
+    gestures(area, { tap() {}, twice() {}, hold: (on) => { calls.push(on); } });
+    down(); win.dispatchEvent(pt("pointermove", 50, 41)); await wait(500); win.dispatchEvent(pt("pointerup", 50, 41)); assert.deepEqual(calls, [], "a slow swipe is not a hold");
+    down(); await wait(500); assert.deepEqual(calls, [true]); win.dispatchEvent(pt("pointerup", 50, 50)); assert.deepEqual(calls, [true, false], "the speed goes back although this area never heard the finger lift");
+  } finally { delete globalThis.addEventListener; delete globalThis.removeEventListener; }
 });

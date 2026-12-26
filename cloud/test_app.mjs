@@ -399,6 +399,18 @@ test("answering a direct card updates it at once, queues exactly one learn.direc
   assert.equal(v.posts.filter((x) => x.direct).length, 1);   // the other direct card stays
 });
 
+test("an answer given while more cards are loading is kept", async () => {
+  const store = new MemoryStore(), sent = [], queue = mkq(store, sent), items = lib(12), get = getFrom(items);
+  const [first] = (await directCards(store, get, { today: D, rng: seqRng(), n: 1, queue })).added;
+  let go; const gate = new Promise((r) => { go = r; }), slow = async (path) => { await gate; return get(path); };
+  const more = directCards(store, slow, { today: D, rng: seqRng(), n: 5, queue });
+  await directAction(store, queue, D, first, "feedback", "helped"); await directAction(store, queue, D, first, "state", "skipped"); go();
+  assert.equal((await more).added.length, 5);
+  const now = (await store.get("ldirect")).posts; assert.equal(now.length, 6); assert.deepEqual([now[0].url, now[0].helped, now[0].state], [first.url, "helped", "skipped"]);
+  const both = await Promise.all([directCards(store, get, { today: D, rng: seqRng(), n: 3, queue }), directCards(store, get, { today: D, rng: () => 0.3, n: 3, queue })]), urls = (await store.get("ldirect")).posts.map((p) => p.url);
+  assert.equal(urls.length, 6 + both[0].added.length + both[1].added.length); assert.equal(new Set(urls).size, urls.length, "two loads at once lose nothing and add nothing twice");
+});
+
 test("random cards may repeat from day to day, never twice on one day; a very long day keeps the newest cards and the count of the rest", async () => {
   const store = new MemoryStore(), items = lib(12), all = items.map((x) => x.url).sort();
   const got = async (today) => (await directCards(store, getFrom(items), { today, rng: seqRng(), n: 12 })).added.map((x) => x.url).sort();

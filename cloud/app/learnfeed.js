@@ -1,9 +1,9 @@
 // The Learn page on the phone: one continuous feed per filter (Mix, Articles, Videos, Photos). It tops itself up a few cards before the end; cards are added to and taken out
 // of the track one by one, so the card in view is never redrawn or moved and a playing video never restarts. What comes next is decided in lib/stream.js.
-import { MAX_CHUNKS, answerRecall, directAction, learnView, loadMore } from "./views.js";
+import { MAX_CHUNKS, answerRecall, changeDirect, directAction, learnView, loadMore } from "./views.js";
 import { drawFeed, fitCards, recallEl } from "./lib/feed.js";
 import { createPager } from "./lib/pager.js";
-import { AHEAD, BLOCK, KINDS, append, feedOf, newState, nextKeys, replaced, syncMedia, trim, usable } from "./lib/stream.js";
+import { AHEAD, BLOCK, KINDS, addRecalls, append, feedOf, lately, newState, nextKeys, replaced, syncMedia, trim, usable } from "./lib/stream.js";
 import { createMedia, getOpt } from "./lib/media.js";
 
 const NEAR = 3, UNLOAD = 6, MEDIA_EVERY = 10 * 60000, RETRY = 20000;   // cards this near are drawn, cards this far are emptied again; how often new media is asked for; the pause after a failed top-up
@@ -11,7 +11,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const LOADING = "Loading more cards\u2026", NONE = { videos: "No videos yet. They appear here when the media routine has added some.", photos: "No photos yet. They appear here when the media routine has added some." };
 
 export function createLearn({ el, btn, store, queue, engine, runSync, journalDay, plog }) {
-  let S = null, live = null, known = new Map(), media = [], filling = null, failedAt = 0, tail = LOADING, refreshing = false, mediaAt = 0, later = 0, saver = 0, sayT = 0, doneSeen = null;
+  let S = null, live = null, known = new Map(), media = [], filling = null, failedAt = 0, tail = LOADING, refreshing = false, mediaAt = 0, later = 0, saver = 0, sayT = 0, doneSeen = null, loading = null, mediaDown = false;
   let kind = "mix"; try { const k = localStorage.getItem("needful.learnkind"); if (KINDS.some(([x]) => x === k)) kind = k; } catch { /* starts on Mix */ }
   const player = createMedia({ save: (id, patch) => saveMedia(id, patch), onSkip: () => live && live.pager.go(1), onHide: () => { player.stop(); update(true); }, note: (what, text) => plog.note(store, what, text) });
   const feed = () => feedOf(S, kind);
@@ -24,9 +24,10 @@ export function createLearn({ el, btn, store, queue, engine, runSync, journalDay
     const extra = []; for (let k = 1; k < Math.min(MAX_CHUNKS, Math.max(1, Number(snap && snap.payload.chunks) || 1)); k++) extra.push(await engine.snap(`snap-learn-${k}`));
     const v = learnView({ snap, local: (await store.get(key)) || {}, today, recalled: (await store.get("lrecall")) || {}, extra, revealed: await store.get("lrev"), direct: await store.get("ldirect") });
     if (v.adopted && v.adopted.length) {   // the laptop now has these cards: keep this phone's answers in the normal per-card state and drop the local copies
-      const cur = (await store.get(key)) || {}, dd = (await store.get("ldirect")) || { date: today, posts: [] };
+      const cur = (await store.get(key)) || {};
       for (const a of v.adopted) { const l = { ...(cur[a.pick_id] || {}) }; if (a.state !== "open" && !l.state) l.state = a.state; if (a.helped && !l.helped) l.helped = a.helped; cur[a.pick_id] = l; }
-      await store.set(key, cur); await store.set("ldirect", { ...dd, posts: dd.posts.filter((d) => !v.adopted.some((a) => a.url === d.url)) });
+      await store.set(key, cur);
+      await changeDirect(async () => { const dd = (await store.get("ldirect")) || { date: today, posts: [] }; await store.set("ldirect", { ...dd, posts: dd.posts.filter((d) => !v.adopted.some((a) => a.url === d.url)) }); });
       const prev = (await store.get("lrev")) || {}, same = prev.date === today;   // and remember they were shown: a card still queued on the laptop must not vanish
       await store.set("lrev", { date: today, through: same ? Number(prev.through) || 0 : 0, ids: [...new Set([...(same && Array.isArray(prev.ids) ? prev.ids : []), ...v.adopted.map((a) => a.pick_id)])] });
     }
@@ -56,20 +57,22 @@ export function createLearn({ el, btn, store, queue, engine, runSync, journalDay
     const placed = () => new Set(S.placed), key = (p) => "a:" + (p.url || p.pick_id), fresh = () => { const at = placed(); return v.posts.filter((p) => p.state === "open" && !at.has(key(p))).map(key); };
     const need = kind === "articles" || kind === "mix" ? n : 0;   // a spare one or two in Mix simply wait for the next block
     if (need && fresh().length < need && v.state !== "waiting") {
-      const work = net().then((x) => loadMore(store, queue, v, x)).then((r) => { text = r.revealed ? "" : r.text; });
+      if (!loading) { const now = v; loading = net().then((x) => loadMore(store, queue, now, x)).finally(() => { loading = null; }); loading.catch(() => {}); }   // never two at once: a slow one that was not waited for is still running
+      const work = loading.then((r) => { text = r.revealed ? "" : r.text; });
       await (kind === "mix" && media.length ? Promise.race([work, wait(4000)]) : work);   // a slow connection never holds back the videos and photos already here
       v = await data();
     }
-    const ids = (k) => media.filter((m) => m.kind === k).map((m) => "m:" + m.ext_id);
+    const offline = kind === "mix" && navigator.onLine === false && v.posts.length > 0, ids = (k) => (offline ? [] : media).filter((m) => m.kind === k).map((m) => "m:" + m.ext_id);
     const keys = nextKeys(kind, { a: fresh(), again: v.posts.map(key), v: ids("video"), p: ids("photo") }, before, n);
-    return { keys, text: text || (NONE[kind] ? (before.length ? "New ones appear when the media routine has added some." : NONE[kind]) : "") || v.message || "No cards yet. The laptop fills Learn from your cloud library when it syncs." };
+    return { keys, recalls: recallKeys(v), text: text || (NONE[kind] && !media.length && mediaDown ? "Your cloud could not give the videos and photos just now. This phone asks again by itself." : "") || (NONE[kind] ? (before.length ? "New ones appear when the media routine has added some." : NONE[kind]) : "") || v.message || "No cards yet. The laptop fills Learn from your cloud library when it syncs." };
   }
+  const recallKeys = (v) => (kind === "mix" || kind === "articles" ? v.recalls.map((r) => "r:" + r.recall_id) : []);
   function topUp(force = false) {   // by itself, a few cards before the end. One at a time.
     if (filling) return filling;
     if (!force && Date.now() - failedAt < RETRY) return Promise.resolve();
     const mine = kind; setTail(LOADING, true);
     filling = (async () => {
-      const r = await supply(feed().order.map((o) => o.k), BLOCK);
+      const r = await supply(lately(feed()), BLOCK);
       if (mine !== kind) return;
       if (r.keys.length) { append(S, kind, r.keys); failedAt = 0; save(); }
       else { failedAt = Date.now(); setTail(feed().order.length ? `Nothing else to show right now. ${r.text}` : r.text, false); }
@@ -80,7 +83,7 @@ export function createLearn({ el, btn, store, queue, engine, runSync, journalDay
   async function newMedia(force = false) {
     if (!force && Date.now() - mediaAt < MEDIA_EVERY) return;
     mediaAt = Date.now();
-    try { if (await syncMedia(store, (path) => engine.call("GET", path))) { await data(); failedAt = 0; if (live && atEnd()) topUp(true); } } catch { mediaAt = Date.now() - MEDIA_EVERY + 60000; }   // offline or an older cloud: again in a minute
+    try { if (await syncMedia(store, (path) => engine.call("GET", path))) { await data(); failedAt = 0; if (live && atEnd()) topUp(true); } mediaDown = false; } catch (e) { mediaDown = true; mediaAt = Date.now() - MEDIA_EVERY + 60000; if (e && e.message === "media") plog.note(store, "media list", "cloud refused"); }   // offline or an older cloud: again in a minute
   }
 
   // ---- Cards
@@ -139,7 +142,7 @@ export function createLearn({ el, btn, store, queue, engine, runSync, journalDay
     [...track.children].forEach((c) => { if (c === end) return; if (want.has(c.dataset.key)) have.set(c.dataset.key, c); else c.remove(); });
     let ref = track.firstChild;
     for (const o of order) { const c = have.get(o.u); if (c) { ref = c.nextSibling; } else track.insertBefore(shell(o), ref); }
-    const kids = [...track.children], stay = was && was.isConnected && was !== end ? kids.indexOf(was) : i0;   // on the end card: the first new card takes its place under you
+    const kids = [...track.children], stay = was === end ? have.size : was && was.isConnected ? kids.indexOf(was) : i0;   // on the end card: the first new card takes its place under you
     pager.sync(to === null ? stay : to);
     dress(pager.index()); current();
   }
@@ -154,18 +157,19 @@ export function createLearn({ el, btn, store, queue, engine, runSync, journalDay
     try {
       if (filling) await filling;
       await Promise.race([newMedia(true), wait(5000)]);
-      const r = await supply(feed().order.map((o) => o.k), BLOCK);
+      const r = await supply(lately(feed()), BLOCK);
       await wait(Math.max(0, 700 - (performance.now() - started)));   // long enough to be seen
       for (let i = 0; live && live.pager.touching() && i < 25; i++) await wait(200);   // let the finger finish
       if (live && mine === kind && r.keys.length) {
         const c = live.track.children[live.pager.index()], stay = c && +c.dataset.slide > 0 ? feed().order.find((o) => o.u === c.dataset.key) : null;   // a card stays only if you are on its second part or later
         if (!stay) player.stop();
-        replaced(S, kind, r.keys, stay); failedAt = 0; save();
+        replaced(S, kind, [...r.recalls, ...r.keys], stay); failedAt = 0; save();
         live.pager.unlock(); sync(0); live.pager.release();
         say(`${r.keys.length} card${r.keys.length === 1 ? "" : "s"} loaded`, false, 2500); return;
       }
       text = r.text;
     } catch { /* the message says so */ } finally { refreshing = false; }
+    if (mine !== kind) { if (live) { say(""); live.pager.release(); } return; }   // another filter was chosen meanwhile
     say(text, false, 2500); await wait(2000); if (live && !refreshing) live.pager.release();
   }
 
@@ -181,20 +185,26 @@ export function createLearn({ el, btn, store, queue, engine, runSync, journalDay
     if (live.pager.touching() || (!now && live.pager.busy()) || document.querySelector("dialog[open]")) { clearTimeout(later); later = setTimeout(update, 600); return; }
     const v = await data(); if (!live) return;
     live.v = v; head();
-    const cur = live.track.children[live.pager.index()], open = new Set(v.recalls.map((r) => "r:" + r.recall_id));
-    if (feed().order.some((o) => o.k.startsWith("r:") && !open.has(o.k) && cur && o.u !== cur.dataset.key)) feed().order = feed().order.filter((o) => !o.k.startsWith("r:") || open.has(o.k) || o.u === cur.dataset.key);   // answered recalls leave once you moved on
+    const cur = live.track.children[live.pager.index()];
+    recallsNow(cur && cur !== live.end ? cur.dataset.key : null);
     sync(); newMedia();
   }
+  function recallsNow(here) {   // answered recalls leave once you moved on; ones that came due (or arrived with a sync) join
+    const f = feed(), open = recallKeys(live.v);
+    f.order = f.order.filter((o) => !o.k.startsWith("r:") || open.includes(o.k) || o.u === here);
+    if (addRecalls(S, kind, open)) save();
+  }
   function setKind(k) {
-    if (k === kind || refreshing) return;
+    if (k === kind) return;
     player.stop(); kind = k; try { localStorage.setItem("needful.learnkind", k); } catch { /* not remembered */ }
     failedAt = 0; live.pager.release(); say(""); fill(); head();
   }
   function fill() {   // the track of this filter, on the card it was left on
     const f = feed(); live.key = live.card = null;
     [...live.track.children].forEach((c) => { if (c !== live.end) c.remove(); });
-    if (!f.order.length && live.v.recalls.length && (kind === "mix" || kind === "articles")) append(S, kind, live.v.recalls.map((r) => "r:" + r.recall_id));   // what you learned earlier comes first
     f.order = f.order.filter((o) => known.has(o.k));
+    if (!f.order.some((o) => o.u === f.at)) f.at = null;
+    recallsNow(null);   // in a new feed what you learned earlier comes first
     sync(Math.max(0, f.order.findIndex((o) => o.u === f.at)));
   }
 
@@ -222,9 +232,11 @@ export function createLearn({ el, btn, store, queue, engine, runSync, journalDay
       live.box = pager; setTail(tail, !!filling); fill(); head(); newMedia();
       if (document.fonts && document.fonts.status !== "loaded" && document.fonts.ready) document.fonts.ready.then(() => { if (live && live.track === track && pager.isConnected) dress(live.pager.index(), true); });   // the font arrives late on a cold start
     };
-    out.restore = () => { if (!live || live.track !== track) return; live.pager.release(); say(""); live.key = live.card = null; dress(live.pager.index()); current(); };   // shown again from the cache: the card you left, playing again if that is allowed
+    out.restore = () => { if (!live || live.track !== track) return; live.pager.release(); say(""); live.key = live.card = null;
+      [...track.children].forEach((c) => { const t = +c.dataset.slide > 0 && c.querySelector(".slides"); if (t) t.scrollLeft = +c.dataset.slide * t.clientWidth; });   // a page taken off the screen forgets how far its parts were scrolled
+      dress(live.pager.index()); current(); };   // shown again from the cache: the card you left, playing again if that is allowed
   }
   return { build, update, refit: () => { if (live) dress(live.pager.index()); }, mounted: () => !!live && live.box.isConnected,
-    leave: () => player.stop(), hidden: () => { player.hidden(); if (S) { clearTimeout(saver); store.set("lfeed", S); } }, online: () => { failedAt = 0; mediaAt = 0; if (live) update(); },
+    leave: () => player.stop(), covered: () => player.covered(), hidden: () => { player.hidden(); if (S) { clearTimeout(saver); store.set("lfeed", S); } }, online: () => { failedAt = 0; mediaAt = 0; if (live) update(); },
     top: () => { if (live) { live.pager.set(0); dress(0); current(); } } };
 }

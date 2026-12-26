@@ -51,7 +51,8 @@ for (const [label, make, dump] of [["memory", () => new MemoryMediaStore(), (s) 
       "free licence required": [photo({ license: "CC BY-NC 4.0" }), photo({ license: "CC BY-ND 4.0" }), photo({ license: "All rights reserved" }), video({ license: undefined })], "bad licence link": [photo({ license_url: null }), photo({ license_url: "https://evil.example/" })],
       "credit required": [video({ credit: " " }), tube({ credit: undefined })], "bad review type": [video({ review: "image_caption" }), video({ review: undefined }), photo({ review: "title_only" }), video({ review: "constructor" })],
       "transcript required": [video({ captions: undefined })], "bad transcript source": [video({ transcript_from: "laptop" }), video({ transcript_from: undefined })], "image caption required": [photo({ caption_text: "short" })], "summary required": [video({ summary: undefined })],
-      "bad video id": [tube({ video_id: "x" }), tube({ video_id: "abc/DEF1234" })], "bad channel id": [tube({ channel_id: "@handle" })], "youtube videos are title_only for now": [tube({ review: "transcript", summary: GOOD, captions: srt })],
+      "bad date": [tube({ published: ["2026-10-05"] }), tube({ published: 20261005 })], "bad caption language": [video({ lang: ["en"] })],
+      "bad video id": [tube({ video_id: "x" }), tube({ video_id: ["abcDEF12345"] }), tube({ video_id: 12345678901 }), tube({ video_id: "abc/DEF1234" })], "bad channel id": [tube({ channel_id: "@handle" }), tube({ channel_id: ["UC" + "a".repeat(22)] })], "youtube videos are title_only for now": [tube({ review: "transcript", summary: GOOD, captions: srt })],
       "title_only items carry no summary or captions": [tube({ summary: GOOD })], "bad duration": [video({ duration: 900 })], "bad source": [video({ source: "vimeo" })], "bad kind": [tube({ kind: "photo" })],
       "apod items need no_copyright_field": [photo({ source: "nasa_apod", url: "https://apod.nasa.gov/apod/ap260101.html", media_url: "https://apod.nasa.gov/apod/image/2601/x.jpg", license: "Public domain (NASA)", license_url: null })], "bad title": [video({ title: "x\u0000" })], "bad item": ["x"] };
     for (const [why, list] of Object.entries(bad)) for (const it of list) { const r = await sub(h, photo(), it); assert.deepEqual([r.status, r.error, r.index], [400, why, 1], JSON.stringify(it).slice(0, 200)); }
@@ -91,6 +92,7 @@ for (const [label, make, dump] of [["memory", () => new MemoryMediaStore(), (s) 
 test("captions: SRT and VTT, with or without hours, settings, notes and rolling lines", () => {
   assert.deepEqual(parseCues("WEBVTT\n\nNOTE hi\n\nSTYLE\n::cue{}\n\n1\n00:01.5 --> 00:02.000 align:start\n<v Bob>A &amp; B</v>\nmore\n\n1:00:00,000 --> 1:00:01,250\nEnd"), [[1.5, 2, "A & B\nmore"], [3600, 3601.25, "End"]]);
   assert.deepEqual(parseCues("not captions"), []);
+  for (const junk of ["<", "{\\"]) { const t = performance.now(); parseCues("00:01.000 --> 00:02.000\n" + junk.repeat(100000 / junk.length)); assert.ok(performance.now() - t < 500, "hostile captions cannot use up the Worker's time"); }
   assert.equal(spoken([[0, 1, "one"], [1, 2, "one\ntwo"], [2, 3, "two\nthree"]]), "one two three");
 });
 

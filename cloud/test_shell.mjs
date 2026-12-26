@@ -48,3 +48,9 @@ test("colours match the laptop stylesheet", () => {
   const tokens = (css) => [...css.matchAll(/--(bg|fg|muted|line|accent|soft|slot-gap|slot-own|slot-out):\s*(#[0-9a-fA-F]{3,8})/g)].map((m) => `${m[1]}=${m[2].toLowerCase()}`).sort();
   assert.deepEqual(tokens(read("app.css")), tokens(laptop));
 });
+
+test("nothing of ours covers the YouTube player: the More menu closes it, theme decorations hide, messages go below it", () => {
+  assert.match(read("app.js"), /getElementById\("more"\)\.addEventListener\("toggle".*learn\.covered\(\)/);
+  assert.match(read("media.css"), /body:has\(\.mtube iframe\) :is\(\.web-spider, \.impact\), body:has\(\.mtube iframe\) \.swipe-web \{ visibility: hidden; \}/);
+  assert.match(read("lib/media.js"), /flash\(yt \? stage\.lastChild : stage, "Helped"\)/);
+});

@@ -34,6 +34,7 @@ const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/, CHANNEL_ID = /^UC[A-Za-z0-9_-]{22}$/;
 const HEADERS = { "content-type": "application/json", "cache-control": "no-store", "content-security-policy": "default-src 'none'", "x-content-type-options": "nosniff" };
 const reply = (status, obj) => new Response(JSON.stringify(obj), { status, headers: HEADERS });
 const str = (v, max, min = 1) => typeof v === "string" && v.trim().length >= min && v.length <= max && !CTRL.test(v);
+const like = (v, re) => typeof v === "string" && re.test(v);   // a list or a number would be turned into text by test() and stored as it is
 const whole = (v, max) => v == null || (Number.isInteger(v) && v > 0 && v <= max);
 
 // An https link on exactly one of `hosts`: no user name, no port, no look-alike host.
@@ -51,7 +52,7 @@ export function parseCues(text) {
     const lines = block.split("\n"), at = lines.findIndex((l) => T.test(l));
     if (at < 0 || /^(NOTE|STYLE|REGION)\b/.test(lines[0])) continue;
     const m = lines[at].match(T), start = secs(m[1], m[2], m[3], m[4]), end = secs(m[5], m[6], m[7], m[8]);
-    const said = lines.slice(at + 1).join("\n").replace(/<[^>]*>|\{\\[^}]*\}/g, "").replace(/&(?:amp|lt|gt|nbsp|quot|#39|lrm|rlm);/g, (e) => ENT[e]).trim();
+    const said = lines.slice(at + 1).join("\n").replace(/<[^<>]*>|\{\\[^{}]*\}/g, "").replace(/&(?:amp|lt|gt|nbsp|quot|#39|lrm|rlm);/g, (e) => ENT[e]).trim();
     if (said && end > start) out.push([Math.round(start * 1000) / 1000, Math.round(end * 1000) / 1000, said]);
   }
   return out;
@@ -70,12 +71,12 @@ export function mediaProblem(it) {
   if (!["video", "photo"].includes(it.kind) || !src.kinds.includes(it.kind)) return "bad kind";
   if (!str(it.title, MLIM.title)) return "bad title";
   if (!str(it.credit, MLIM.credit)) return "credit required";
-  if (it.published != null && !/^\d{4}-\d{2}-\d{2}$/.test(it.published)) return "bad date";
+  if (it.published != null && !like(it.published, /^\d{4}-\d{2}-\d{2}$/)) return "bad date";
   const rv = typeof it.review === "string" && Object.hasOwn(REVIEWS, it.review) ? REVIEWS[it.review] : null;
   if (!rv || !rv.kinds.includes(it.kind)) return "bad review type";
   if (it.source === "youtube") {
-    if (!VIDEO_ID.test(it.video_id || "")) return "bad video id";
-    if (!CHANNEL_ID.test(it.channel_id || "")) return "bad channel id";
+    if (!like(it.video_id, VIDEO_ID)) return "bad video id";
+    if (!like(it.channel_id, CHANNEL_ID)) return "bad channel id";
     if (it.review !== "title_only") return "youtube videos are title_only for now";   // no transcript may be taken from YouTube
   } else {
     if (!onHost(it.url, src.pages)) return "bad page link";
@@ -92,7 +93,7 @@ export function mediaProblem(it) {
   if (it.review === "transcript") {
     if (!str(it.captions, MLIM.captions)) return "transcript required";
     if (typeof it.transcript_from !== "string" || !Object.hasOwn(TRANSCRIPT_FROM, it.transcript_from) || !TRANSCRIPT_FROM[it.transcript_from]) return "bad transcript source";
-    if (!/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/.test(it.lang || "")) return "bad caption language";
+    if (!like(it.lang, /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/)) return "bad caption language";
   } else if (!str(it.caption_text, MLIM.source, MLIM.captionMin)) return "image caption required";
   return "";
 }

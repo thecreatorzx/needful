@@ -521,6 +521,7 @@ document.getElementById("tabs").addEventListener("click", (e) => {
 });   // switching to another tab opens it at its top; Learn alone keeps the card you were reading
 addEventListener("hashchange", () => { learn.leave(); if (closeZoom) closeZoom(); if (!wide.matches) document.getElementById("more").open = false; visit(false); renderPage(); });   // a sync redraw must not shut the menu
 document.addEventListener("click", (e) => { const m = document.getElementById("more"); if (!wide.matches && m && m.open && (!m.contains(e.target) || e.target.closest(".menu a"))) m.open = false; }, true);   // outside, or any item (even the current page); in the capture phase, because a tap on a video or photo stops there
+document.getElementById("more").addEventListener("toggle", (e) => { if (e.target.open && !wide.matches) learn.covered(); });   // the menu opens over the card: a YouTube player may not be covered, so it closes
 document.addEventListener("keydown", (e) => { const m = document.getElementById("more"); if (e.key === "Escape" && m && m.open) { m.open = false; m.querySelector("summary").focus(); } });
 addEventListener("online", () => { learn.online(); plog.note(store, "connection", "online"); runSync("online"); });
 addEventListener("offline", () => plog.note(store, "connection", "offline"));

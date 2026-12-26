@@ -41,6 +41,12 @@ export function nextKeys(kind, pools, before = [], n = BLOCK, rng = Math.random,
 
 export const newState = (day) => ({ day, n: 0, placed: [], feeds: {} });   // placed: today's articles that were already given a place in some feed
 export const feedOf = (S, kind) => (S.feeds[kind] ||= { order: [], at: null });
+// Due recalls ("r:<id>") that are not in this feed yet: first in a new feed, otherwise right after the card in view, so they are never missed and nothing moves under the reader.
+export function addRecalls(S, kind, keys) {
+  const f = feedOf(S, kind), have = new Set(f.order.map((o) => o.k)), add = keys.filter((k) => !have.has(k)).map((k) => ({ u: `c${++S.n}`, k }));
+  f.order.splice(f.at === null ? 0 : f.order.findIndex((o) => o.u === f.at) + 1, 0, ...add);
+  return add.length;
+}
 export function append(S, kind, keys) {
   const f = feedOf(S, kind), add = keys.map((k) => ({ u: `c${++S.n}`, k }));
   f.order.push(...add);
@@ -52,9 +58,11 @@ export function trim(f, at) {   // -> how many of the oldest entries were droppe
   if (drop) f.order.splice(0, drop);
   return drop;
 }
+export const lately = (f) => [...(f.past || []), ...f.order.map((o) => o.k)];   // everything this feed showed lately, oldest first
 // Pull to refresh: a new list. The card in view stays (first) only when the reader is on its second part or later.
 export function replaced(S, kind, keys, stay = null) {
   const f = feedOf(S, kind);
+  f.past = [...(f.past || []), ...f.order.map((o) => o.k)].slice(-GAP * PATTERN.length);   // what was here until now still counts as "shown lately"
   f.order = stay ? [stay] : [];
   f.at = stay ? stay.u : null;
   append(S, kind, keys.filter((k) => !stay || k !== stay.k));

@@ -45,12 +45,13 @@ const button = (cls, label, fn, body) => { const b = el("button", cls); b.type =
 const face = (b, name, label) => { b.replaceChildren(icon(name)); b.setAttribute("aria-label", label); b.title = label; };
 
 // A tap, two quick taps or a press and hold on the picture. While held, the finger belongs to the player: neither the card swipe nor the page swipe sees it move.
-function gestures(area, { tap, twice, hold }) {
+export function gestures(area, { tap, twice, hold }) {
   let timer = 0, tapT = 0, at = null, held = false, skip = false;
-  const letGo = () => { clearTimeout(timer); if (held) { held = false; skip = true; setTimeout(() => { skip = false; }, 60); hold(false); } at = null; };
-  area.addEventListener("pointerdown", (e) => { if (e.target.closest("button, input") || (e.pointerType === "mouse" && e.button)) return; at = [e.clientX, e.clientY]; if (hold) timer = setTimeout(() => { held = hold(true) !== false; }, 450); });
-  area.addEventListener("pointermove", (e) => { if (held) e.stopPropagation(); else if (at && Math.hypot(e.clientX - at[0], e.clientY - at[1]) > 10) clearTimeout(timer); });
-  ["pointerup", "pointercancel"].forEach((t) => area.addEventListener(t, letGo));
+  const letGo = () => { clearTimeout(timer); if (held) { held = false; skip = true; setTimeout(() => { skip = false; }, 60); hold(false); } at = null; ON.forEach(([t, f]) => removeEventListener(t, f, true)); };
+  const moved = (e) => { if (!at || e.pointerId !== at.id) return; if (held) e.stopPropagation(); else if (Math.hypot(e.clientX - at.x, e.clientY - at.y) > 7) clearTimeout(timer); };
+  const lifted = (e) => { if (at && e.pointerId === at.id) letGo(); };
+  const ON = [["pointermove", moved], ["pointerup", lifted], ["pointercancel", lifted]];   // on the window, before anyone else: once the card swipe takes the finger over, this area no longer hears of it
+  area.addEventListener("pointerdown", (e) => { if (e.target.closest("button, input") || (e.pointerType === "mouse" && e.button)) return; letGo(); at = { id: e.pointerId, x: e.clientX, y: e.clientY }; ON.forEach(([t, f]) => addEventListener(t, f, true)); if (hold) timer = setTimeout(() => { held = hold(true) !== false; }, 450); });
   ["touchmove", "touchend"].forEach((t) => area.addEventListener(t, (e) => { if (held || skip) e.stopPropagation(); }, { passive: true }));
   area.addEventListener("contextmenu", (e) => e.preventDefault());
   area.addEventListener("click", (e) => {
@@ -87,7 +88,7 @@ export function createMedia({ save, onHide, onSkip, note = () => {} }) {
       a.dataset.slide = String(idx); [...bar.children].forEach((s, i) => s.classList.toggle("on", i <= idx));
       if (inView === a) idx ? a.__m.stop() : a.__m.start();   // reading the second part: the video waits
     }, { passive: true });
-    const helped = () => { const b = a.querySelector(".mhelped"); if (b.getAttribute("aria-pressed") !== "true") b.click(); say.textContent = "Marked as helped"; flash(stage, "Helped"); };
+    const helped = () => { const b = a.querySelector(".mhelped"); if (b.getAttribute("aria-pressed") !== "true") b.click(); say.textContent = "Marked as helped"; flash(yt ? stage.lastChild : stage, "Helped"); };   // never over the YouTube player
     a.__m = yt ? youtube(m, stage, helped) : video ? player(m, stage, helped) : photo(m, stage, helped);
     if (yt) gestures(title, { tap: () => {}, twice: helped });
     return a;
@@ -156,7 +157,10 @@ export function createMedia({ save, onHide, onSkip, note = () => {} }) {
     ["pointerdown", "touchstart"].forEach((t) => wrap.addEventListener(t, (e) => { if (document.fullscreenElement) e.stopPropagation(); }, { passive: true }));   // full screen: a swipe must not turn the card behind it
     ["play", "playing", "pause", "ended"].forEach((t) => v.addEventListener(t, drawn)); ["timeupdate", "durationchange", "seeked"].forEach((t) => v.addEventListener(t, tick));
     v.addEventListener("error", () => { if (!loaded) return; loaded = false; v.removeAttribute("src"); drawn(); note("media error", m.source); failed(view, navigator.onLine === false ? "No connection. This video needs the internet." : "This video could not be loaded.", () => play(true)); });
-    seek.addEventListener("input", () => { load(); const d = v.duration || m.media.duration || 0; if (d) { v.currentTime = seek.value / 1000 * d; at.set(m.ext_id, v.currentTime); } });
+    let grab = null;   // a finger on the position bar: when it turns out to be an up or down swipe, the video stays where it was
+    seek.addEventListener("pointerdown", (e) => { grab = { x: e.clientX, y: e.clientY, t: loaded && v.readyState ? v.currentTime : at.get(m.ext_id) || 0, off: false }; });
+    seek.addEventListener("pointermove", (e) => { if (!grab || grab.off) return; const dy = Math.abs(e.clientY - grab.y); if (dy < 8 || dy < Math.abs(e.clientX - grab.x)) return; grab.off = true; if (loaded) v.currentTime = grab.t; at.set(m.ext_id, grab.t); seek.blur(); tick(); });
+    seek.addEventListener("input", () => { if (grab && grab.off) return tick(); load(); const d = v.duration || m.media.duration || 0; if (d) { v.currentTime = seek.value / 1000 * d; at.set(m.ext_id, v.currentTime); } });
     gestures(view, { tap: () => (v.paused ? play(true) : pause()), twice: helped, hold: (on) => { if (on && v.paused) return false; pressing = on; rate.hidden = !on; v.playbackRate = on ? 2 : pref.speed; } });
     apply();
     const api = { near: () => poster(v, m), start: () => { live = api; if (!userPaused && autoplayNow()) { pref.muted = true; play(false); } },
@@ -175,7 +179,8 @@ export function createMedia({ save, onHide, onSkip, note = () => {} }) {
     let frame = null;
     function open(muted) {
       const src = ytSrc(m.media.id, { muted }); if (!src) return failed(box, "This video link is not valid.", () => {});
-      if (navigator.onLine === false) return failed(below, "No connection. This video needs the internet.", () => open(false));
+      if (getOpt("youtube") === "off") return;   // switched off a moment ago: this card is on its way out
+      if (navigator.onLine === false) return failed(box, "No connection. This video needs the internet.", () => open(false));
       if (live && live !== api) live.stop(); live = api;
       if (frame) return;
       frame = document.createElement("iframe"); frame.title = `YouTube player: ${m.title}`;
@@ -185,8 +190,8 @@ export function createMedia({ save, onHide, onSkip, note = () => {} }) {
     }
     function shut() { if (!frame) return; frame.remove(); frame = null; box.replaceChildren(cover); close.hidden = true; if (live === api) live = null; }
     gestures(below, { tap: () => {}, twice: helped });
-    const api = { near: () => { if (cover.querySelector("img") || !YT_ID.test(m.media.id) || (navigator.connection && navigator.connection.saveData)) return; const i = el("img"); i.alt = ""; i.decoding = "async"; i.addEventListener("error", () => i.remove()); i.src = `https://i.ytimg.com/vi/${m.media.id}/hqdefault.jpg`; cover.prepend(i); },
-      start: () => { live = api; if (autoplayNow()) open(true); }, hide: shut, stop: () => { shut(); if (live === api) live = null; }, busy: () => !!frame };
+    const api = { near: () => { if (getOpt("youtube") === "off" || cover.querySelector("img") || !YT_ID.test(m.media.id) || (navigator.connection && navigator.connection.saveData)) return; const i = el("img"); i.alt = ""; i.decoding = "async"; i.addEventListener("error", () => i.remove()); i.src = `https://i.ytimg.com/vi/${m.media.id}/hqdefault.jpg`; cover.prepend(i); },
+      start: () => { live = api; if (autoplayNow()) open(true); }, hide: shut, covered: shut, stop: () => { shut(); if (live === api) live = null; }, busy: () => !!frame };
     return api;
   }
 
@@ -203,9 +208,14 @@ export function createMedia({ save, onHide, onSkip, note = () => {} }) {
   return { card,
     enter: (a) => { const n = a && a.__m; inView = a; if (live && live !== n) live.stop(); if (n && !(+a.dataset.slide > 0)) { n.near(); if (live !== n) n.start(); } },   // the card came into view
     near: (a) => { if (a && a.__m) a.__m.near(); },
+    covered: () => { if (live && live.covered) live.covered(); },   // something of ours opens over the card: YouTube closes, a file plays on
     hidden: () => { if (live) live.hide(); },   // the app went to the background: paused (YouTube: removed); you start it again yourself
     stop: () => { if (live) live.stop(); live = inView = null; }, playing: () => !!live && live.busy() };
 }
+
+// One step back closes the photo and nothing else: full-screen reading behind it stays open. Listens from the start, so it hears the step before the reading view does.
+let photoBack = null;
+if (typeof addEventListener === "function") addEventListener("popstate", (e) => { if (!photoBack) return; const f = photoBack; photoBack = null; e.stopImmediatePropagation(); f(); });
 
 // Pinch, double-tap, wheel or the buttons zoom; one finger moves the zoomed picture. Back, Escape or the cross closes it.
 export function viewer(m, alt) {
@@ -214,9 +224,9 @@ export function viewer(m, alt) {
   d.setAttribute("aria-label", m.title); img.alt = alt; img.src = m.media.src; img.draggable = false;
   const place = () => { const mx = (k - 1) * innerWidth / 2, my = (k - 1) * innerHeight / 2; x = Math.max(-mx, Math.min(mx, x)); y = Math.max(-my, Math.min(my, y)); img.style.transform = `translate(${x}px, ${y}px) scale(${k})`; d.dataset.zoom = k.toFixed(2); };
   const zoom = (to, cx = innerWidth / 2, cy = innerHeight / 2) => { to = Math.max(1, Math.min(6, to)); const f = to / k, ox = cx - innerWidth / 2, oy = cy - innerHeight / 2; x = ox - (ox - x) * f; y = oy - (oy - y) * f; k = to; place(); };
-  const close = (back) => { if (!d.open) return; removeEventListener("popstate", onBack); d.close(); d.remove(); if (!back && history.state && history.state.photo) history.back(); };
-  const onBack = () => close(true);
-  row.append(button("alt", "Zoom out", () => zoom(k / 1.6), document.createTextNode("\u2212")), button("alt", "Zoom in", () => zoom(k * 1.6), document.createTextNode("+")), button("alt", "Close the photo", () => close(false), document.createTextNode("\u2715")));
+  const gone = () => { if (d.open) d.close(); d.remove(); };
+  const close = () => { if (!d.open) return; gone(); if (history.state && history.state.photo) history.back(); else photoBack = null; };
+  row.append(button("alt", "Zoom out", () => zoom(k / 1.6), document.createTextNode("\u2212")), button("alt", "Zoom in", () => zoom(k * 1.6), document.createTextNode("+")), button("alt", "Close the photo", close, document.createTextNode("\u2715")));
   d.append(img, el("p", "mview-credit", [m.credit, m.license].filter(Boolean).join(", ")), row);
   const spread = () => { const [a, b] = [...pts.values()]; return { d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }; };
   const begin = () => { start = pts.size === 2 ? { ...spread(), k } : null; };
@@ -232,8 +242,8 @@ export function viewer(m, alt) {
     const now = performance.now(); if (now - tapAt < 320) { tapAt = 0; zoom(k > 1 ? 1 : 2.5, e.clientX, e.clientY); } else tapAt = now;
   }));
   d.addEventListener("wheel", (e) => { e.preventDefault(); zoom(k * (e.deltaY < 0 ? 1.2 : 1 / 1.2), e.clientX, e.clientY); }, { passive: false });
-  d.addEventListener("cancel", (e) => { e.preventDefault(); close(false); });
-  history.pushState({ photo: 1 }, ""); addEventListener("popstate", onBack);
+  d.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
+  history.pushState({ photo: 1 }, ""); photoBack = gone;
   document.body.append(d); d.showModal(); place();
 }
 
