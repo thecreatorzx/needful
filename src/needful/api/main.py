@@ -54,7 +54,6 @@ def create_app(settings: config.Settings | None = None, conn=None, llm=None, now
     profile.store.seed_if_empty(app.state.conn, s.areas)  # first run: the shipped list plus areas found in the data
     port = s.cfg["server"]["port"]
     allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}", "testserver"}
-    allowed_hosts |= set(s.cfg["server"].get("extra_hosts") or [])  # e.g. Tailscale Serve name; validated in config.load
     app.mount("/static", StaticFiles(directory=str(WEB / "static")), name="static")
     templates = Jinja2Templates(directory=str(WEB / "templates"))
     templates.env.globals["release"] = __version__
@@ -71,7 +70,7 @@ def create_app(settings: config.Settings | None = None, conn=None, llm=None, now
         host = request.headers.get("host", "")
         path = repr(request.url.path[:80])  # repr: the decoded path is attacker-controlled; no query string is ever logged
         if host not in allowed_hosts:
-            log.warning("rejected bad host=%r path=%s (is it listed in server.extra_hosts?)", host[:80], path)
+            log.warning("rejected bad host=%r path=%s", host[:80], path)
             return JSONResponse({"error": "bad host"}, status_code=400)
         if request.method not in SAFE_METHODS:
             origin = request.headers.get("origin")
@@ -689,7 +688,7 @@ def create_app(settings: config.Settings | None = None, conn=None, llm=None, now
     @app.get("/status", response_class=HTMLResponse)
     def status_page(request: Request):
         last = getattr(app.state, "last_status", None)  # the last result stays here when you leave the page and come back
-        links = connections.collect(s.cfg, app.state.conn, clock())   # cheap and cached: where the chain phone - cloud - laptop - Tailscale - Syncthing stops
+        links = connections.collect(s.cfg, app.state.conn, clock())   # cheap and cached: where the chain phone - cloud - laptop - Syncthing stops
         return templates.TemplateResponse(request, "status.html", {"rows": None, **(last or {}), "last": bool(last),
                                                                     "links": links, "where": connections.where(links)})
 
@@ -789,8 +788,8 @@ def run() -> None:
                     fetch_contact=bool(((s.cfg.get("fetch") or {}).get("contact") or "").strip()), blocked_domains=len(blocklist.DOMAINS), build=_build_stamp())
     import atexit
     atexit.register(lambda: claude_log.note("app_stop"))
-    log.info("starting: port=%s activitywatch=%s extra_hosts=%d log=data/logs/needful.log", s.cfg["server"]["port"],
-             bool(s.cfg.get("activitywatch", {}).get("enabled")), len(s.cfg["server"].get("extra_hosts") or []))
+    log.info("starting: port=%s activitywatch=%s log=data/logs/needful.log", s.cfg["server"]["port"],
+             bool(s.cfg.get("activitywatch", {}).get("enabled")))
 
     def startup_jobs():  # in the background: labelling with the local model can take minutes, the page must open first
         try:

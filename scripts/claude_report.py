@@ -66,15 +66,6 @@ def environment_rows() -> list[str]:
     rows.append("BUILD " + (build.read_text(encoding="utf-8").strip().replace("\n", " ") if build.exists() else "missing"))
     rows.append(f"aw-sync on PATH: {'yes' if shutil.which('aw-sync') else 'no'}")
     rows.append(f"node: {tool_version('node')}   wrangler: {tool_version('wrangler')}")
-    ts = shutil.which("tailscale")
-    if ts:
-        try:  # yes/no only: the output names this machine
-            r = subprocess.run([ts, "serve", "status"], capture_output=True, text=True, timeout=20)
-            rows.append(f"tailscale serve configured: {'yes' if re.search(r'https?://', r.stdout) else 'no'}")
-        except (OSError, subprocess.TimeoutExpired):
-            rows.append("tailscale serve configured: unknown")
-    else:
-        rows.append("tailscale: not on PATH")
     if os.name == "nt":
         ps = shutil.which("powershell")
         if ps:

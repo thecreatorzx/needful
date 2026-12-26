@@ -4,14 +4,11 @@ from fastapi.testclient import TestClient
 from needful import config, db
 from needful.api.main import create_app
 
-TS = "laptop.tail1234.ts.net"
 
 
-def make(tmp_path, extra=None):
+def make(tmp_path):
     s = config.load()
     s.root = tmp_path
-    if extra is not None:
-        s.cfg["server"]["extra_hosts"] = extra
     return TestClient(create_app(s, conn=db.connect(":memory:")), base_url="http://127.0.0.1:8765")
 
 
@@ -35,38 +32,20 @@ def test_manifest_and_icons_served(tmp_path):
     assert c.get("/static/mark-180.png").status_code == 200
 
 
-def test_tailnet_host_allowed_only_when_listed(tmp_path):
-    assert make(tmp_path).get("/health", headers={"host": TS}).status_code == 400
-    c = make(tmp_path, [TS])
-    assert c.get("/health", headers={"host": TS}).status_code == 200
-    assert c.get("/health", headers={"host": "evil.example.com"}).status_code == 400
-
-
-def test_origin_check_uses_extra_hosts(tmp_path):
-    c = make(tmp_path, [TS])
-    ok = c.post("/journal", data={"date": "2026-12-01", "text": " "}, headers={"host": TS, "origin": f"https://{TS}"},
-                follow_redirects=False)
-    assert ok.status_code == 303
-    bad = c.post("/journal", data={"date": "2026-12-01", "text": " "}, headers={"host": TS, "origin": "https://evil.example.com"})
+def test_only_this_computer_is_an_allowed_host(tmp_path):
+    c = make(tmp_path)
+    assert c.get("/health", headers={"host": "laptop.example.com"}).status_code == 400
+    bad = c.post("/journal", data={"date": "2026-12-01", "text": " "}, headers={"origin": "https://evil.example.com"})
     assert bad.status_code == 403
-
-
-@pytest.mark.parametrize("bad", ["*", "0.0.0.0", "0.0.0.0:8765", "Evil Host", "a/b", "", 5])
-def test_extra_hosts_validation(tmp_path, bad):
-    (tmp_path / "config.yaml").write_text(
-        f"server: {{host: 127.0.0.1, port: 8765, extra_hosts: [{bad!r}]}}\n".replace("'", '"'))
-    (tmp_path / "areas.yaml").write_text("areas: {}\n")
-    with pytest.raises(ValueError):
-        config.load(tmp_path)
 
 
 def test_local_override_merges_and_is_not_packed(tmp_path):
     (tmp_path / "config.yaml").write_text("server: {host: 127.0.0.1, port: 8765}\nactivitywatch: {enabled: false, url: x}\n")
     (tmp_path / "areas.yaml").write_text("areas: {}\n")
-    (tmp_path / "config.local.yaml").write_text(f"activitywatch: {{enabled: true}}\nserver: {{extra_hosts: [{TS}]}}\n")
+    (tmp_path / "config.local.yaml").write_text(f"activitywatch: {{enabled: true}}\nserver: {{port: 9000}}\n")
     s = config.load(tmp_path)
     assert s.cfg["activitywatch"] == {"enabled": True, "url": "x"}
-    assert s.cfg["server"]["port"] == 8765 and s.cfg["server"]["extra_hosts"] == [TS]
+    assert s.cfg["server"]["port"] == 9000 and s.cfg["server"]["host"] == "127.0.0.1"
     assert "config.local.yaml" in open("scripts/pack.py").read()
 
 

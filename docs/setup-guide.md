@@ -33,7 +33,7 @@ so paste the D1 database id back in before the next `wrangler deploy`.
 
 **Rules you set (kept in every change)**
 - The phone must be encrypted with a screen lock; the laptop drive (C: and S:) must be encrypted before any tracker runs.
-- Personal accounts only (Cloudflare, Claude routine, Tailscale, Google Drive if used); never the work account; never a colleague's account.
+- Personal accounts only (Cloudflare, Claude routine, Google Drive if used); never the work account; never a colleague's account.
 - Secrets never go in files that are zipped, in logs or in chat. The routine token can only submit.
 - Nothing is installed without your OK. No real data in tests. UI polish waits until things work; naming apps and areas happens after development.
 - Learn videos are embedded through the official player, never stored; pictures are not stored; only what the phone shows (digest parts, quiz, credit) is kept in the cloud, not the article text.
@@ -49,7 +49,7 @@ Nothing here is installed for you. Every install is your decision, and you can s
    The maintained one is **Syncthing-Fork**, whose development moved to new maintainers, and its Google Play status is unclear.
    Install it only from the official F-Droid page (package `com.github.catfriend1.syncthingfork`) and update it from there.
    Never use a mirror or a loose APK. If you would rather not trust it, stop here and keep copying the file by hand.
-2. **Your phone data holds every app and page you opened.** Share it only between your own two devices (personal Tailscale account),
+2. **Your phone data holds every app and page you opened.** Share it only between your own two devices (no one else's),
    never through a cloud folder, and keep the phone encrypted with a screen lock (still to be confirmed).
 
 ### The design (so every setting has a reason)
@@ -59,8 +59,9 @@ Nothing here is installed for you. Every install is your decision, and you can s
   not `S:\ActivityWatchSync`. The laptop's own `dark-shadow` folder (its ActivityWatch data) therefore never leaves the laptop.
 - **No `-wal` or `-shm` files.** They are the old database's change log. Copying them separately was what made the last import silently stale.
   An ignore list on the phone keeps them out.
-- **Private connection.** Both devices already have Tailscale, so Syncthing connects over it directly. Turn off global discovery
-  and relays, so no public server sees the connection.
+- **Connection.** Syncthing finds the other device and connects by itself (Global Discovery and Relaying on, address `dynamic`); no
+  VPN is needed. Files are encrypted between your two devices, but Syncthing's public discovery and relay servers can see your device
+  IDs, and the discovery server your IP address (https://docs.syncthing.net/users/security).
 - **Import is automatic.** Needful already runs `aw-sync` every 15 minutes while the app is open, and the background task runs it
   every 3 hours. The Status page shows whether the file arrived and when.
 
@@ -82,7 +83,7 @@ Nothing here is installed for you. Every install is your decision, and you can s
 1. Confirm the phone is encrypted and has a screen lock (Settings, Security).
 2. Install **Syncthing-Fork** from the official F-Droid page (see the risk above). Open it and allow the permissions it asks for
    (all-files access is needed to read the ActivityWatch folder).
-3. In the Syncthing-Fork settings turn off **Global Discovery** and **Relaying**.
+3. In the Syncthing-Fork settings turn on **Global Discovery** and **Relaying** (the same on the laptop: Actions > Settings > Connections).
 4. Find the ActivityWatch folder on the phone: ActivityWatch app, Sync settings shows the sync folder.
    Inside it is a folder named after the phone (`oneplus_nord_5`). That inner folder is the one to share.
 5. Add a folder in Syncthing-Fork: path = that inner folder, **Folder Type = Send Only**, and give it the label `aw-phone`.
@@ -92,14 +93,11 @@ Nothing here is installed for you. Every install is your decision, and you can s
    *.db-shm
    *.db-journal
    ```
-7. Open Tailscale on the phone and read the laptop's Tailscale name (or its 100.x address).
 
 ### Part 3: Pair them (about 5 minutes)
 
-1. On the phone: Devices, add device, scan or type the laptop's Device ID from Part 1 step 5. For the address use
-   `tcp://<laptop Tailscale name or 100.x address>:22000` (not "dynamic").
-2. On the laptop page, accept the phone when it asks. Edit the phone device: set the address to
-   `tcp://<phone Tailscale name or 100.x address>:22000`.
+1. On the phone: Devices, add device, scan or type the laptop's Device ID from Part 1 step 5. Leave the address as `dynamic`.
+2. On the laptop page, accept the phone when it asks. Leave its address as `dynamic`.
 3. On the laptop, accept the folder offered by the phone. Set its **path to `S:\ActivityWatchSync\oneplus_nord_5`** and
    **Folder Type = Receive Only**.
 4. Wait for "Up to Date" on both sides.
@@ -116,7 +114,7 @@ Do not press **Revert Local Changes** on a Receive Only folder: it deletes files
 
 ### If something is off
 
-- **Stays "Disconnected":** both devices need Tailscale running, the addresses in Part 3, and port 22000 not blocked by a firewall prompt (allow it for private networks).
+- **Stays "Disconnected":** both devices need Global Discovery and Relaying on, the address `dynamic`, and Syncthing not blocked by a firewall prompt (allow it for private networks).
 - **Phone file not changing:** the ActivityWatch app on the phone only updates its sync file when its sync runs. Open the app and run Sync.
 - **The laptop shows "Out of Sync" or "Locally changed":** the folder is probably `S:\ActivityWatchSync` instead of the phone's own folder. Fix the path, do not revert.
 - **Newest data still missing after an import:** the recent events may still be in the `-wal` log on the phone, which the ignore list keeps off the laptop.
@@ -279,6 +277,14 @@ End with one line: start and end time (UTC), counts of approved, rejected and du
 - **Phone app:** install from the cloud address in Chrome (Add to Home screen). Do runs on the phone from the laptop's last snapshot; actions you take
   wait in a queue and the laptop runs them when it next connects. Stages (b) Week, Timeline, Learn and (c) Setup, About me are still to come.
 
+### Videos and photos in Learn (the media routine)
+- Turn it on: (1) nothing to run for the cloud: merging to `main` deploys the Worker, and it creates the new `media_item` table itself on the first video or photo request (nothing existing is changed); (2) create a second Claude
+  routine with the text of `docs/media-routine-prompt.txt`, the same `LIBRARY_TOKEN` secret, no connectors, and an environment that allows only these hosts: the Worker's
+  address, www.youtube.com, svs.gsfc.nasa.gov, images-api.nasa.gov, images-assets.nasa.gov, commons.wikimedia.org, upload.wikimedia.org, api.nasa.gov, apod.nasa.gov.
+- Channels: edit the CHANNELS list in the routine's prompt, one line `- name | channel id` (on the channel's page: About, Share channel, Copy channel ID).
+- Review: YouTube videos are chosen by their title only and say so. NASA and Commons videos with captions, and photos, have a summary checked against the publisher's text.
+- Answers (Helped, Meh, No, Hide) on videos and photos stay on this phone; the laptop does not know these items yet.
+- Autoplay and the YouTube switch: Appearance, on the phone. Links and captions are stored, never the video or photo files.
 
 ## C. Cloud and phone app, step by step (as done up to 2026-12-08)
 
@@ -558,6 +564,8 @@ The report's section "checklist evidence" (steps seen or not seen) only reads th
 Fixed 2026-12-16 after the first laptop test: the build stamp used to start with a digit and logged as `build=?`; and phone log lines written at the same instant overwrote each other (the phone log writer is now one queue, `cloud/app/log.js`), which lost an `app opened` line.
 
 ## Discarded ideas
+- **Tailscale (removed 2026-12-26):** Syncthing now connects with discovery and relays, so nothing needs it. The "Full site" link on the
+  phone, the extra allowed host names on the laptop and the Tailscale status rows went with it. Older notes below that mention it are history.
 - **MiniCheck claim checker (2026-12-15, removed 2026-12-16):** a local model (MiniCheck-Flan-T5-Large, about 5.6 GB with torch) to score whether a cited page supports a claim. Dropped: the 41 stored claims had no cited links, so there was nothing for it to check, and it would have competed with Ollama for the 6 GB card. All code, the installer, config keys, tests and the CPU/GPU probes added for it were deleted. If cited links ever arrive in volume, the rule check (figure near the claim's words on the cited page) is the baseline to improve first.
 
 ## Phone Status log (2026-12-16)
@@ -578,7 +586,7 @@ The Worker keeps a claim's `cited_url` only if it is https, at most 500 characte
 Follow-up fixes (same day, after review): `_push` returns the refused ids and `push_snapshots` does not mark them as sent (before, a refused snapshot looked pushed and was never retried); `CloudError.reason` keeps the Worker's short fixed error text ("record too large", "bad iv") and `push_rejected` logs it as `why=`; `snap_largest` now reports the ENCRYPTED record size, the number the 64 KB limit applies to (a test builds a non-ASCII Learn snapshot at the budget and checks the real encrypted record stays below). Load more on the phone is NOT yet proven to have delivered cards (phone `got=41` counts records).
 
 ## Connections on Status (2026-12-16, user request: see where it breaks without reading logs)
-`src/needful/connections.py` checks each link: laptop to cloud (last successful `sync_cloud`, last error, snapshots the cloud refused), Tailscale on the laptop and on the phone (`tailscale status --json`, Android peer Online), Syncthing on the laptop (`GET /rest/noauth/health` on `android.syncthing_url`, default http://127.0.0.1:8384; any reply = running), and the phone data file (age, new-but-not-imported, newest ingested phone day). It runs inside Check system (rows), inside every `snap-status` push (`links`, `where`), and logs `app.link name= state=` for anything not ok. The phone adds its own two links (phone to cloud from the last sync result; laptop connected = heartbeat `laptop_seen` newer than 6 minutes) in `views.js::connectionsView`; when the laptop is silent its Tailscale/Syncthing rows are shown as "laptop's view from N ago". Limits (honest): the phone's Tailscale is seen only through the laptop (the web app cannot know it), Syncthing on the PHONE cannot be seen at all (only the effect: the file age), and if Syncthing's GUI port is not 8384 set `android.syncthing_url`. Tailscale OFF on the laptop shows as PROBLEM only when the `tailscale` command is found.
+`src/needful/connections.py` checks each link: laptop to cloud (last successful `sync_cloud`, last error, snapshots the cloud refused), Syncthing on the laptop (`GET /rest/noauth/health` on `android.syncthing_url`, default http://127.0.0.1:8384; any reply = running), and the phone data file (age, new-but-not-imported, newest ingested phone day). It runs inside Check system (rows), inside every `snap-status` push (`links`, `where`), and logs `app.link name= state=` for anything not ok. The phone adds its own two links (phone to cloud from the last sync result; laptop connected = heartbeat `laptop_seen` newer than 6 minutes) in `views.js::connectionsView`; when the laptop is silent its Tailscale/Syncthing rows are shown as "laptop's view from N ago". Limits (honest): the phone's Syncthing on the PHONE cannot be seen at all (only the effect: the file age), and if Syncthing's GUI port is not 8384 set `android.syncthing_url`. Tailscale OFF on the laptop shows as PROBLEM only when the `tailscale` command is found.
 
 Confirmed 2026-12-16 21:28 log: with Tailscale on, the phone file was delivered and imported (`phone_late days=6`, newest phone tracker day = today), so Tailscale off on the phone WAS the cause of the stale phone data. Sync with the 21:06 build ran without the HTTP 400 (the Learn snapshot measured 48 KB plain with default JSON spacing, about 64 KB or more once encrypted, which matches the size theory; trimming now keeps it under 40 KB compact).
 

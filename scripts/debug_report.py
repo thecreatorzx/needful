@@ -20,7 +20,7 @@ def build(s: config.Settings, with_journal: bool = False, journal_n: int = 3) ->
            f"python {sys.version.split()[0]} on {platform.platform()}"]  # no paths: they contain the user name
     c = s.cfg
     out += ["--- config ---",
-            f"port={c['server']['port']} extra_hosts={len(c['server'].get('extra_hosts') or [])} "
+            f"port={c['server']['port']} "
             f"activitywatch_enabled={bool(c.get('activitywatch', {}).get('enabled'))}",
             f"ollama model={c['ollama']['model']} num_ctx={c['ollama'].get('num_ctx', 4096)} keep_alive={c['ollama'].get('keep_alive')}"]
     db = s.db_path

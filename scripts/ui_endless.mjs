@@ -1,4 +1,4 @@
-// Endless Learn on the bench: reaching the end card loads more cards by itself and slides on to the first new one; there is no "Load more" button.
+// Continuous Learn on the bench: more cards arrive before the end is reached; pushing to the end puts the first new card under you; there is no "Load more" button.
 import { createRequire } from "node:module"; const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || "/home/mohdsaad/.nvm/versions/node/v24.18.0/lib/node_modules/@playwright/cli/node_modules/playwright-core");
 const b = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined });

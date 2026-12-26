@@ -71,7 +71,7 @@ export function checkView(snap) {
   return { summary: p.summary, at: p.at, problems: (p.rows || []).filter((r) => ["FAIL", "WARN"].includes(r[0])).slice(0, 12).map((r) => `${r[0]} ${r[1]}: ${r[2]}`) };
 }
 
-// The chain phone - cloud - laptop - Tailscale - Syncthing, one row each, so a break is seen on the phone and not searched for in logs.
+// The chain phone - cloud - laptop - Syncthing, one row each, so a break is seen on the phone and not searched for in logs.
 // The laptop sends its own view in snap-status (links, where) with every sync; the two links only the phone can see are added here.
 export const LAPTOP_FRESH_MS = 10 * 60000;   // the laptop syncs every 2 to 5 minutes while its app runs (a long import can hold it back about 2 more): 10 covers a healthy laptop
 export function connectionsView({ status, lastResult, now }) {
@@ -102,9 +102,10 @@ export function statusView({ status, commands, lastSync, now }) {
 export const MAX_CHUNKS = 8;   // the laptop writes at most this many Learn records (snap-learn, snap-learn-1 .. snap-learn-7)
 const dayNo = (d) => Date.parse(`${d}T00:00:00Z`) / 86400000;
 
+export const questionOf = (post) => ((post.slides || []).find((s) => s.type === "quiz") || {}).question || null;
 // ---- Learn: the laptop's snapshot of today's cards, with this phone's own answers laid over it (so the gate that opens the next card
 // works with the laptop off). `local` is {pick_id: {state, helped}} saved on this phone.
-export function learnView({ snap, local, today, recalled, extra, revealed, direct, dropped }) {
+export function learnView({ snap, local, today, recalled, extra, revealed, direct }) {
   if (!snap) return { state: "waiting", message: "Waiting for the laptop's first update. Open Needful on the laptop with the cloud switched on." };
   const p = snap.payload, loc = local || {};
   // The header holds the first cards; snap-learn-1 .. snap-learn-{chunks-1} (`extra`, index 0 = chunk 1) hold the rest. A chunk of another day, or one not synced yet, adds nothing.
@@ -126,44 +127,35 @@ export function learnView({ snap, local, today, recalled, extra, revealed, direc
   const snapUrls = new Set(all.map((x) => x.url));
   const posts = all.map((post) => {
     const d = byUrl.get(post.url);
-    if (d) adopted.push({ url: d.url, pick_id: post.pick_id, state: d.state, helped: d.helped || null });
-    const l = d ? { ...(d.state !== "open" ? { state: d.state } : {}), ...(d.helped ? { helped: d.helped } : {}), ...(loc[post.pick_id] || {}) } : loc[post.pick_id];
+    if (d) adopted.push({ url: d.url, pick_id: post.pick_id, state: d.state, helped: d.helped || null, ...(d.state === "done" ? { quiz: questionOf(d) } : {}) });
+    const l = d ? { ...(d.state !== "open" ? { state: d.state } : {}), ...(d.state === "done" ? { quiz: questionOf(d) } : {}), ...(d.helped ? { helped: d.helped } : {}), ...(loc[post.pick_id] || {}) } : loc[post.pick_id];
     if (!l) return post;
     const state = l.state || post.state;
     return { ...post, state, helped: l.helped || post.helped,
-      slides: post.slides.map((s) => (s.type === "quiz" && state !== "open" ? { ...s, question: null, answered: true } : s)) };
+      slides: post.slides.map((s) => (s.type === "quiz" && state !== "open" ? { ...s, question: s.question || l.quiz || null, answered: true } : s)) };   // the question stays: the card asks it again when it comes round again (the laptop leaves it out once answered, so this phone keeps its own copy)
   });
-  const away = new Set(dropped && dropped.date === today ? dropped.urls : []);   // cards a pull-to-refresh took off this phone today (nothing is recorded as skipped)
   const queued = (x) => x.reserve === true && !(x.pick_id <= shown) && !mine.has(x.pick_id) && !byUrl.has(x.url);   // not revealed yet; a card this phone already showed (as a random one) is not queued
-  const hidden = posts.filter((x) => queued(x) && !away.has(x.url));   // prepared by the laptop, not revealed yet (the laptop may have revealed them since: then reserve is gone); never one already removed
+  const hidden = posts.filter((x) => queued(x));   // prepared by the laptop, not revealed yet (the laptop may have revealed them since: then reserve is gone)
   const shownDirect = dd.filter((d) => !snapUrls.has(d.url));
   const own = posts.filter((x) => !queued(x));
-  const visible = own.concat(shownDirect).filter((x) => !away.has(x.url));
+  const visible = own.concat(shownDirect);
   const gone = recalled || {};   // recall ids this phone already answered: hidden even before the laptop has processed them
   const recalls = (Array.isArray(p.recalls) ? p.recalls : []).filter((r) => r && !gone[r.recall_id] && (!r.due || r.due <= today))   // due up to 3 days ahead: not before its day on this phone
     .map((r, i) => [r, i]).sort((a, b) => (a[0].due || "").localeCompare(b[0].due || "") || a[1] - b[1]).map((x) => x[0]);
   return { state: visible.length || hidden.length ? "ok" : "empty", adopted, seenUrls: [...snapUrls], mode: queueMode ? "queue" : "day", today, batch: Number.isInteger(p.batch_size) && p.batch_size > 0 ? p.batch_size : 10,
-    needAuto: queueMode && hidden.length > 0 && !own.length && !(revealed && revealed.date === today),   // a new day with nothing revealed yet: the first batch is revealed by the phone itself
-    posts: visible, hidden, recalls, total: visible.length, done: visible.filter((x) => ["done", "skipped"].includes(x.state)).length,
-    stale: null, date: p.date, updated_at: snap.updated_at, loading, more: p.more || null };
+    posts: visible, hidden, recalls, total: visible.length, done: visible.filter((x) => ["done", "skipped"].includes(x.state)).length + (dd.length ? Number(direct.gone) || 0 : 0),
+    stale: null, date: p.date, updated_at: snap.updated_at, loading };
 }
 
-// What to say under "Load more cards". `pressed` = when this phone pressed it (ms, or null). Success is claimed only when the laptop's header
-// says it handled a press made after this one; until then it is "asked".
-export const MORE_ASKED = "No more cards are ready. New ones are prepared when the laptop next syncs.";   // shown while the laptop has not answered a press with nothing hidden
-export function moreNote(more, pressed) {
-  if (!pressed) return "";
-  const at = more && more.at ? Date.parse(more.at) : NaN;
-  if (!(at > pressed)) return MORE_ASKED;
-  return more.added > 0 ? `Added ${more.added} new card${more.added === 1 ? "" : "s"}` : "No new items in your library yet. The routine adds more a few times a day.";
-}
+export const MORE_ASKED = "No more cards are ready. New ones are prepared when the laptop next syncs.";   // the laptop's queue and the library had nothing
 
 // Every learn.more carries the day and (once anything was revealed that day) the highest pick revealed, so a newer command can safely replace an older one.
 async function moreArgs(store, date) { const r = await store.get("lrev"); return r && r.date === date && r.through ? { through: Number(r.through), date } : { date }; }
 
-// "Load more cards". With hidden reserve cards: reveal the next batch (10) NOW (no network; `lrev` = {date, through} on this phone) and queue learn.more {through}.
-// With none: queue learn.more {date} (the laptop prepares more) and remember the press time for moreNote. Returns {revealed: n, text}.
-export async function loadMore(store, queue, view, now = Date.now(), net = null) {
+// The next articles for the feed (lib/stream.js asks for them; nobody presses a button). Reserve cards from the laptop first: the next batch is revealed NOW (no network;
+// `lrev` = {date, through} on this phone) and learn.more {through} is queued. Fewer than a batch: filled up at random from the cloud library.
+// Returns {revealed: n, text}.
+export async function loadMore(store, queue, view, net = null) {
   const size = view.batch || 10, batch = (view.hidden || []).slice(0, size);
   if (batch.length) {
     const through = Math.max(...batch.map((x) => x.pick_id));
@@ -172,34 +164,27 @@ export async function loadMore(store, queue, view, now = Date.now(), net = null)
     await store.set("lrev", { date: view.today, through: top, ids: [...new Set([...(same && Array.isArray(prev.ids) ? prev.ids : []), ...batch.map((x) => x.pick_id)])] });
     await queue("learn.more", { through: top, date: view.today });
   }
-  let r = null;   // the queue had fewer than a full batch: fill up at random from the cloud library (no laptop needed)
-  if (batch.length < size && net && net.get) r = await directCards(store, net.get, { today: view.today, seen: view.seenUrls, primary: net.primary, rng: net.rng, queue, n: size - batch.length });
+  let r = null;
+  if (batch.length < size && net && net.get) r = await directCards(store, net.get, { today: view.today, skip: view.seenUrls, primary: net.primary, rng: net.rng, queue, n: size - batch.length });
   const total = batch.length + (r ? r.added.length : 0);
   if (total) return { revealed: total, through: batch.length ? Math.max(...batch.map((x) => x.pick_id)) : null, ...(batch.length ? {} : { direct: true }), text: `Showing ${total} more card${total === 1 ? "" : "s"}` };
   if (r && r.error) { await queue("learn.more", await moreArgs(store, view.today)); return { revealed: 0, through: null, text: DIRECT_OFFLINE }; }
-  await store.set("lmore", now);
   await queue("learn.more", await moreArgs(store, view.today));
   return { revealed: 0, through: null, text: MORE_ASKED };
 }
 
-// Pull down at the top of Learn: bring the next batch, THEN take the old cards off this phone. With nothing new (offline, queue empty) the old cards stay.
-export async function refreshCards(store, queue, view, now = Date.now(), net = null, keep = null) {   // keep(): the link of a card the reader moved on to while it loaded
-  const r = await loadMore(store, queue, view, now, net);
-  if (r.revealed) {
-    const stay = keep ? await keep() : null;
-    const prev = await store.get("ldropped"), old = prev && prev.date === view.today ? prev.urls : [];
-    await store.set("ldropped", { date: view.today, urls: [...new Set([...old, ...view.posts.map((p) => p.url).filter((u) => u !== stay)])] });
-  }
-  return r;
-}
-
 // ---- Endless Learn: random cards straight from the cloud library, with the laptop off. They look like laptop posts (same slides) and carry
 // direct: true, pick_id: null, direct_id: <url>. Everything shown and every answer is queued as `learn.direct` so the laptop records it.
+export const DIRECT_KEEP = 300;
 export const DIRECT_OFFLINE = "No more cards right now. Try again when you are online.";
 const hostOf = (u) => { try { return new URL(u).hostname.toLowerCase().replace(/^www\./, ""); } catch { return ""; } };
 const onList = (u, list) => { const h = hostOf(u); return (list || []).some((d) => { d = String(d).toLowerCase().trim(); return d && (h === d || h.endsWith("." + d)); }); };
 const shuffle = (a, rng) => { const x = [...a]; for (let i = x.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [x[i], x[j]] = [x[j], x[i]]; } return x; };
 const BADGE_RANDOM = "Picked at random from your library; not checked yet.";
+
+// This phone's own cards ("ldirect") are changed by answers, by loading and by the laptop's update, which can overlap: one change at a time, each on the newest copy.
+let directTurn = Promise.resolve();
+export function changeDirect(fn) { const run = directTurn.then(fn); directTurn = run.catch(() => {}); return run; }
 
 export function directPost(it, primary, rng = Math.random) {
   const slides = [];
@@ -216,64 +201,56 @@ export function directPost(it, primary, rng = Math.random) {
     badge: "not_checkable", badge_text: BADGE_RANDOM, state: "open", helped: null, has_quiz: qs.length > 0, digest: qs.length > 0 || slides.length > 1, slides };
 }
 
-// Up to n unseen items from the library, starting at a random place. `get(path)` is the Worker call (rejects or returns !ok when offline). Never throws.
-export async function directCards(store, get, { today, seen = [], primary = [], n = 10, rng = Math.random, queue } = {}) {
+// n random items from the library, starting at a random place, whether or not they were shown before. `skip`: links not to take (today's laptop
+// cards); items picked earlier today are not picked again here either (the feed repeats those itself when nothing else is left). `get(path)` is the Worker call. Never throws.
+export async function directCards(store, get, { today, skip = [], primary = [], n = 10, rng = Math.random, queue } = {}) {
   try {
     const st = await get("/v1/library/stats");
     if (!st.ok) return { added: [], error: "offline" };
-    const approved = Number((await st.json()).approved) || 0;
-    const page = async (since) => { const r = await get(`/v1/library/approved?since=${since}&limit=40`); if (!r.ok) throw new Error("page"); return (await r.json()).items || []; };
-    const since = Math.floor(rng() * (Math.max(0, approved - 30) + 1));
-    const old = (await store.get("ldirect_seen")) || [], skip = new Set([...seen, ...old]);
-    // Start at a random place and read on (wrapping to the start once) until there are n unseen items: one page can be mostly seen already.
-    const byLink = new Map(), unseen = () => [...byLink.values()].filter((it) => !skip.has(it.url));
+    const approved = Number((await st.json()).approved) || 0, no = new Set(skip), since = Math.floor(rng() * (Math.max(0, approved - 30) + 1));
+    const now = await store.get("ldirect"), mine = new Set((now && now.date === today ? now.posts : []).map((d) => d.url));
+    const byLink = new Map();
     let at = since, wrapped = since === 0;
-    for (let k = 0; k < 8; k++) {
+    for (let k = 0; k < 8 && byLink.size < n; k++) {   // reads on (and wraps to the start once) while a page had too few usable items
       const r = await get(`/v1/library/approved?since=${at}&limit=40`);
       if (!r.ok) { if (k) break; throw new Error("page"); }
       const j = await r.json();
-      for (const it of j.items || []) if (it && typeof it.url === "string") byLink.set(it.url, it);
-      if (unseen().length >= n) break;
+      for (const it of j.items || []) if (it && typeof it.url === "string" && !no.has(it.url) && !mine.has(it.url)) byLink.set(it.url, it);
       if (j.more && j.cursor > at) at = j.cursor; else if (!wrapped) { at = 0; wrapped = true; } else break;
     }
-    const items = [...byLink.values()], fresh = unseen();
-    const added = shuffle(fresh, rng).map((it) => directPost(it, primary, rng)).filter(Boolean).slice(0, n);
-    const cur = await store.get("ldirect"), todays = cur && cur.date === today ? cur.posts : [];
-    // Not enough unseen items: fill the rest from items shown before, the one shown longest ago first (no randomness). Never one shown today (on the laptop's list or this phone's),
-    // and not one of the most recently shown (the newest 100, or the newest half when fewer than 200 were ever shown, so a small library is never stuck).
-    const again = [], today_ = new Set([...seen, ...todays.map((d) => d.url)]), recent = new Set(old.slice(old.length - Math.min(100, Math.floor(old.length / 2))));
-    if (added.length < n) {
-      const byUrl = new Map(items.filter((it) => it && typeof it.url === "string").map((it) => [it.url, it]));
-      for (const u of old) {
-        if (added.length + again.length >= n) break;
-        if (!byUrl.has(u) || today_.has(u) || recent.has(u) || again.some((x) => x.url === u)) continue;
-        const post = directPost(byUrl.get(u), primary, rng);
-        if (post) again.push({ ...post, reshow: true, slot_label: "Worth another look", badge_text: "Seen before; shown again from your library." });
-      }
-    }
-    added.push(...again);
+    const picked = shuffle([...byLink.values()], rng).map((it) => directPost(it, primary, rng)).filter(Boolean).slice(0, n);
+    const added = !picked.length ? [] : await changeDirect(async () => {
+      const cur = await store.get("ldirect"), same = !!cur && cur.date === today, todays = same ? cur.posts : [], add = picked.filter((x) => !todays.some((d) => d.url === x.url));   // read again: you may have answered a card while the pages were loading
+      const all = [...todays, ...add], old = all.slice(0, Math.max(0, all.length - DIRECT_KEEP));   // a very long day: the oldest cards leave this phone's memory, only their count stays
+      await store.set("ldirect", { date: today, posts: all.slice(old.length), gone: ((same && cur.gone) || 0) + old.filter((d) => d.state !== "open").length });
+      return add;
+    });
     if (!added.length) return { added: [], error: null };
-    await store.set("ldirect", { date: today, posts: [...todays, ...added] });
-    await store.set("ldirect_seen", [...old.filter((u) => !again.some((x) => x.url === u)), ...again.map((x) => x.url), ...added.filter((x) => !x.reshow).map((x) => x.url)].slice(-500));
     if (queue) for (const x of added) await queue("learn.direct", { url: x.url, date: today, action: "shown" });   // the laptop keeps a record of everything shown
     return { added, error: null };
   } catch { return { added: [], error: "offline" }; }
 }
 
 // An answer on a direct card: update the stored card at once and queue ONE learn.direct. quiz: value = chosen option index (original), q = its question.
+// A question answered before is only marked again: the first answer is the one that counts, so nothing is sent.
 export async function directAction(store, queue, today, post, action, value, q) {
-  const cur = (await store.get("ldirect")) || { date: today, posts: [] };
-  const posts = cur.posts.map((d) => {
-    if (d.url !== post.url) return d;
-    if (action === "feedback") return { ...d, helped: value };
-    return { ...d, state: action === "quiz" ? "done" : value, slides: d.slides.map((s) => (s.type === "quiz" ? { ...s, question: null, answered: true } : s)) };
+  let again = action === "quiz" && post.state === "done";
+  await changeDirect(async () => {
+    const cur = (await store.get("ldirect")) || { date: today, posts: [] };
+    if (action === "quiz" && cur.posts.some((d) => d.url === post.url && d.state === "done")) again = true;
+    if (again) return;
+    const posts = cur.posts.map((d) => {
+      if (d.url !== post.url) return d;
+      if (action === "feedback") return { ...d, helped: value };
+      return { ...d, state: action === "quiz" ? "done" : value, slides: d.slides.map((s) => (s.type === "quiz" ? { ...s, answered: true } : s)) };
+    });
+    await store.set("ldirect", { ...cur, posts });
   });
-  await store.set("ldirect", { ...cur, posts });
   const args = { url: post.url, date: today, action };
   if (action === "quiz") Object.assign(args, { qi: q.qi, qtext: q.q, chosen: Number(value) });
   else if (action === "feedback") args.answer = value;
   else args.state = value;
-  await queue("learn.direct", args);
+  if (!again) await queue("learn.direct", args);
   return action === "quiz" ? { correct: Number(value) === q.correct, explanation: q.explanation || "" } : { ok: true };
 }
 

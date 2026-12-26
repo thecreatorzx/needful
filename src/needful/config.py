@@ -1,6 +1,5 @@
 """Loads config.yaml and areas.yaml from the project root (or NEEDFUL_HOME)."""
 import os
-import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -23,9 +22,6 @@ class Settings:
         return self.root / "data" / "needful.db"
 
 
-HOST_RE = re.compile(r"[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d{1,5})?")
-
-
 def _merge(base: dict, over: dict) -> dict:
     for k, v in over.items():
         base[k] = _merge(base[k], v) if isinstance(v, dict) and isinstance(base.get(k), dict) else v
@@ -41,7 +37,4 @@ def load(root: Path | None = None) -> Settings:
     areas = (yaml.safe_load((root / "areas.yaml").read_text(encoding="utf-8")) or {}).get("areas", {})
     if cfg.get("server", {}).get("host") != "127.0.0.1":
         raise ValueError("server.host must be 127.0.0.1 (privacy rule)")
-    for h in cfg.get("server", {}).get("extra_hosts") or []:
-        if not isinstance(h, str) or not HOST_RE.fullmatch(h) or h.startswith("0.0.0.0"):
-            raise ValueError(f"server.extra_hosts: bad host {h!r} (lowercase hostname, optional :port)")
     return Settings(root=root, cfg=cfg, areas=areas)

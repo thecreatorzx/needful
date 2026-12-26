@@ -125,3 +125,42 @@ export class D1LibStore {
     await this.db.prepare("DELETE FROM library_item WHERE status='rejected' AND submitted_at < ?1").bind(now - LIB.rejectedDays * 86400000).run();
   }
 }
+
+// The media table and its indexes, exactly as in schema.sql (a test compares them). The Worker makes them itself on the first /v1/media request, so a deploy needs no laptop step.
+export const MEDIA_SQL = [`CREATE TABLE IF NOT EXISTS media_item (
+  ext_id TEXT PRIMARY KEY, status TEXT NOT NULL, rank INTEGER NOT NULL, kind TEXT NOT NULL, url TEXT NOT NULL, file TEXT NOT NULL,
+  title TEXT NOT NULL, credit TEXT NOT NULL, title_key TEXT NOT NULL, body TEXT NOT NULL, submitted_at INTEGER NOT NULL, seq INTEGER NOT NULL DEFAULT 0)`,
+  "CREATE INDEX IF NOT EXISTS ix_media_status ON media_item(status, seq)", "CREATE INDEX IF NOT EXISTS ix_media_file ON media_item(file)", "CREATE INDEX IF NOT EXISTS ix_media_title ON media_item(title_key)"];
+const mediaReady = new WeakSet();   // the databases done in this isolate. A flag, not a shared promise: one request may not wait on another's database call
+export async function ensureMedia(db) {
+  if (mediaReady.has(db)) return;
+  try { for (const q of MEDIA_SQL) await db.prepare(q).run(); mediaReady.add(db); } catch (e) { console.error("media table", String(e && e.message)); }   // tried again on the next media request
+}
+
+export class D1MediaStore {   // video and photo posts (media.js): a table of its own, nothing of the library is touched
+  constructor(db) { this.db = db; }
+  async put(r) {
+    const { results } = await this.db.prepare("SELECT ext_id, rank FROM media_item WHERE status='approved' AND (ext_id=?1 OR file=?2 OR title_key=?3)").bind(r.ext_id, r.file, r.title_key).all();
+    if (results.some((o) => o.ext_id !== r.ext_id || o.rank >= r.rank)) return false;   // there already; only a better review of the same item replaces it
+    const seq = r.status === "approved" ? await nextSeq(this.db, "__media__") : 0;
+    await this.db.prepare("INSERT INTO media_item(ext_id, status, rank, kind, url, file, title, credit, title_key, body, submitted_at, seq) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12) " +
+      "ON CONFLICT(ext_id) DO UPDATE SET status=?2, rank=?3, kind=?4, url=?5, file=?6, title=?7, credit=?8, title_key=?9, body=?10, submitted_at=?11, seq=?12")
+      .bind(r.ext_id, r.status, r.rank, r.kind, r.url, r.file, r.title, r.credit, r.title_key, JSON.stringify(r.body), r.at, seq).run();
+    return true;
+  }
+  async knownMany(ids) {
+    const { results } = await this.db.prepare("SELECT e.key AS i FROM json_each(?1) AS e WHERE EXISTS (SELECT 1 FROM media_item m WHERE m.ext_id = e.value)").bind(JSON.stringify(ids)).all();
+    const found = new Set(results.map((r) => r.i));
+    return ids.map((_, i) => found.has(i));
+  }
+  async items(since, limit) {
+    const { results } = await this.db.prepare("SELECT ext_id, kind, url, title, credit, body, seq FROM media_item WHERE status='approved' AND seq>?1 ORDER BY seq LIMIT ?2").bind(since, limit).all();
+    return results.map(({ body, ...r }) => ({ ...r, ...JSON.parse(body) }));
+  }
+  async stats() {
+    const r = await this.db.prepare("SELECT SUM(status='approved') a, SUM(status='rejected') r, MAX(submitted_at) t FROM media_item").first();
+    return { approved: r.a || 0, rejected: r.r || 0, last_submit: r.t ?? null };
+  }
+  async purge(before) { await this.db.prepare("DELETE FROM media_item WHERE status='rejected' AND submitted_at < ?1").bind(before).run(); }
+  async epoch() { return new D1LibStore(this.db).epoch(); }   // one number per database
+}

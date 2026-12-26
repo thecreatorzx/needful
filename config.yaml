@@ -1,6 +1,6 @@
 timezone: Asia/Kolkata
 day_start_hour: 4
-server: {host: 127.0.0.1, port: 8765, extra_hosts: []}  # extra_hosts: e.g. the Tailscale name, set in config.local.yaml
+server: {host: 127.0.0.1, port: 8765}
 # label_model (optional): a smaller model for tracker labelling only, e.g. "llama3.2:3b" (run `ollama pull llama3.2:3b` first). The 8B model does not fit a 6 GB card
 # (logs showed 78% on the GPU, the rest on the CPU); a 3B model fits fully, so labelling is faster and keeps the CPU free. Journal analysis keeps `model`.
 # think: false turns off a reasoning model's thinking (needed for Nemotron 3.5 Bolt, which thinks by default); leave null for Llama.
@@ -32,7 +32,7 @@ bandit: {prior: [2, 2], mc_samples: 1000}   # Monte Carlo rounds for the logged 
 learn: {recall_days: [2, 10], recall_max: 3, hide_contradicted: true, reserve: 30, reshow_days: 14, reshow_max: 3, reshow_share: 0.1, queue_days: 30}   # recall: a finished card comes back after these many days, at most recall_max per day; reserve: the queue of ranked cards kept ready but hidden (survives days, dropped after 7) so the phone loads with the laptop off; reshow_*: cards that helped may return after reshow_days, up to reshow_max more times, as reshow_share of a batch
 novelty: {ema_alpha: 0.2}
 picks_enabled_from: null
-jobs: {}
+jobs: {check_claims: 5}   # temporary, to clear the claim-check backlog; change back to {} for every 2 hours
 gpu: {busy_threshold_pct: 60}
 # Learn feeds: fetch.contact must be a PERSONAL (non-work) email or URL for the User-Agent; set it in config.local.yaml, never here.
 fetch: {contact: null, feeds_file: feeds.yaml, max_item_age_days: 30, batch_size: 10}
