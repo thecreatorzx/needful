@@ -125,6 +125,22 @@ test("press and hold ends when the finger lifts or starts a card swipe, even aft
   } finally { delete globalThis.addEventListener; delete globalThis.removeEventListener; }
 });
 
+test("two quick taps are one double-tap and never a tap; slow ones are two taps; buttons keep theirs; a swipe drops the tap before it", async () => {
+  const win = new EventTarget(), area = new EventTarget(), wait = (ms) => new Promise((r) => setTimeout(r, ms)); let log = [];
+  const send = (type, button = false, y = 50) => { const e = Object.assign(new Event(type), { pointerId: 1, clientX: 50, clientY: y }); Object.defineProperty(e, "target", { value: { closest: () => (button ? {} : null) } }); (type === "pointermove" ? win : area).dispatchEvent(e); };
+  const run = async (f) => { log = []; await f(); await wait(700); return log.join(); };
+  globalThis.addEventListener = win.addEventListener.bind(win); globalThis.removeEventListener = win.removeEventListener.bind(win);
+  try {
+    gestures(area, { tap: () => log.push("tap"), twice: () => log.push("twice") });
+    assert.equal(await run(async () => { send("click"); await wait(100); send("click"); }), "twice");
+    assert.equal(await run(async () => { send("click"); await wait(80); send("click"); await wait(80); send("click"); }), "twice", "a third quick tap adds nothing");
+    assert.equal(await run(async () => { send("click"); await wait(420); send("click"); }), "tap,tap");
+    assert.equal(await run(async () => { send("click", true); await wait(80); send("click", true); }), "");
+    assert.equal(await run(async () => { send("click", true); await wait(80); send("click"); }), "", "Play hides itself: the second tap of a double-tap on it lands on the picture");
+    assert.equal(await run(async () => { send("click"); send("pointerdown"); send("pointermove", false, 90); }), "", "swiped away: not paused or started behind your back");
+  } finally { delete globalThis.addEventListener; delete globalThis.removeEventListener; }
+});
+
 test("YouTube's own mute button is heard only once it plays; a refused start is told once; nonsense and silence change nothing", () => {
   const log = [], ears = () => ytEars({ sound: (m) => log.push(m), refused: () => log.push("refused") }); let e = ears();
   for (const junk of [null, 5, "x", {}, { info: null }, { info: "a" }, { info: { muted: "yes", playerState: "1" } }, { event: "onStateChange" }]) e.hear(junk);

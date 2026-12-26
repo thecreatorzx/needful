@@ -2,7 +2,6 @@
 // The answers open as a fan over our own cards. On a YouTube card nothing may lie on the player, so there they open in the strip under it (or beside it when the phone is turned).
 const NS = "http://www.w3.org/2000/svg", OPEN = 58, CX = 56;   // CX: the button's middle, from the right edge
 const ICONS = {
-  up: "M5 15l7-7 7 7", down: "M5 9l7 7 7-7",
   muted: "M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM16 9.5l5 5m0-5l-5 5", sound: "M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9.5a3.6 3.6 0 0 1 0 5M18 7a7.2 7.2 0 0 1 0 10",
   cc: "M6.5 5h11A3.5 3.5 0 0 1 21 8.500v7a3.5 3.5 0 0 1-3.500 3.500h-11A3.5 3.5 0 0 1 3 15.500v-7A3.5 3.5 0 0 1 6.500 5zM10.500 10.200a2.300 2.300 0 1 0 0 3.600M17 10.200a2.300 2.300 0 1 0 0 3.600",
   loop: "M17 3l3.500 3.500L17 10M20 6.500H8a4.500 4.500 0 0 0-4.500 4.500v.5M7 21l-3.500-3.500L7 14M4 17.500h12a4.500 4.500 0 0 0 4.500-4.500v-.5",
