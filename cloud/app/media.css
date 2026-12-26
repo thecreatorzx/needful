@@ -238,8 +238,13 @@ html.reading #main .mimg { height: calc(100% - var(--lt) - 6px - var(--ly) - 66p
 #main .tube { --yb: calc(var(--ly) + 88px); }
 html.reading #main .tube { --yb: calc(var(--ly) + 81px); }
 #main .tube .mstage { top: var(--lt); bottom: var(--yb); display: grid; place-items: center; container-type: size; overflow: visible; }
-#main .mtube { position: relative; width: min(100cqw, max(200px, 100cqh * 16 / 9)); aspect-ratio: 16 / 9; min-height: 200px; background: #000; overflow: hidden; }
-#main .mtube.vertical { aspect-ratio: auto; height: min(100cqh, 100cqw * 16 / 9); width: max(200px, min(100cqh, 100cqw * 16 / 9) * 9 / 16); }
+#main .mtube { --sw: 0px; position: relative; margin-right: var(--sw); width: min(100cqw - var(--sw), max(200px, 100cqh * 16 / 9)); aspect-ratio: 16 / 9; min-height: 200px; background: #000; overflow: hidden; }
+#main .mtube.vertical { --sw: 44px; aspect-ratio: auto; height: min(100cqh, (100cqw - var(--sw)) * 16 / 9); width: max(200px, min(100cqh, (100cqw - var(--sw)) * 16 / 9) * 9 / 16); }
+/* touches on the player never reach the app, so where it leaves no comfortable room to swipe (an upright video, a low or wide space) a strip stands beside it, never over it */
+#main .mgrip { display: none; position: absolute; right: 0; top: 0; bottom: 0; width: 44px; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: rgba(255,255,255,.62); }
+#main .mgrip i { width: 4px; height: 44px; border-radius: 2px; background: currentColor; }
+#main .mtube.vertical + .mgrip { display: flex; }
+@container (min-aspect-ratio: 5/4) or (max-height: 300px) { #main .mtube { --sw: 44px; } #main .mgrip { display: flex; } }
 .mtube iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 #main .mcover { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: #101211; color: #fff; display: flex; align-items: center; justify-content: center; transform: none; }
 #main .mcover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }

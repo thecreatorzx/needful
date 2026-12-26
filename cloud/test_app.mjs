@@ -387,7 +387,9 @@ test("answering a direct card updates it at once, queues exactly one learn.direc
   // reload: a fresh view from the same store still has both cards with their answers
   let v = learnView({ snap: snapWith({}), today: D, direct: await store.get("ldirect") });
   const mine = v.posts.filter((x) => x.direct), c0 = mine.find((x) => x.url === card.url);
-  assert.equal(mine.length, 2); assert.equal(c0.state, "done"); assert.equal(c0.helped, "meh"); assert.equal(c0.slides.at(-1).question, null);
+  assert.equal(mine.length, 2); assert.equal(c0.state, "done"); assert.equal(c0.helped, "meh"); assert.deepEqual([c0.slides.at(-1).question, c0.slides.at(-1).answered], [q, true]);   // the question stays, so the article asks it again when it comes round again
+  const before = JSON.stringify([await store.get("ldirect"), await outbox.pending(store)]), right = await directAction(store, queue, D, card, "quiz", q.correct, q);   // answered again, even from a card drawn before the first answer: marked, but nothing is sent or changed
+  assert.equal(right.correct, true); assert.equal(JSON.stringify([await store.get("ldirect"), await outbox.pending(store)]), before);
   assert.equal(mine.find((x) => x.url === added[1].url).state, "skipped"); assert.equal(v.done, 3);
   // the laptop adopts the first card: one card (the laptop's) shows the phone's answers; the local copy is reported for removal
   const adopted = { pick_id: 77, state: "open", helped: null, url: card.url, slides: [{ type: "quiz", question: { id: 5, q: "Q", options: [] }, answered: false }] };
@@ -395,6 +397,9 @@ test("answering a direct card updates it at once, queues exactly one learn.direc
   assert.equal(v.posts.filter((x) => x.url === card.url).length, 1);
   const shown = v.posts.find((x) => x.url === card.url);
   assert.deepEqual([shown.pick_id, shown.state, shown.helped, shown.slides[0].answered], [77, "done", "meh", true]);
+  const gone = learnView({ snap: snapWith({ posts: [{ ...adopted, state: "done", slides: [{ type: "quiz", question: null, answered: true }] }] }), today: D, local: { 77: { state: "done", quiz: q } } });
+  assert.deepEqual(gone.posts[0].slides[0], { type: "quiz", question: q, answered: true }, "the laptop leaves an answered question out: this phone's copy is used");
+  assert.deepEqual(v.adopted[0].quiz, q);
   assert.deepEqual(v.adopted.map((a) => [a.url, a.pick_id, a.state, a.helped]), [[card.url, 77, "done", "meh"]]);
   assert.equal(v.posts.filter((x) => x.direct).length, 1);   // the other direct card stays
 });

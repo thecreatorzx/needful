@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MemoryStore } from "./app/store.js";
 import { GAP, KEEP_BACK, MAX_FEED, addRecalls, append, feedOf, lately, newState, nextKeys, pick, replaced, syncMedia, trim, usable } from "./app/lib/stream.js";
-import { REVIEW, autoplayAllowed, clock, gestures, reviewOf, ytSrc } from "./app/lib/media.js";
+import { REVIEW, autoplayAllowed, clock, gestures, reviewOf, ytEars, ytSrc } from "./app/lib/media.js";
 
 const ks = (t, n) => Array.from({ length: n }, (_, i) => `${t}:${i}`);
 const rngOf = (seed) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -94,7 +94,8 @@ test("review words: each kind says what was done; an unknown one never claims a 
 });
 
 test("YouTube frames: the no-cookie player for a plain id only", () => {
-  const u = new URL(ytSrc("dQw4w9WgXcQ", { muted: true })); assert.equal(u.origin, "https://www.youtube-nocookie.com"); assert.equal(u.searchParams.get("mute"), "1"); assert.equal(u.searchParams.has("enablejsapi"), false);
+  const u = new URL(ytSrc("dQw4w9WgXcQ", { muted: true })); assert.equal(u.origin, "https://www.youtube-nocookie.com"); assert.equal(u.searchParams.get("mute"), "1"); assert.equal(u.searchParams.get("enablejsapi"), "1"); assert.equal(u.searchParams.has("origin"), false);
+  const w = new URL(ytSrc("dQw4w9WgXcQ", { origin: "https://my.example" })); assert.deepEqual([w.searchParams.get("mute"), w.searchParams.get("origin")], ["0", "https://my.example"]);
   for (const bad of ["", null, "short", "dQw4w9WgXcQ?x=1", "../../evil/aa", "dQw4w9WgXcQQ"]) assert.equal(ytSrc(bad), null);
   assert.deepEqual([clock(0), clock(75.9), clock(NaN)], ["0:00", "1:15", "0:00"]);
 });
@@ -122,4 +123,15 @@ test("press and hold ends when the finger lifts or starts a card swipe, even aft
     down(); win.dispatchEvent(pt("pointermove", 50, 41)); await wait(500); win.dispatchEvent(pt("pointerup", 50, 41)); assert.deepEqual(calls, [], "a slow swipe is not a hold");
     down(); await wait(500); assert.deepEqual(calls, [true]); win.dispatchEvent(pt("pointerup", 50, 50)); assert.deepEqual(calls, [true, false], "the speed goes back although this area never heard the finger lift");
   } finally { delete globalThis.addEventListener; delete globalThis.removeEventListener; }
+});
+
+test("YouTube's own mute button is heard only once it plays; a refused start is told once; nonsense and silence change nothing", () => {
+  const log = [], ears = () => ytEars({ sound: (m) => log.push(m), refused: () => log.push("refused") }); let e = ears();
+  for (const junk of [null, 5, "x", {}, { info: null }, { info: "a" }, { info: { muted: "yes", playerState: "1" } }, { event: "onStateChange" }]) e.hear(junk);
+  e.hear({ event: "initialDelivery", info: { muted: false, playerState: -1 } }); e.hear({ event: "infoDelivery", info: { muted: true } });   // still setting itself up
+  e.hear({ event: "infoDelivery", info: { playerState: 1 } }); e.hear({ event: "infoDelivery", info: { muted: true } }); assert.deepEqual(log, []);
+  e.hear({ event: "infoDelivery", info: { muted: false, volume: 100 } }); e.hear({ event: "infoDelivery", info: { muted: false } }); e.hear({ event: "infoDelivery", info: { muted: true } }); assert.deepEqual(log, [false, true]);
+  e.late(); assert.equal(log.length, 2, "it plays: not refused");
+  log.length = 0; e = ears(); e.hear({ event: "onAutoplayBlocked" }); e.late(); assert.deepEqual(log, ["refused"]);
+  log.length = 0; e = ears(); e.hear({ event: "onStateChange", info: 3 }); e.late(); assert.deepEqual(log, [], "a slow connection is not a refusal");
 });

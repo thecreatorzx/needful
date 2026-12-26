@@ -102,6 +102,7 @@ export function statusView({ status, commands, lastSync, now }) {
 export const MAX_CHUNKS = 8;   // the laptop writes at most this many Learn records (snap-learn, snap-learn-1 .. snap-learn-7)
 const dayNo = (d) => Date.parse(`${d}T00:00:00Z`) / 86400000;
 
+export const questionOf = (post) => ((post.slides || []).find((s) => s.type === "quiz") || {}).question || null;
 // ---- Learn: the laptop's snapshot of today's cards, with this phone's own answers laid over it (so the gate that opens the next card
 // works with the laptop off). `local` is {pick_id: {state, helped}} saved on this phone.
 export function learnView({ snap, local, today, recalled, extra, revealed, direct }) {
@@ -126,12 +127,12 @@ export function learnView({ snap, local, today, recalled, extra, revealed, direc
   const snapUrls = new Set(all.map((x) => x.url));
   const posts = all.map((post) => {
     const d = byUrl.get(post.url);
-    if (d) adopted.push({ url: d.url, pick_id: post.pick_id, state: d.state, helped: d.helped || null });
-    const l = d ? { ...(d.state !== "open" ? { state: d.state } : {}), ...(d.helped ? { helped: d.helped } : {}), ...(loc[post.pick_id] || {}) } : loc[post.pick_id];
+    if (d) adopted.push({ url: d.url, pick_id: post.pick_id, state: d.state, helped: d.helped || null, ...(d.state === "done" ? { quiz: questionOf(d) } : {}) });
+    const l = d ? { ...(d.state !== "open" ? { state: d.state } : {}), ...(d.state === "done" ? { quiz: questionOf(d) } : {}), ...(d.helped ? { helped: d.helped } : {}), ...(loc[post.pick_id] || {}) } : loc[post.pick_id];
     if (!l) return post;
     const state = l.state || post.state;
     return { ...post, state, helped: l.helped || post.helped,
-      slides: post.slides.map((s) => (s.type === "quiz" && state !== "open" ? { ...s, question: null, answered: true } : s)) };
+      slides: post.slides.map((s) => (s.type === "quiz" && state !== "open" ? { ...s, question: s.question || l.quiz || null, answered: true } : s)) };   // the question stays: the card asks it again when it comes round again (the laptop leaves it out once answered, so this phone keeps its own copy)
   });
   const queued = (x) => x.reserve === true && !(x.pick_id <= shown) && !mine.has(x.pick_id) && !byUrl.has(x.url);   // not revealed yet; a card this phone already showed (as a random one) is not queued
   const hidden = posts.filter((x) => queued(x));   // prepared by the laptop, not revealed yet (the laptop may have revealed them since: then reserve is gone)
@@ -231,13 +232,17 @@ export async function directCards(store, get, { today, skip = [], primary = [], 
 }
 
 // An answer on a direct card: update the stored card at once and queue ONE learn.direct. quiz: value = chosen option index (original), q = its question.
+// A question answered before is only marked again: the first answer is the one that counts, so nothing is sent.
 export async function directAction(store, queue, today, post, action, value, q) {
+  let again = action === "quiz" && post.state === "done";
   await changeDirect(async () => {
     const cur = (await store.get("ldirect")) || { date: today, posts: [] };
+    if (action === "quiz" && cur.posts.some((d) => d.url === post.url && d.state === "done")) again = true;
+    if (again) return;
     const posts = cur.posts.map((d) => {
       if (d.url !== post.url) return d;
       if (action === "feedback") return { ...d, helped: value };
-      return { ...d, state: action === "quiz" ? "done" : value, slides: d.slides.map((s) => (s.type === "quiz" ? { ...s, question: null, answered: true } : s)) };
+      return { ...d, state: action === "quiz" ? "done" : value, slides: d.slides.map((s) => (s.type === "quiz" ? { ...s, answered: true } : s)) };
     });
     await store.set("ldirect", { ...cur, posts });
   });
@@ -245,7 +250,7 @@ export async function directAction(store, queue, today, post, action, value, q) 
   if (action === "quiz") Object.assign(args, { qi: q.qi, qtext: q.q, chosen: Number(value) });
   else if (action === "feedback") args.answer = value;
   else args.state = value;
-  await queue("learn.direct", args);
+  if (!again) await queue("learn.direct", args);
   return action === "quiz" ? { correct: Number(value) === q.correct, explanation: q.explanation || "" } : { ok: true };
 }
 

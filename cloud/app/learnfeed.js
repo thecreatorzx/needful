@@ -1,6 +1,6 @@
 // The Learn page on the phone: one continuous feed per filter (Mix, Articles, Videos, Photos). It tops itself up a few cards before the end; cards are added to and taken out
 // of the track one by one, so the card in view is never redrawn or moved and a playing video never restarts. What comes next is decided in lib/stream.js.
-import { MAX_CHUNKS, answerRecall, changeDirect, directAction, learnView, loadMore } from "./views.js";
+import { MAX_CHUNKS, answerRecall, changeDirect, directAction, learnView, loadMore, questionOf } from "./views.js";
 import { drawFeed, fitCards, openSheet, recallEl, settle } from "./lib/feed.js";
 import { createPager } from "./lib/pager.js";
 import { AHEAD, BLOCK, KINDS, addRecalls, append, feedOf, lately, newState, nextKeys, replaced, syncMedia, trim, usable } from "./lib/stream.js";
@@ -27,7 +27,7 @@ export function createLearn({ el, btn, store, queue, engine, runSync, journalDay
     const v = learnView({ snap, local: (await store.get(key)) || {}, today, recalled: (await store.get("lrecall")) || {}, extra, revealed: await store.get("lrev"), direct: await store.get("ldirect") });
     if (v.adopted && v.adopted.length) {   // the laptop now has these cards: keep this phone's answers in the normal per-card state and drop the local copies
       const cur = (await store.get(key)) || {};
-      for (const a of v.adopted) { const l = { ...(cur[a.pick_id] || {}) }; if (a.state !== "open" && !l.state) l.state = a.state; if (a.helped && !l.helped) l.helped = a.helped; cur[a.pick_id] = l; }
+      for (const a of v.adopted) { const l = { ...(cur[a.pick_id] || {}) }; if (a.state !== "open" && !l.state) l.state = a.state; if (a.helped && !l.helped) l.helped = a.helped; if (a.quiz && !l.quiz) l.quiz = a.quiz; cur[a.pick_id] = l; }
       await store.set(key, cur);
       await changeDirect(async () => { const dd = (await store.get("ldirect")) || { date: today, posts: [] }; await store.set("ldirect", { ...dd, posts: dd.posts.filter((d) => !v.adopted.some((a) => a.url === d.url)) }); });
       const prev = (await store.get("lrev")) || {}, same = prev.date === today;   // and remember they were shown: a card still queued on the laptop must not vanish
@@ -94,18 +94,25 @@ export function createLearn({ el, btn, store, queue, engine, runSync, journalDay
   const direct = async (post, ...rest) => { const r = await directAction(store, queue, journalDay(), post, ...rest); runSync(); return r; };
   const actions = {   // answers are kept on this phone at once and sent to the laptop when there is a connection
     quiz: async (post, q, chosen) => { if (post.direct) return direct(post, "quiz", chosen, q);
-      await local(post.pick_id, { state: "done" }); await send("learn.quiz", { pick_id: post.pick_id, question_id: q.id, chosen });
+      const old = ((await store.get(`lans:${journalDay()}`)) || {})[post.pick_id] || {};
+      if (post.state !== "done" && old.state !== "done") { await local(post.pick_id, { state: "done", quiz: q }); await send("learn.quiz", { pick_id: post.pick_id, question_id: q.id, chosen }); }   // asked again later: marked for you, but the first answer is the one that counts
       return { correct: chosen === q.correct, explanation: q.explanation || "" }; },
     feedback: async (post, answer) => { if (post.direct) return direct(post, "feedback", answer); await local(post.pick_id, { helped: answer }); return send("learn.feedback", { pick_id: post.pick_id, answer }); },
-    state: async (post, state) => { if (post.direct) return direct(post, "state", state); await local(post.pick_id, { state }); return send("learn.state", { pick_id: post.pick_id, state }); },
+    state: async (post, state) => { if (post.direct) return direct(post, "state", state); await local(post.pick_id, { state, ...(questionOf(post) ? { quiz: questionOf(post) } : {}) }); return send("learn.state", { pick_id: post.pick_id, state }); },
     refresh: () => update(true),
   };
   const recallActions = { recall: async (item, q, chosen) => { if (await answerRecall(store, queue, item, q, chosen)) runSync(); } };
-  function draw(k) {
+  const entry = (u) => Object.values(S.feeds).flatMap((f) => f.order).find((o) => o.u === u);
+  function draw(k, u) {
     const x = known.get(k); if (!x) return null;
     if (k.startsWith("m:")) return player.card(x, (media.state || {})[x.ext_id]);
     if (k.startsWith("r:")) { const c = recallEl(x, recallActions); c.prepend(el("p", "post-slot", "Recall from earlier")); return dressRecall(c); }
-    const box = el("div"); box.dataset.view = "pager"; drawFeed(box, [x], actions); return dressArticle(box.firstElementChild, x);
+    // A question answered on this card is over here: the card keeps the result until it is replaced. The same article in another place (a later batch) asks it again.
+    const got = (entry(u) || {}).quiz, post = got ? { ...x, slides: x.slides.map((s) => (s.type === "quiz" ? { ...s, question: null, answered: true } : s)) } : x;
+    const quiz = async (...a) => { const r = await actions.quiz(...a), o = entry(u); if (o) { o.quiz = { correct: r.correct, explanation: r.explanation || "" }; save(); } return r; };
+    const box = el("div"); box.dataset.view = "pager"; drawFeed(box, [post], { ...actions, quiz });
+    const line = got && box.querySelector(".quiz .body"); if (line) line.textContent = (got.correct ? "Correct. " : "Not quite. ") + got.explanation;
+    return dressArticle(box.firstElementChild, x);
   }
   function dressRecall(c) {   // a question that is higher than the screen (a phone turned sideways, very large text): its answers open in a sheet, because the card itself never scrolls
     const open = btn("See the answers", () => { const kids = [...c.children].filter((x) => !x.matches(".post-slot, .recall-open")); openSheet("Recall from earlier", kids, () => { open.before(...kids); c.__fit(); }); }, "alt recall-open");
@@ -127,7 +134,7 @@ export function createLearn({ el, btn, store, queue, engine, runSync, journalDay
     c.append(dock, rate.el); return c;
   }
   const shell = (o) => { const c = el("article", "post far mshell"); c.dataset.key = o.u; c.__k = o.k; return c; };   // a place in the track with nothing in it: a long session holds a handful of real cards
-  const sigOf = (k) => (k.startsWith("a:") ? JSON.stringify(known.get(k)) : k);   // media and recall cards keep their own state on screen: they are never rebuilt while near
+  const sigOf = (k, o) => (k.startsWith("a:") ? JSON.stringify([known.get(k), (o && o.quiz) || 0]) : k);   // media and recall cards keep their own state on screen: they are never rebuilt while near
   function swap(old, fresh) {   // the new card takes the place, the hidden/shown state and the part you were on
     const part = +old.dataset.slide || 0;
     fresh.dataset.key = old.dataset.key; fresh.__k = old.__k; fresh.inert = old.inert; const h = old.getAttribute("aria-hidden"); if (h !== null) fresh.setAttribute("aria-hidden", h);
@@ -136,11 +143,11 @@ export function createLearn({ el, btn, store, queue, engine, runSync, journalDay
     const t = part && fresh.querySelector(".slides"); if (t) t.scrollLeft = part * t.clientWidth;
   }
   function dress(i, force) {   // cards near the one in view are drawn, far ones are emptied, the three nearest are fitted
-    const cards = [...live.track.children];
+    const cards = [...live.track.children], at = new Map(feed().order.map((o) => [o.u, o]));
     cards.forEach((c, j) => {
       if (c === live.end) return;
       const far = Math.abs(j - i);
-      if (far <= NEAR) { if (!c.__full || c.__sig !== sigOf(c.__k)) { const n = draw(c.__k); if (n) { n.__full = true; n.__sig = sigOf(c.__k); swap(c, n); } } }
+      if (far <= NEAR) { const o = at.get(c.dataset.key); if (!c.__full || c.__sig !== sigOf(c.__k, o)) { const n = draw(c.__k, c.dataset.key); if (n) { n.__full = true; n.__sig = sigOf(c.__k, o); swap(c, n); } } }
       else if (far > UNLOAD && c.__full) { const s = shell({ u: c.dataset.key, k: c.__k }); swap(c, s); s.classList.remove("zoomed"); }
     });
     const now = [...live.track.children]; now.forEach((c, j) => { if (c !== live.end) c.classList.toggle("far", Math.abs(j - i) > 2); });   // not laid out or painted at all (content-visibility)
