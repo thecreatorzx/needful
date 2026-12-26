@@ -1,0 +1,83 @@
+/* Video and photo cards, the filter above Learn, and the full-screen photo (lib/media.js, learnfeed.js). Kept out of app.css, which is shared with the laptop. */
+body.on-learn .feedbar { gap: var(--s2); }
+.mchips { display: flex; flex: 1 1 auto; gap: 2px; background: var(--soft); border-radius: 999px; padding: 2px; }
+.mchips .mchip { flex: 1 1 auto; min-width: 0; min-height: var(--tap); padding: 0 var(--s2); border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-size: var(--t-sm); font-weight: 650; box-shadow: none; }
+.mchips .mchip[aria-pressed="true"] { background: var(--surface); color: var(--accent); box-shadow: 0 1px 4px rgba(0,0,0,.18); }
+.mchips .mchip:focus-visible { outline-offset: -3px; }
+.feedbar > .hint:empty { display: none; }
+.skel[hidden] { display: none; }
+
+.mpost .mtitle { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: var(--t-lg); margin: 2px 0 var(--s1); flex: none; }
+.mpost .post-who { margin: 0 0 var(--s1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
+.mpost .post-meta { flex: none; }
+.mpost .post-meta .badge { white-space: normal; line-height: 1.2; border-radius: 12px; }   /* how it was reviewed is never cut off */
+.mpost .post-meta .post-slot { flex: none; }
+.mpart { flex: 0 0 100%; scroll-snap-align: start; min-width: 0; height: 100%; }
+.mstage { position: relative; height: 100%; display: flex; flex-direction: column; border-radius: var(--r-sm); overflow: hidden; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.m-photo .mstage { background: #101211; }
+.mimg { width: 100%; height: 100%; object-fit: contain; min-height: 0; }
+.mstage .mzoom { position: absolute; right: var(--s2); bottom: var(--s2); background: rgba(0,0,0,.6); color: #fff; }
+.mplayer { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; background: var(--surface); }
+.mview { position: relative; flex: 1 1 auto; min-height: 0; background: #000; border-radius: var(--r-sm); overflow: hidden; }
+.mview video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.mbig, .mbig:hover { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 68px; height: 68px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: rgba(0,0,0,.62); color: #fff; display: flex; align-items: center; justify-content: center; }
+.mbig[hidden] { display: none; }
+.mi { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.mi-play, .mi-pause { fill: currentColor; }
+.mbig .mi, .mcover .mi { width: 34px; height: 34px; }
+.mrate { position: absolute; top: var(--s2); left: 50%; transform: translateX(-50%); padding: 2px var(--s3); border-radius: 999px; background: rgba(0,0,0,.7); color: #fff; font-weight: 700; font-size: var(--t-sm); }
+.mrate[hidden] { display: none; }
+.mbar { display: flex; align-items: center; gap: var(--s2); flex: none; }
+.mseek { flex: 1 1 auto; min-width: 0; height: var(--tap); margin: 0; padding: 0; border: 0; background: transparent; accent-color: var(--accent); touch-action: none; }
+.mtime { font-size: var(--t-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
+.mctl { display: flex; justify-content: space-between; gap: 2px; flex: none; }
+.mb { flex: none; min-width: var(--tap); width: var(--tap); min-height: var(--tap); padding: 0; display: inline-flex; align-items: center; justify-content: center; background: transparent; color: var(--fg); border: 0; border-radius: 50%; box-shadow: none; }
+.mctl .mb { flex: 1 1 0; min-width: 0; max-width: var(--tap); }
+.mpost:not([data-slide="1"]) > .more-link { display: none; }   /* belongs to the text part only */
+.mtext { font-size: var(--t-sm); font-weight: 750; }
+.mctl .mb[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+.mb:disabled { opacity: .4; }
+.mplayer:fullscreen { background: #000; padding: env(safe-area-inset-top, 0) var(--s3) env(safe-area-inset-bottom, 0); }
+.mplayer:fullscreen :is(.mb, .mtime) { color: #fff; }
+.mplayer:fullscreen .mb[aria-pressed="true"] { background: rgba(255,255,255,.24); }
+.mflash { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); padding: var(--s2) var(--s4); border-radius: 999px; background: rgba(0,0,0,.72); color: #fff; font-weight: 700; pointer-events: none; }
+.mfail { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s3); padding: var(--s4); text-align: center; background: var(--soft); color: var(--fg); }
+.mfail p { margin: 0; }
+
+/* YouTube: the player keeps its own look and size (at least 200 by 200 px); everything of ours is below it */
+.mtube { flex: none; width: 100%; aspect-ratio: 16 / 9; min-height: 200px; position: relative; background: #000; border-radius: var(--r-sm); overflow: hidden; }
+.mtube.vertical { flex: 0 1 auto; aspect-ratio: 9 / 16; width: auto; height: calc(100% - 7rem); max-width: 100%; min-width: 200px; align-self: center; }
+.mtube iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.mcover, .mcover:hover { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; border-radius: 0; background: #101211; color: #fff; display: flex; align-items: center; justify-content: center; box-shadow: none; }
+.mcover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.mcover .mi { position: relative; box-sizing: content-box; padding: 17px; border-radius: 50%; background: rgba(0,0,0,.66); }
+.mswipe { flex: 1 1 5rem; min-height: 5rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s2); position: relative; }
+.mswipe .hint { margin: 0; }
+
+.mabout { min-height: 0; }
+.mabout > * { flex: none; }
+.pager .mabout .mline { margin: var(--s2) 0 0; font-size: .95em; line-height: 1.4; }
+.mabout > .hint { margin: var(--s2) 0 0; font-size: .85em; }
+.mrow { display: flex; flex-wrap: wrap; gap: var(--s2); margin: var(--s3) 0 0; }
+.mrow > * { flex: 1 1 auto; }
+.mbtn { display: inline-flex; align-items: center; justify-content: center; min-height: var(--tap); padding: 0 var(--s4); border: 1px solid var(--control); border-radius: 999px; color: var(--accent); background: var(--surface); font-weight: 650; text-decoration: none; }
+
+.mview-full { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: #000; color: #fff; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+.mview-full img { width: 100%; height: 100%; object-fit: contain; }
+.mview-row { position: absolute; right: var(--s3); top: calc(env(safe-area-inset-top, 0px) + var(--s3)); display: flex; gap: var(--s2); }
+.mview-row button { width: 48px; min-height: 48px; padding: 0; border-radius: 50%; background: rgba(0,0,0,.66); color: #fff; border: 1px solid rgba(255,255,255,.5); font-size: 1.25rem; }
+.mview-credit { position: absolute; left: var(--s3); right: var(--s3); bottom: calc(env(safe-area-inset-bottom, 0px) + var(--s3)); margin: 0; font-size: var(--t-xs); text-align: center; text-shadow: 0 0 4px #000, 0 0 2px #000; pointer-events: none; }
+html.reading .mpost .post-meta .badge { white-space: normal; }
+@media (max-height: 700px) {   /* short phones: the player keeps its 200 px; you swipe on the title above it or on the strip below it, and leaving the card closes it */
+  .mswipe { flex: 1 1 0; min-height: 0; }
+  .mswipe > * { display: none; }
+  .mtube.vertical { height: calc(100% - 1.5rem); }
+}
+@media (max-height: 660px) {   /* and at the largest text size the picture still gets the room: the labels around it stop growing, the summary does not */
+  .mpost .post-who, .mpost .post-meta .post-slot { display: none; }
+  .mpost .mtitle { -webkit-line-clamp: 1; font-size: min(var(--t-lg), 19px); }
+  .mpost .post-meta .badge { font-size: min(var(--t-xs), 13px); }
+  .mpost .post-acts { flex-wrap: nowrap; }
+  .mpost .post-acts > button { flex: 1 1 auto; min-width: 0; padding: 0 var(--s1); font-size: min(var(--t-base, 16px), 16px); }
+  .mctl .mb, .mseek { min-height: 44px; height: 44px; }
+}

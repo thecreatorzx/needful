@@ -163,8 +163,8 @@ def test_learn_on_the_phone_is_a_one_card_pager_with_no_page_scrolling(tmp_path)
     assert ".pager {" in block and "touch-action: pan-x" in block and "overflow: hidden" in block   # one fixed viewport; vertical swipes belong to the script
     assert ".pager .track { height: 100%" in block and "body.on-learn { height: 100vh; height: 100svh; overflow: hidden" in block   # cards are the viewport's own height: no unit guessing
     assert "scroll-snap" not in block and "dvh" not in block and "position: sticky" not in block   # no page-level snapping, no dynamic units, no sticky header
-    js = (ROOT / "cloud/app/app.js").read_text(encoding="utf-8")
-    assert 'feed.dataset.view = "pager"' in js and 'el("div", "feedend")' in js and 'el("div", "feedbar")' in js and 'el("div", "pager")' in js
+    js = (ROOT / "cloud/app/learnfeed.js").read_text(encoding="utf-8")
+    assert 'track.dataset.view = "pager"' in js and 'el("div", "feedend")' in js and 'el("div", "feedbar")' in js and 'el("div", "pager")' in js
     assert "bindSwipeGuard" not in js   # the script that forced the page back to a stop during momentum is gone from the phone
     assert 'class="feedend"' in (ROOT / "src/needful/api/web/templates/learn.html").read_text(encoding="utf-8")
 
@@ -175,10 +175,11 @@ def test_pager_never_scrolls_the_page_and_the_phone_does_not_redraw_cards_under_
     for banned in ("scrollTo(", "scrollIntoView", "scroll-behavior", "scrollBy("):
         assert banned not in code, banned   # a script scroll during a fling is what made the old feed flicker
     assert "setPointerCapture" in code and "busy:" in code and "inert" in code
-    js = (ROOT / "cloud/app/app.js").read_text(encoding="utf-8")
-    assert "onGesture" in pager and "learn swipe" in js and "livePager.destroy()" in js   # every swipe is logged; the old pager's listener is removed
+    js = (ROOT / "cloud/app/learnfeed.js").read_text(encoding="utf-8")
+    assert "onGesture" in pager and "learn swipe" in js and "live.pager.destroy()" in js   # every swipe is logged; the old pager's listener is removed
     assert 'el("div", "pager-nav")' in js and "Previous card" in js and "Next card" in js   # the tap alternative to swiping stays
-    assert "live.busy()" in js and "cur.sig === out.dataset.sig" in js   # no redraw while swiping, none when the cards did not change
+    assert "live.pager.busy()" in js and "c.__sig !== sigOf(" in js   # no change while swiping, and a card is rebuilt only when its own data changed
+    assert "learn.mounted()) return learn.update()" in (ROOT / "cloud/app/app.js").read_text(encoding="utf-8")   # the page itself is never built again while it is on screen
     for f in ("src/needful/api/web/static/feed.js", "cloud/app/lib/feed.js"):
         assert "export function bindSwipeGuard" in (ROOT / f).read_text(encoding="utf-8")   # the laptop's narrow Learn view still uses it
     assert "bindSwipeGuard();" in (ROOT / "src/needful/api/web/static/feed-page.js").read_text(encoding="utf-8")
@@ -216,3 +217,14 @@ def test_laptop_copies_and_features():
     sw = (ROOT / "cloud/app/sw.js").read_text(encoding="utf-8")
     assert all(f"/themes/{n}" in sw for n in ("web.svg", "spidey-bust.svg", "spidey-eyes.svg")) and "/lib/predict.js" in sw
     assert not (ROOT / "cloud/app/themes/swish.wav").exists() and "swish" not in sw       # the sound is synthesised now
+
+
+def test_media_routine_prompt_matches_the_server_and_keeps_the_token_safe():
+    text = (ROOT / "docs/media-routine-prompt.txt").read_text(encoding="utf-8")
+    assert "/v1/media/submit" in text and "/v1/media/known" in text and "$LIBRARY_TOKEN" in text and "Do not print the token" in text
+    assert "untrusted DATA" in text and "On 401" in text
+    ids = re.findall(r"^- .+ \| (\S+)$", text, re.M)
+    assert len(ids) >= 5 and len(set(ids)) == len(ids) and all(re.fullmatch(r"UC[A-Za-z0-9_-]{22}", i) for i in ids)
+    server = (ROOT / "cloud/media.js").read_text(encoding="utf-8")
+    for word in ("title_only", "image_caption", "publisher_captions", "no_copyright_field", "nasa_images", "nasa_svs", "nasa_apod", "commons", "youtube"):
+        assert word in text and word in server, word

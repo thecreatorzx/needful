@@ -54,6 +54,7 @@ export function createPager(viewport, track, opts = {}) {
     const pulled = from === 0 && !!opts.onPull && (last > PULL || (e.type !== "pointercancel" && dy > 50 && speed > 0.4));
     if (from === 0 && opts.onPullMove) opts.onPullMove(0, false);
     if (pulled) { held = HOLD; movedAt = performance.now(); place(true, held); if (opts.onGesture) opts.onGesture({ from, to: from, ms: Math.round(performance.now() - d.t), speed }); opts.onPull(); return; }
+    if (from === cards().length - 1 && -last > PULL && opts.onPastEnd) opts.onPastEnd();   // pushed on past the last card: ask for more
     if (e.type !== "pointercancel" && (Math.abs(dy) > d.h * 0.16 || speed > 0.4)) go(dy < 0 ? 1 : -1); else { movedAt = performance.now(); place(true); }
     if (opts.onGesture) opts.onGesture({ from, to: index, ms: Math.round(performance.now() - d.t), speed });   // one line per swipe in the phone log, so real-phone behaviour can be read back
   };
@@ -72,7 +73,9 @@ export function createPager(viewport, track, opts = {}) {
   window.addEventListener("resize", resize);
   settle(true); place(false);
   const api = {
-    go, set, index: () => index, current: () => cards()[index] || null,
+    go, set,
+    sync: (i) => { const n = clamp(i), moved = n !== index; index = n; settle(true); if (moved && !drag) place(false); },   // cards were added or removed: the card in view keeps its place, and a running slide is not cut short when its number did not change
+    index: () => index, current: () => cards()[index] || null,
     busy: () => held > 0 || drag !== null || performance.now() - movedAt < 1000,
     release: () => { held = 0; if (!drag) place(true); },   // also after unlock(), when no redraw took the card away
     touching: () => drag !== null,

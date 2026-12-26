@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { MemoryStore } from "./app/store.js";
 import { Engine } from "./app/sync.js";
 import * as outbox from "./app/outbox.js";
-import { MAX_CHUNKS, DIRECT_OFFLINE, answerRecall, directAction, directCards, directPost, doView, journalDay, journalView, learnView, loadMore, localHidden, moreNote, refreshCards, statusView, tooLong } from "./app/views.js";
+import { MAX_CHUNKS, DIRECT_KEEP, DIRECT_OFFLINE, answerRecall, directAction, directCards, directPost, doView, journalDay, journalView, learnView, loadMore, localHidden, statusView, tooLong } from "./app/views.js";
 import { makeD1 } from "./d1shim.mjs";
 import worker from "./worker/index.js";
 import { badgeEls, recallEl, drawRecalls, drawFeed, safeHref } from "./app/lib/feed.js";
@@ -231,18 +231,7 @@ test("a Learn snapshot split in 3 chunks shows every card in order; a missing or
   assert.deepEqual(single.posts.map((p) => p.pick_id), [1, 2]); assert.equal(single.loading, false);
 });
 
-test("Load more message: asked until the header says it handled this press; N added or none; resets on a new press", () => {
-  const t0 = Date.parse("2026-12-16T10:00:00Z");
-  assert.equal(moreNote({ added: 3, at: "2026-12-16T11:00:00Z" }, null), "");                       // never pressed: no message
-  assert.match(moreNote(null, t0), /^No more cards are ready/);
-  assert.match(moreNote({ added: 3, at: "2026-12-16T09:00:00Z" }, t0), /^No more cards are ready/);         // an older result is not ours
-  assert.equal(moreNote({ added: 3, at: "2026-12-16T10:05:00Z" }, t0), "Added 3 new cards");
-  assert.equal(moreNote({ added: 1, at: "2026-12-16T10:05:00Z" }, t0), "Added 1 new card");
-  assert.equal(moreNote({ added: 0, at: "2026-12-16T10:05:00Z" }, t0), "No new items in your library yet. The routine adds more a few times a day.");
-  assert.match(moreNote({ added: 3, at: "2026-12-16T10:05:00Z" }, Date.parse("2026-12-16T10:10:00Z")), /^No more cards are ready/);   // pressed again: reset
-});
-
-test("the sync layer keeps the extra snapshot ids (snap-learn-1, -2) next to the header, and the button can be pressed again", async () => {
+test("the sync layer keeps the extra snapshot ids (snap-learn-1, -2) next to the header, and more cards can be asked for again", async () => {
   const c = cloud(), p = phone(c);
   await p.setup(OWNER, PASS);
   const meta = await (await c.fetchFn("/v1/meta", { headers: { authorization: "Bearer " + OWNER } })).json();
@@ -254,12 +243,11 @@ test("the sync layer keeps the extra snapshot ids (snap-learn-1, -2) next to the
   assert.equal((await p.sync()).got, 3);
   const v = learnView({ snap: await p.snap("snap-learn"), today: D, extra: [await p.snap("snap-learn-1"), await p.snap("snap-learn-2"), await p.snap("snap-learn-3")] });
   assert.deepEqual(v.posts.map((x) => x.pick_id), [1, 2, 3, 4]); assert.equal(v.loading, false);
-  // pressing Load more twice (after the first message) queues a command each time: it is repeatable
+  // asking for more twice queues a command each time: it is repeatable
   const s = p.store, id1 = await outbox.enqueue(s, "learn.more", {}, 100);
   await s.set(`res:${id1}`, { payload: { status: "done", code: "ok" }, updated_at: 101 });
   const id2 = await outbox.enqueue(s, "learn.more", {}, 200);
   assert.notEqual(id1, id2);
-  assert.equal(moreNote(v.more, Date.parse("2026-12-16T10:00:00Z")), "Added 2 new cards");
 });
 
 // ---- Reserve cards: Load more works with the laptop off.
@@ -282,10 +270,8 @@ test("Load more reveals 10 of 20 hidden cards at once, queues exactly one learn.
   assert.equal((await outbox.pending(store)).length, 1);   // the newer unsent press replaced the older: `through` only grows
   v = await viewOf(store);
   assert.equal(v.posts.length, 23); assert.equal(v.hidden.length, 0);
-  r = await loadMore(store, queue, v, 5000);
+  r = await loadMore(store, queue, v);
   assert.equal(r.text, "No more cards are ready. New ones are prepared when the laptop next syncs."); assert.deepEqual(sent[2], ["learn.more", { through: 23, date: D }]);
-  assert.equal(await store.get("lmore"), 5000);
-  assert.equal(moreNote({ added: 4, at: new Date(6000).toISOString() }, 5000), "Added 4 new cards");   // the header message applies to this fallback only
 });
 
 test("revealed cards stay visible when the laptop reveals them; a stale local value never hides one; a new date resets it", async () => {
@@ -313,13 +299,13 @@ test("new day, laptop not synced: the first 10 queue cards are revealed once wit
   const store = new MemoryStore(), sent = [];
   const queue = (type, args) => { sent.push([type, args]); return outbox.enqueue(store, type, args); };
   let v = await viewQ(store);
-  assert.equal(v.mode, "queue"); assert.equal(v.needAuto, true); assert.equal(v.posts.length, 0); assert.equal(v.hidden.length, 20);
-  await loadMore(store, queue, v);                       // what viewLearn does on seeing needAuto
+  assert.equal(v.mode, "queue"); assert.equal(v.posts.length, 0); assert.equal(v.hidden.length, 20);
+  await loadMore(store, queue, v);                       // what the feed does when it has no article to place
   v = await viewQ(store);
   assert.deepEqual(v.posts.map((p) => p.pick_id), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);   // yesterday's card 90 is not shown
-  assert.equal(v.needAuto, false); assert.equal(v.total, 10); assert.equal(v.done, 0);
+  assert.equal(v.total, 10); assert.equal(v.done, 0);
   assert.deepEqual(sent, [["learn.more", { through: 10, date: D }]]);
-  v = await viewQ(store); assert.equal(v.needAuto, false); assert.equal(sent.length, 1);   // a re-render does not queue again
+  v = await viewQ(store); assert.equal(sent.length, 1);   // a re-render does not queue again
   await loadMore(store, queue, v);
   v = await viewQ(store);
   assert.equal(v.posts.length, 20); assert.deepEqual(sent[1], ["learn.more", { through: 20, date: D }]); assert.equal(v.hidden.length, 0);
@@ -329,9 +315,9 @@ test("new day with an empty queue shows nothing to reveal; yesterday's lrev neve
   const store = new MemoryStore();
   const empty = rec({ date: Y, posts: [{ pick_id: 90, state: "done", slides: [] }] });
   let v = await viewQ(store, empty, []);
-  assert.equal(v.state, "empty"); assert.equal(v.needAuto, false); assert.equal(v.mode, "queue");
+  assert.equal(v.state, "empty"); assert.equal(v.mode, "queue");
   await store.set("lrev", { date: Y, through: 99 });     // an earlier day's value reveals nothing today
-  v = await viewQ(store); assert.equal(v.posts.length, 0); assert.equal(v.needAuto, true);
+  v = await viewQ(store); assert.equal(v.posts.length, 0);
   await store.set("lrev", { date: D, through: 10 });
   assert.equal((await viewQ(store)).posts.length, 10);
   // the laptop catches up: header of today, the 10 revealed cards are plain posts, the rest still reserve
@@ -350,10 +336,9 @@ const getFrom = (items) => async (path) => path.startsWith("/v1/library/stats") 
 const seqRng = () => { let k = 0; return () => ((k = (k * 7 + 3) % 11) + 0.5) / 12; };
 const mkq = (store, sent) => (type, args) => { sent.push([type, args]); return outbox.enqueue(store, type, args); };
 
-test("empty queue + online: up to 10 unseen random cards shaped like laptop posts, fact only for primary hosts, one 'shown' command each, none again on re-render", async () => {
+test("empty queue + online: up to 10 random cards shaped like laptop posts, fact only for primary hosts, one 'shown' command each, none again on re-render", async () => {
   const store = new MemoryStore(), sent = [], queue = mkq(store, sent);
-  await store.set("ldirect_seen", ["https://blog.example/p0"]);
-  const r = await directCards(store, getFrom(lib(12)), { today: D, seen: ["https://gov.example/p1"], primary: ["gov.example"], rng: seqRng(), queue });
+  const r = await directCards(store, getFrom(lib(12)), { today: D, skip: ["https://blog.example/p0", "https://gov.example/p1"], primary: ["gov.example"], rng: seqRng(), queue });
   assert.equal(r.added.length, 10);
   assert.ok(r.added.every((x) => x.url !== "https://blog.example/p0" && x.url !== "https://gov.example/p1"));
   for (const x of r.added) {
@@ -368,7 +353,6 @@ test("empty queue + online: up to 10 unseen random cards shaped like laptop post
   }
   assert.deepEqual(sent.map((c) => c[0] + ":" + c[1].action), Array(10).fill("learn.direct:shown"));
   assert.deepEqual(Object.keys(sent[0][1]).sort(), ["action", "date", "url"]);
-  assert.equal((await store.get("ldirect_seen")).length, 11);
   // a re-render only reads the store: it queues nothing, and the stored cards are drawn after the laptop's, counted in progress
   const v = learnView({ snap: snapWith({}), today: D, direct: await store.get("ldirect") });
   assert.equal(v.posts.length, 12); assert.equal(v.total, 12); assert.equal(v.done, 1); assert.equal(sent.length, 10);
@@ -379,10 +363,10 @@ test("direct cards: offline gives the message, and an old day's stored cards are
   const store = new MemoryStore(), sent = [], queue = mkq(store, sent);
   const off = async () => { throw new Error("network"); };
   assert.deepEqual(await directCards(store, off, { today: D, queue }), { added: [], error: "offline" });
-  const r = await loadMore(store, queue, learnView({ snap: snapWith({}), today: D }), 1, { get: off });
+  const r = await loadMore(store, queue, learnView({ snap: snapWith({}), today: D }), { get: off });
   assert.equal(r.text, DIRECT_OFFLINE); assert.equal(r.text, "No more cards right now. Try again when you are online.");
   assert.deepEqual(sent, [["learn.more", { date: D }]]);
-  const ok = await loadMore(store, queue, learnView({ snap: snapWith({}), today: D }), 1, { get: getFrom(lib(3)), rng: seqRng() });
+  const ok = await loadMore(store, queue, learnView({ snap: snapWith({}), today: D }), { get: getFrom(lib(3)), rng: seqRng() });
   assert.equal(ok.revealed, 3); assert.equal(ok.text, "Showing 3 more cards");
   assert.equal(learnView({ snap: snapWith({}), today: "2026-12-20", direct: await store.get("ldirect") }).posts.length, 0);   // yesterday's random cards are not shown on a new day
 });
@@ -415,26 +399,17 @@ test("answering a direct card updates it at once, queues exactly one learn.direc
   assert.equal(v.posts.filter((x) => x.direct).length, 1);   // the other direct card stays
 });
 
-test("nothing unseen: the oldest-shown items come back first (never today's, never the most recent), flagged reshow, one 'shown' per card per day, ldirect_seen reordered; unseen are preferred", async () => {
-  const store = new MemoryStore(), sent = [], queue = mkq(store, sent), items = lib(12), urls = items.map((x) => x.url);
-  await store.set("ldirect_seen", urls);          // all 12 shown before, p0 longest ago
-  const r = await directCards(store, getFrom(items), { today: D, seen: [urls[0]], primary: [], rng: seqRng(), queue, n: 3 });   // p0 is on the laptop's list today
-  assert.deepEqual(r.added.map((x) => x.url), [urls[1], urls[2], urls[3]]);
-  assert.ok(r.added.every((x) => x.reshow === true && x.slot_label === "Worth another look" && x.badge_text === "Seen before; shown again from your library." && x.pick_id === null));
-  assert.deepEqual(sent.map((c) => [c[0], c[1].action, c[1].url]), r.added.map((x) => ["learn.direct", "shown", x.url]));
-  assert.deepEqual((await store.get("ldirect_seen")).slice(-3), [urls[1], urls[2], urls[3]]);   // moved to the newest end
-  assert.equal((await store.get("ldirect_seen")).length, 12);
-  // asking again the same day: today's three are excluded, the next oldest follow (round robin)
-  const r2 = await directCards(store, getFrom(items), { today: D, seen: [urls[0]], rng: seqRng(), queue, n: 2 });
-  assert.deepEqual(r2.added.map((x) => x.url), [urls[4], urls[5]]);
-  // another day: the same card gets its own 'shown' command (the key includes the date)
-  await outbox.enqueue(store, "learn.direct", { url: urls[1], date: "2026-12-17", action: "shown" });
-  const shown = (await outbox.pending(store)).filter((c) => c.args.url === urls[1] && c.args.action === "shown");
-  assert.deepEqual(shown.map((c) => c.args.date).sort(), [D, "2026-12-17"]);
-  // unseen preferred: one new item on the page is shown before any reshow
-  const s2 = new MemoryStore(); await s2.set("ldirect_seen", urls.slice(0, 11));
-  const r3 = await directCards(s2, getFrom(items), { today: D, rng: seqRng(), queue: mkq(s2, []), n: 3 });
-  assert.deepEqual(r3.added.map((x) => [x.url, !!x.reshow]), [[urls[11], false], [urls[0], true], [urls[1], true]]);
+test("random cards may repeat from day to day, never twice on one day; a very long day keeps the newest cards and the count of the rest", async () => {
+  const store = new MemoryStore(), items = lib(12), all = items.map((x) => x.url).sort();
+  const got = async (today) => (await directCards(store, getFrom(items), { today, rng: seqRng(), n: 12 })).added.map((x) => x.url).sort();
+  assert.deepEqual(await got(D), all);
+  assert.deepEqual(await got(D), []);                          // all of them are in today's feed already: the feed itself repeats those (test_stream.mjs)
+  assert.deepEqual(await got(dayPlus(D, 1)), all);             // shown yesterday: no reason not to show it again
+  const big = Array.from({ length: DIRECT_KEEP }, (_, i) => ({ url: `https://a.example/${i}`, direct: true, state: i < 5 ? "done" : "open", slides: [] }));
+  await store.set("ldirect", { date: D, posts: big });
+  await directCards(store, getFrom(items), { today: D, rng: seqRng(), n: 10 });
+  const d = await store.get("ldirect");
+  assert.deepEqual([d.posts.length, d.gone, d.posts[0].url], [DIRECT_KEEP, 5, "https://a.example/10"]);
 });
 
 // ---- Review fixes: 8 chunks, learn.more keys, dates, recall due, direct quiz key, safe links.
@@ -457,11 +432,11 @@ test("learn.more: offline presses and an empty-queue press leave ONE command per
   const store = new MemoryStore(), sent = [], queue = mkq(store, sent), off = async () => { throw new Error("network"); };
   const head = rec({ date: D, chunks: 1, batch_size: 10, posts: [...rv([1, 2, 3]), ...queued(Array.from({ length: 30 }, (_, i) => 4 + i))].map((p, i) => p) });
   const view = async () => learnView({ snap: head, today: D, revealed: await store.get("lrev") });
-  for (let k = 0; k < 3; k++) await loadMore(store, queue, await view(), 1, { get: off });
+  for (let k = 0; k < 3; k++) await loadMore(store, queue, await view(), { get: off });
   assert.equal((await view()).hidden.length, 0);
   const t = [...sent.map((c) => c[1].through)]; assert.deepEqual(t, [13, 23, 33]);   // each press carries the highest so far, never less
   assert.deepEqual(await outbox.pending(store).then((l) => l.map((c) => [c.type, c.args])), [["learn.more", { through: 33, date: D }]]);
-  const r = await loadMore(store, queue, await view(), 2, { get: off });             // nothing left to reveal, offline
+  const r = await loadMore(store, queue, await view(), { get: off });             // nothing left to reveal, offline
   assert.equal(r.text, DIRECT_OFFLINE);
   assert.deepEqual(await outbox.pending(store).then((l) => l.map((c) => c.args)), [{ through: 33, date: D }]);
   await outbox.enqueue(store, "learn.more", { through: 5, date: dayPlus(D, 1) });     // another day never replaces this one
@@ -488,10 +463,10 @@ test("the phone's day is one ahead of yesterday's header: 10 done cards of yeste
   const head = rec({ date: D, chunks: 1, batch_size: 10, posts: [...done, ...queued(Array.from({ length: 30 }, (_, i) => 11 + i))] });
   const view = async () => learnView({ snap: head, today, revealed: await store.get("lrev") });
   let v = await view();
-  assert.equal(v.mode, "queue"); assert.equal(v.posts.length, 0); assert.equal(v.needAuto, true);
+  assert.equal(v.mode, "queue"); assert.equal(v.posts.length, 0);
   await loadMore(store, queue, v);
   v = await view();
-  assert.deepEqual(v.posts.map((p) => p.pick_id), [11, 12, 13, 14, 15, 16, 17, 18, 19, 20]); assert.equal(v.done, 0); assert.equal(v.total, 10); assert.equal(v.needAuto, false);
+  assert.deepEqual(v.posts.map((p) => p.pick_id), [11, 12, 13, 14, 15, 16, 17, 18, 19, 20]); assert.equal(v.done, 0); assert.equal(v.total, 10);
   assert.deepEqual(sent, [["learn.more", { through: 20, date: today }]]);
   await view(); assert.equal(sent.length, 1);
 });
@@ -520,57 +495,22 @@ test("only http(s) links are drawn: a javascript: or data: url gets no href", ()
   assert.deepEqual(hrefs("javascript:alert(1)"), [undefined]);
 });
 
-// ---- Pull down at the top of Learn: every card on screen goes, a fresh batch of 10 takes its place.
-test("refresh after several load-mores removes every card on screen and leaves exactly 10 new ones; with nothing new the old ones stay", async () => {
-  const store = new MemoryStore(), sent = [], queue = mkq(store, sent), off = async () => { throw new Error("network"); };
-  const many = (ids, reserve) => ids.map((i) => ({ pick_id: i, url: `https://a.example/${i}`, state: "open", slides: [], ...(reserve ? { reserve: true } : {}) }));
-  const from = (a, n) => Array.from({ length: n }, (_, i) => a + i);
-  const head = rec({ date: D, chunks: 1, batch_size: 10, posts: [...many(from(1, 10)), ...many(from(11, 30), true)] });
-  const view = async () => learnView({ snap: head, today: D, revealed: await store.get("lrev"), direct: await store.get("ldirect"), dropped: await store.get("ldropped") });
-  await loadMore(store, queue, await view()); await loadMore(store, queue, await view());
-  assert.equal((await view()).total, 30);
-  const r = await refreshCards(store, queue, await view());
-  assert.equal(r.revealed, 10);
-  assert.deepEqual((await view()).posts.map((p) => p.pick_id), from(31, 10)); assert.equal((await view()).total, 10);
-  const none = await refreshCards(store, queue, await view(), 1, { get: off });   // queue used up and offline
-  assert.equal(none.revealed, 0); assert.equal((await view()).total, 10);
-  const lib10 = await refreshCards(store, queue, await view(), 2, { get: getFrom(lib(14)), rng: seqRng() });   // queue used up: random library cards
-  assert.equal(lib10.revealed, 10);
-  const v = await view();
-  assert.equal(v.total, 10); assert.ok(v.posts.every((p) => p.direct));
-  assert.equal(learnView({ snap: rec({ date: dayPlus(D, 1), posts: many([1], false) }), today: dayPlus(D, 1), dropped: await store.get("ldropped") }).total, 1);   // the removal lasts for that day only
-});
-
-test("random cards read on through the library until there are 10 unseen ones, though the first page is all seen", async () => {
+test("random cards read on through the library until there are 10 usable ones, though the first page has none", async () => {
   const store = new MemoryStore(), items = lib(100);
   const paged = async (path) => { if (path.startsWith("/v1/library/stats")) return resp({ approved: items.length });
     const since = Number(new URL(path, "http://x").searchParams.get("since")); return resp({ items: items.slice(since, since + 40), cursor: Math.min(since + 40, 100), more: since + 40 < 100 }); };
-  await store.set("ldirect_seen", items.slice(0, 95).map((x) => x.url));   // only the last five and nothing before them are unseen
-  const five = await directCards(store, paged, { today: D, rng: () => 0 });
-  assert.deepEqual(five.added.filter((x) => !x.reshow).length, 5);
-  const other = new MemoryStore(); await other.set("ldirect_seen", items.slice(0, 60).map((x) => x.url));
-  assert.equal((await directCards(other, paged, { today: D, rng: () => 0 })).added.filter((x) => !x.reshow).length, 10);
-});
-
-test("a queued card with the link of one a refresh already removed is not loaded again: a refresh never ends with no cards", async () => {
-  const store = new MemoryStore(), sent = [], queue = mkq(store, sent);
-  const card = (i, reserve) => ({ pick_id: i, url: `https://a.example/${i}`, state: "open", slides: [], ...(reserve ? { reserve: true } : {}) });
-  const head = rec({ date: D, chunks: 1, batch_size: 2, posts: [card(1), card(2), card(3, true), card(4, true), card(5, true), card(6, true)] });
-  await store.set("ldropped", { date: D, urls: ["https://a.example/3", "https://a.example/4"] });   // shown earlier as random cards, then refreshed away
-  const view = async () => learnView({ snap: head, today: D, revealed: await store.get("lrev"), direct: await store.get("ldirect"), dropped: await store.get("ldropped") });
-  const r = await refreshCards(store, queue, await view());
-  assert.equal(r.revealed, 2);
-  assert.deepEqual((await view()).posts.map((p) => p.pick_id), [5, 6]);
+  const skip = (n) => items.slice(0, n).map((x) => x.url);
+  assert.equal((await directCards(store, paged, { today: D, rng: () => 0, skip: skip(95) })).added.length, 5);
+  assert.equal((await directCards(new MemoryStore(), paged, { today: D, rng: () => 0, skip: skip(60) })).added.length, 10);
 });
 
 test("a random card the laptop then lists as queued stays on screen, before and after the phone drops its own copy", () => {
   const card = (i, reserve) => ({ pick_id: i, url: `https://a.example/${i}`, state: "open", slides: [], ...(reserve ? { reserve: true } : {}) });
   const head = rec({ date: D, chunks: 1, batch_size: 2, posts: [card(1), card(5, true), card(6, true)] });
   const mine = { pick_id: null, url: "https://a.example/5", direct: true, state: "open", slides: [] };
-  const dropped = { date: D, urls: ["https://a.example/1"] };   // everything else was refreshed away
-  let v = learnView({ snap: head, today: D, direct: { date: D, posts: [mine] }, dropped });
-  assert.deepEqual(v.posts.map((p) => p.pick_id), [5]);
+  let v = learnView({ snap: head, today: D, direct: { date: D, posts: [mine] } });
+  assert.deepEqual(v.posts.map((p) => p.pick_id), [1, 5]);
   assert.deepEqual(v.hidden.map((p) => p.pick_id), [6]);
-  v = learnView({ snap: head, today: D, revealed: { date: D, through: 0, ids: v.adopted.map((a) => a.pick_id) }, dropped });   // the local copy is gone now
-  assert.deepEqual(v.posts.map((p) => p.pick_id), [5]);
+  v = learnView({ snap: head, today: D, revealed: { date: D, through: 0, ids: v.adopted.map((a) => a.pick_id) } });   // the local copy is gone now
+  assert.deepEqual(v.posts.map((p) => p.pick_id), [1, 5]);
 });

@@ -3,15 +3,14 @@
 import { IdbStore } from "./store.js";
 import { Engine, SyncError } from "./sync.js";
 import * as outbox from "./outbox.js";
-import { MAX_CHUNKS, answerRecall, checkView, directAction, connectionsView, syncReportRows, doView, fin, journalDay, journalView, learnView, loadMore, moreNote, refreshCards, statusView, timelineDays, timelineView, tooLong, weekView, listRows, ago } from "./views.js";
-import { bindKeys, bindZoom, drawFeed, fitCards, openSheet, progressText, recallEl, settle } from "./lib/feed.js";
+import { checkView, connectionsView, syncReportRows, doView, fin, journalDay, journalView, statusView, timelineDays, timelineView, tooLong, weekView, listRows, ago } from "./views.js";
+import { bindKeys, bindZoom, openSheet, settle } from "./lib/feed.js";
+import { createLearn } from "./learnfeed.js";
+import { mountMediaSettings } from "./lib/media.js";
 import { HELP } from "./help.js";
 import { attachSuggest } from "./lib/suggestbar.js";
 import { changed, hash, rebuildChunked } from "./lib/predict.js";
 import { attachSwipeNav, pageAfter } from "./lib/swipenav.js";
-const nearOnly = (feed, i) => [...feed.children].forEach((c, k) => { if (c.classList.contains("post")) c.classList.toggle("far", Math.abs(k - i) > 2); });   // cards more than two away are not laid out or painted at all (content-visibility): a long feed costs no more to open than a short one
-const fitNear = (feed, i, force) => { nearOnly(feed, i); return fitCards(feed, [i - 1, i, i + 1].map((k) => feed.children[k]).filter(Boolean), force, feed.children[i]); };   // only the card in view and its neighbours: the rest are fitted when you get there
-import { createPager } from "./lib/pager.js";
 import * as plog from "./log.js";
 import { SHELL, RELEASE } from "./version.js";
 import { drawAbout } from "./setup.js";
@@ -108,8 +107,8 @@ function showCached() {
   markTab(e.route);
   if (e.restore) e.restore();
 }
-let gen = 0, learnAt = null, livePager = null, shownHash = null, lastEnd = null, moreLoading = false, moreTry = 0, pullFlash = null, refreshing = false, pullTimer = 0, closeZoom = null;
-const LOADING = "Loading more cards\u2026";   // learnAt: the card the reader is on, so a redraw puts them back on it
+let gen = 0, shownHash = null, closeZoom = null;
+const learn = createLearn({ el, btn, store, queue, engine, runSync, journalDay, plog });
 async function markReview(setup) {   // how many episodes wait in the Review queue: beside its menu entry, and a dot on More
   const link = document.querySelector('#tabs a[data-tab="review"]'), snap = setup ? null : await engine.snap("snap-review");
   let n = 0;
@@ -124,6 +123,7 @@ async function render() {
   document.body.classList.toggle("first-run", setup);   // the tab bar waits until the phone is set up
   markTab(route, setup);
   markReview(setup).catch(() => {});
+  if (route === "learn" && !setup && learn.mounted()) return learn.update();   // the feed changes card by card; the page is never built again while it is on screen
   if (setup) viewSetup(out);
   else if (route === "journal") await viewJournal(out);
   else if (route === "learn") await viewLearn(out);
@@ -144,19 +144,14 @@ async function render() {
     }
   }
   if (mine === gen) {
-    const pg = document.querySelector(".pager"), live = pg && pg.__pager;
-    if (route === "learn" && live && (live.busy() || document.querySelector("dialog[open]"))) { setTimeout(render, 600); return; }   // never redraw the cards under a finger, or in the second after a swipe
     const html = out.dataset.sig ? "" : new XMLSerializer().serializeToString(out), cur = pageCache.get(location.hash);
     if (cur && onScreen === location.hash && !setup && (out.dataset.sig ? cur.sig === out.dataset.sig : cur.html === html)) return;   // nothing about this page changed: leave the screen exactly as it is
     const apply = () => {
-      const was = live && route === "learn" && live.current(), part = was ? +was.dataset.slide || 0 : 0;   // the part of the card being read
       main.replaceChildren(...out.childNodes);
       main.dataset.sig = out.dataset.sig || ""; swipeHook = out.swipe || null;
       if (location.hash !== shownHash) { pageFx(shownHash, route); shownHash = location.hash; window.scrollTo(0, 0); }   // a new page or a new Setup step opens at the top; a sync redraw of the same page keeps your place
       document.body.classList.toggle("on-learn", route === "learn" && !setup);
       if (out.mount) out.mount();   // the page is on screen now: only then can the cards be measured
-      const track = part && main.querySelector(`.pager .post[data-key="${was.dataset.key}"] .slides`);
-      if (track) track.scrollLeft = part * track.clientWidth;   // a redraw keeps you on the same part of it
       onScreen = location.hash;
       if (setup) pageCache.clear();
       else { pageCache.delete(location.hash); pageCache.set(location.hash, { nodes: [...main.childNodes], sig: main.dataset.sig, html, route, restore: out.restore || out.mount, swipe: out.swipe }); if (pageCache.size > 12) pageCache.delete(pageCache.keys().next().value); }
@@ -238,6 +233,7 @@ async function viewAppearance(out) {   // theme, text size and vibration on a pa
   out.append(el("h1", null, "Appearance"));
   if (window.NeedfulTheme) out.append(btn("Play the opening", () => window.NeedfulTheme.playIntro(), "alt"));
   const look = el("div", "appearance"); if (window.NeedfulTheme) window.NeedfulTheme.mountAppearance(look, { heading: false, start: true }); out.append(look);
+  const vids = el("div", "appearance"); mountMediaSettings(vids); out.append(vids);
   { const note = el("p", "hint", "Word suggestions are learned only from your saved journal entries and kept only on this phone."), msg = el("p", "hint"); msg.setAttribute("role", "status");
     out.append(note, btn("Clear learned suggestions", async () => { await clearPredict(); msg.textContent = "Cleared. Suggestions start again from your next saved entry."; }, "alt"), msg); }
 }
@@ -293,139 +289,9 @@ async function viewJournal(out) {
   }
 }
 
-let keysBound = false, moreFlash = null, learnSeen = { day: "", done: -1 };   // how far the day line was when this page last showed it
-async function readLearn() {   // today's cards as this phone sees them right now
-  const today = journalDay(), snap = await engine.snap("snap-learn"), key = `lans:${today}`;   // answers are kept per phone day (a laptop snapshot of the same day shows them too)
-  const extra = []; for (let k = 1; k < Math.min(MAX_CHUNKS, Math.max(1, Number(snap && snap.payload.chunks) || 1)); k++) extra.push(await engine.snap(`snap-learn-${k}`));
-  const v = learnView({ snap, local: (await store.get(key)) || {}, today, recalled: (await store.get("lrecall")) || {}, extra, revealed: await store.get("lrev"), direct: await store.get("ldirect"), dropped: await store.get("ldropped") });
-  return { today, key, v };
-}
+let keysBound = false;
 async function viewLearn(out) {
-  const { today, key, v } = await readLearn();
-  if (v.adopted && v.adopted.length) {   // the laptop now has these cards: keep this phone's answers in the normal per-card state and drop the local copies
-    const cur = (await store.get(key)) || {}, dd = (await store.get("ldirect")) || { date: today, posts: [] };
-    for (const a of v.adopted) { const l = { ...(cur[a.pick_id] || {}) }; if (a.state !== "open" && !l.state) l.state = a.state; if (a.helped && !l.helped) l.helped = a.helped; cur[a.pick_id] = l; }
-    await store.set(key, cur); await store.set("ldirect", { ...dd, posts: dd.posts.filter((d) => !v.adopted.some((a) => a.url === d.url)) });
-    const prev = (await store.get("lrev")) || {}, same = prev.date === today;   // and remember they were shown: a card still queued on the laptop must not vanish from the screen
-    await store.set("lrev", { date: today, through: same ? Number(prev.through) || 0 : 0, ids: [...new Set([...(same && Array.isArray(prev.ids) ? prev.ids : []), ...v.adopted.map((a) => a.pick_id)])] });
-  }
-  const primary = ((await engine.snap("snap-model")) || { payload: {} }).payload.tiers;
-  if (v.needAuto) { await loadMore(store, queue, v); runSync(); return viewLearn(out); }   // new day, laptop not synced: reveal the first batch by ourselves (once: lrev now holds today)
-  out.append(el("h1", "sr-only", "Learn"));
-  if (v.state === "waiting") { out.append(el("p", null, v.message)); return; }
-  const head = el("div", "feedbar");   // one slim line above the cards: the day line and its words
-  let bar = null;
-  if (v.total) { bar = el("progress"); bar.max = v.total; bar.value = v.done; bar.setAttribute("aria-label", progressText(v.done, v.total)); head.append(bar); }
-  head.append(el("p", "hint", progressText(v.done, v.total)));
-  out.append(head);
-  const pager = el("div", "pager"), feed = el("div", "track feed"); feed.dataset.view = "pager";   // one card per swipe: lib/pager.js
-  const local = async (pick, patch) => { const cur = (await store.get(key)) || {}; cur[pick] = { ...(cur[pick] || {}), ...patch }; await store.set(key, cur); };
-  const send = async (type, args) => { await queue(type, args); runSync(); return { ok: true }; };
-  const actions = {   // answers are kept on this phone at once and sent to the laptop when there is a connection
-    quiz: async (post, q, chosen) => { if (post.direct) { const r = await directAction(store, queue, today, post, "quiz", chosen, q); runSync(); return r; }
-      await local(post.pick_id, { state: "done" }); await send("learn.quiz", { pick_id: post.pick_id, question_id: q.id, chosen });
-      return { correct: chosen === q.correct, explanation: q.explanation || "" }; },
-    feedback: async (post, answer) => { if (post.direct) { const r = await directAction(store, queue, today, post, "feedback", answer); runSync(); return r; }
-      await local(post.pick_id, { helped: answer }); return send("learn.feedback", { pick_id: post.pick_id, answer }); },
-    state: async (post, state) => { if (post.direct) { const r = await directAction(store, queue, today, post, "state", state); runSync(); return r; }
-      await local(post.pick_id, { state }); return send("learn.state", { pick_id: post.pick_id, state }); },
-    refresh: () => render(),
-  };
-  drawFeed(feed, v.posts, actions);
-  const recallActions = { recall: async (item, q, chosen) => { if (await answerRecall(store, queue, item, q, chosen)) runSync(); } };
-  const recalls = v.recalls.map((r) => { const c = recallEl(r, recallActions); c.dataset.key = "r" + r.recall_id; const h = el("p", "post-slot", "Recall from earlier"); c.prepend(h); return c; });
-  feed.prepend(...recalls);
-  if (v.state === "empty") { const c = el("article", "post"); c.dataset.key = "empty"; c.append(el("p", "body", v.mode === "queue" ? "No cards are ready for today. They are prepared when the laptop next syncs." : "No cards yet. The laptop fills Learn from your cloud library when it syncs.")); feed.append(c); }
-  const note = el("p", "hint"), pressed = await store.get("lmore");
-  note.setAttribute("aria-live", "polite");
-  const sig = async () => `${((await store.get("lrev")) || {}).through}|${(((await store.get("ldirect")) || {}).posts || []).length}|${(((await store.get("ldropped")) || {}).urls || []).length}`;
-  note.textContent = moreFlash && moreFlash.sig === (await sig()) ? moreFlash.text : moreNote(v.more, pressed);   // a message stays until the next try or the next change of cards
-  const retry = btn("Try again", () => autoLoad(true), "alt"); retry.hidden = !note.textContent;
-  if (moreLoading) note.textContent = LOADING;   // the page was redrawn while a load was running: the end card still says so
-  const autoLoad = async (force) => {   // the next cards load by themselves, started a few cards before the end so they are usually ready; the end card shows a loading card until they are
-    if (moreLoading || (!force && Date.now() - moreTry < 20000)) return;
-    moreLoading = true; moreTry = Date.now(); retry.hidden = true; note.textContent = LOADING; end.classList.add("loading");
-    try {
-      const r = await loadMore(store, queue, v, Date.now(), { get: (path) => engine.call("GET", path), primary: primary && primary.primary });
-      moreFlash = { sig: await sig(), text: r.text }; note.textContent = r.text; runSync();
-      if (r.revealed) { moreTry = 0; render(); }   // the 20 s wait is only for failed tries. The new cards appear at once, with the laptop off; the pager slides on to the first new one
-      else retry.hidden = false;
-    } catch { note.textContent = "Could not load more cards. Check the connection and try again."; retry.hidden = false; }
-    moreLoading = false; end.classList.remove("loading");
-  };
-  const pull = el("div", "pull"); pull.setAttribute("role", "status"); pull.hidden = true;   // the line above the first card while you pull down
-  const say = (text, busy = false) => { clearTimeout(pullTimer); pull.textContent = text; pull.hidden = !text; pull.classList.toggle("busy", busy); };
-  const refresh = async () => {   // the first card stays down, with the message in the gap, until the new cards are here
-    const pg = pager.__pager, started = performance.now();
-    say("Refreshing\u2026", true);
-    if (refreshing) return;   // pulled again while it is still loading
-    refreshing = true;
-    const here = () => document.querySelector(".pager") && document.querySelector(".pager").__pager;   // the page may have been redrawn since
-    for (let i = 0; moreLoading && i < 75; i++) await new Promise((r) => setTimeout(r, 200));   // a load is already running: wait for it, never drop the pull
-    let text = "Could not refresh. Check the connection and try again.";
-    if (!moreLoading) {
-      moreLoading = true;
-      try {
-        const now = (await readLearn()).v;   // not `v`: a load may have added cards since the page was drawn
-        let stayed = null;   // a card stays only if you are on its second part or later
-        const keep = async () => {
-          await new Promise((r) => setTimeout(r, Math.max(0, 700 - (performance.now() - started))));   // long enough to be seen
-          for (let g = here(), i = 0; g && (g.touching() || (g.index() > 0 && g.busy())) && i < 25; i++) await new Promise((r) => setTimeout(r, 200));   // let the swipe finish
-          const g = here() || livePager, cur = g && g.current(), card = cur && +cur.dataset.slide > 0 ? cur : null, post = card && now.posts.find((p) => "p" + String(p.pick_id ?? p.direct_id) === card.dataset.key);
-          stayed = card ? card.dataset.key : null;
-          return post ? post.url : null;
-        };
-        const work = refreshCards(store, queue, now, Date.now(), { get: (path) => engine.call("GET", path), primary: primary && primary.primary }, keep);
-        const slow = setTimeout(() => say("Still loading\u2026", true), 20000);   // still "refreshing" until it ends
-        const r = await work.finally(() => clearTimeout(slow));
-        runSync();
-        text = r.text;
-        if (r.revealed) {
-          const at = here() || livePager, card = at && at.current(), moved = card && +card.dataset.slide > 0 && card.dataset.key !== stayed && now.posts.find((p) => "p" + String(p.pick_id ?? p.direct_id) === card.dataset.key);
-          if (moved) {   // you started reading it just as they arrived
-            const d = await store.get("ldropped");
-            if (d) await store.set("ldropped", { ...d, urls: d.urls.filter((u) => u !== moved.url) });
-            stayed = card.dataset.key;
-          }
-          moreLoading = false; refreshing = false; learnAt = stayed || "first"; moreFlash = null;   // the new set opens on its first card, unless one stays
-          pullFlash = `${r.revealed} new card${r.revealed === 1 ? "" : "s"} loaded`;
-          const g = here(); if (g) g.unlock();
-          if (routeOf(location.hash) === "learn") await render();   // another tab is open: it must not be rebuilt under you
-          if (g) g.release();
-          if (pager.isConnected) say("");   // the redraw is waiting (a sheet or a finger): the new cards appear right after
-          return;
-        }
-      } catch { /* the message below says so */ }
-      moreLoading = false;
-    }
-    refreshing = false; say(text); pullTimer = setTimeout(() => { say(""); const g = here(); if (g && !refreshing) g.release(); }, 2000);
-  };
-  const end = el("div", "feedend"); end.dataset.key = "end";   // the last card: a loading card while the next cards come
-  if (moreLoading) end.classList.add("loading");
-  const skel = el("div", "skel"); skel.setAttribute("aria-hidden", "true"); for (let i = 0; i < 4; i++) skel.append(el("span"));
-  end.append(skel);
-  if (v.total > 0 && v.done >= v.total) end.append(el("p", "lead", "You have finished today's cards."));
-  end.append(note, retry); feed.append(end);
-  const nav = el("div", "pager-nav");   // a tap alternative to swiping: two buttons that appear only when focused (screen readers, switch and keyboard users)
-  nav.append(btn("Refresh cards", refresh), btn("Previous card", () => pager.__pager && pager.__pager.go(-1)), btn("Next card", () => pager.__pager && pager.__pager.go(1)));
-  pager.append(pull, feed); out.append(nav, pager);
-  out.dataset.sig = JSON.stringify([v.posts, v.recalls, v.done, v.total, v.loading, v.state, note.textContent]);
-  out.restore = () => { const g = pager.__pager; if (g) { if (!moreLoading) { g.release(); say(""); } fitNear(feed, g.index()); } };   // the transform and the card states come back with the nodes   // the page is shown again from the cache: put the cards back in place and fit them
-  out.mount = () => {   // runs once the page is on screen: only then can the cards be measured
-    const grew = learnSeen.day === v.today && v.done > learnSeen.done; learnSeen = { day: v.today, done: v.done };   // the thread twangs when it grows, and the last card of the day gets a sting
-    if (grew && bar) { bar.classList.add("pluck"); bar.addEventListener("animationend", () => bar.classList.remove("pluck")); if (v.done >= v.total && window.NeedfulTheme && window.NeedfulTheme.milestone) window.NeedfulTheme.milestone(); }
-    if (livePager) livePager.destroy();   // the old pager's window listener goes with it
-    const pg = livePager = createPager(pager, feed, { onChange: (i) => { const c = feed.children[i]; learnAt = c ? c.dataset.key : null; fitNear(feed, i); if (learnAt === "end" || i >= feed.children.length - 3) autoLoad(false); }, onResize: () => fitNear(feed, pg ? pg.index() : 0), onPull: refresh, onLeave: () => say(""),
-      onPullMove: (px, ready) => { say(px ? (ready ? "Release to refresh" : "") : ""); }, onGesture: (g) => plog.note(store, "learn swipe", `${g.from}>${g.to} ${g.ms}ms ${g.speed.toFixed(1)}px/ms`) });
-    const at = [...feed.children].findIndex((c) => (learnAt === "first" ? c.classList.contains("post") && !c.classList.contains("recall") : c.dataset.key === learnAt)), endAt = feed.children.length - 1;
-    if (learnAt === "end" && lastEnd !== null && endAt > lastEnd) { pg.set(lastEnd - 1); pg.go(1); }   // new cards arrived while you were on the end card: slide on to the first new one
-    else if (at > 0) pg.set(at);
-    lastEnd = endAt;
-    fitNear(feed, pg.index());
-    if (pullFlash) { say(pullFlash); pullFlash = null; pullTimer = setTimeout(() => say(""), 2500); }
-    if (learnAt === "end") autoLoad(false);
-    if (document.fonts && document.fonts.status !== "loaded" && document.fonts.ready) document.fonts.ready.then(() => { if (document.body.contains(feed)) fitNear(feed, pg.index(), true); });   // the font arrives late on a cold start
-  };
+  await learn.build(out);
   if (!keysBound) { bindKeys(main); closeZoom = bindZoom(main, () => window.dispatchEvent(new Event("resize"))); keysBound = true; }   // the page container that stays, not the off-screen div the page is built in
 }
 
@@ -651,15 +517,14 @@ document.getElementById("tabs").addEventListener("click", (e) => {
   if (!a || a.getAttribute("href") !== (location.hash || "#/do")) return;
   e.preventDefault();
   window.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-  const pager = document.querySelector(".pager"), g = pager && pager.__pager;
-  if (g) { learnAt = null; g.set(0); fitNear(pager.querySelector(".track"), 0); }
+  if (learn.mounted()) learn.top();
 });   // switching to another tab opens it at its top; Learn alone keeps the card you were reading
-addEventListener("hashchange", () => { if (closeZoom) closeZoom(); if (!wide.matches) document.getElementById("more").open = false; visit(false); renderPage(); });   // a sync redraw must not shut the menu
-document.addEventListener("click", (e) => { const m = document.getElementById("more"); if (!wide.matches && m && m.open && (!m.contains(e.target) || e.target.closest(".menu a"))) m.open = false; });   // outside, or any item (even the current page)
+addEventListener("hashchange", () => { learn.leave(); if (closeZoom) closeZoom(); if (!wide.matches) document.getElementById("more").open = false; visit(false); renderPage(); });   // a sync redraw must not shut the menu
+document.addEventListener("click", (e) => { const m = document.getElementById("more"); if (!wide.matches && m && m.open && (!m.contains(e.target) || e.target.closest(".menu a"))) m.open = false; }, true);   // outside, or any item (even the current page); in the capture phase, because a tap on a video or photo stops there
 document.addEventListener("keydown", (e) => { const m = document.getElementById("more"); if (e.key === "Escape" && m && m.open) { m.open = false; m.querySelector("summary").focus(); } });
-addEventListener("online", () => { plog.note(store, "connection", "online"); runSync("online"); });
+addEventListener("online", () => { learn.online(); plog.note(store, "connection", "online"); runSync("online"); });
 addEventListener("offline", () => plog.note(store, "connection", "offline"));
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { visit(true); runSync("opened"); } });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { visit(true); runSync("opened"); } else learn.hidden(); });
 let lastTimer = 0;
 setInterval(() => { if (document.visibilityState !== "visible") return; const now = Date.now(); if (now < burstUntil || now - lastTimer >= 15000) { lastTimer = now; runSync("timer"); } }, 5000);   // every 15 s, every 5 s for a minute after an action
 addEventListener("error", (e) => plog.note(store, "script error", plog.where(e.error && e.error.name, e.filename, e.lineno)));
