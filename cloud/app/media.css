@@ -326,3 +326,17 @@ body:has(.mtube iframe) :is(.web-spider, .impact), body:has(.mtube iframe) .swip
 .mview-row { position: absolute; right: var(--s3); top: calc(env(safe-area-inset-top, 0px) + var(--s3)); display: flex; gap: var(--s2); }
 .mview-row button { width: 48px; min-height: 48px; padding: 0; border-radius: 50%; background: rgba(0,0,0,.66); color: #fff; border: 1px solid rgba(255,255,255,.5); font-size: 1.25rem; }
 .mview-credit { position: absolute; left: var(--s3); right: var(--s3); bottom: calc(env(safe-area-inset-bottom, 0px) + var(--s3)); margin: 0; font-size: var(--t-xs); text-align: center; text-shadow: 0 0 4px #000, 0 0 2px #000; pointer-events: none; }
+
+/* The More list on the phone: it rises into place over a dimmed page, with its three groups set apart. */
+@media (max-width: 999px) {
+  .tabs .more[open] .menu { min-width: 15rem; padding: var(--s2); border-radius: calc(var(--r) + 8px); box-shadow: 0 12px 32px rgba(0,0,0,.22), 0 0 0 100vmax rgba(0,0,0,.28); animation: nf-more .18s cubic-bezier(.2,.8,.3,1); transform-origin: bottom right; }
+  .tabs .more[open] .menu a { border-radius: var(--r); align-items: center; }
+  .tabs .more[open] .menu a::after { content: "\203A"; margin-left: auto; padding-left: var(--s4); color: var(--muted); font-size: 1.25rem; line-height: 1; }
+  .tabs .more[open] .menu a:active { background: var(--accent-soft); }
+  .tabs .more[open] .menu a[aria-current="page"] { font-weight: 700; color: var(--accent); }
+  .tabs .more[open] .menu-head { margin-top: var(--s3); }
+  .tabs .more[open] .menu-head:not(:first-child) { border-top: 1px solid var(--line); padding-top: var(--s3); }
+  .tabs .more[open] .menu-head:first-child { margin-top: var(--s2); }
+}
+@keyframes nf-more { from { opacity: 0; transform: translateY(14px) scale(.97); } }
+@media (prefers-reduced-motion: reduce) { .tabs .more[open] .menu { animation: none !important; } }
