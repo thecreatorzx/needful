@@ -32,7 +32,7 @@ def test_manifest_and_icons_served(tmp_path):
     for icon in j["icons"]:
         r = c.get(icon["src"])
         assert r.status_code == 200 and r.content[:4] == b"\x89PNG"
-    assert c.get("/static/icon-180.png").status_code == 200
+    assert c.get("/static/mark-180.png").status_code == 200
 
 
 def test_tailnet_host_allowed_only_when_listed(tmp_path):

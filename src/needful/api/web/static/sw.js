@@ -1,6 +1,6 @@
 // Offline fallback only: when a page load fails, show a "laptop unreachable" page. It caches no app data and
 // no journal, timeline or week page (those stay on the laptop). Served at /sw.js so its scope is the whole app.
-const V = 'needful-shell-v35';
+const V = 'needful-shell-v36';
 const OFFLINE = '/static/offline.html';
 
 self.addEventListener('install', (e) => {

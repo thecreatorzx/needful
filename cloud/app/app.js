@@ -238,6 +238,7 @@ async function viewDo(out) {
 
 async function viewAppearance(out) {   // theme, text size and vibration on a page of their own (also on Status)
   out.append(el("h1", null, "Appearance"));
+  if (window.NeedfulTheme) out.append(btn("Play the opening", () => window.NeedfulTheme.playIntro(), "alt"));
   const look = el("div", "appearance"); if (window.NeedfulTheme) window.NeedfulTheme.mountAppearance(look, { heading: false, start: true }); out.append(look);
   { const note = el("p", "hint", "Word suggestions are learned only from your saved journal entries and kept only on this phone."), msg = el("p", "hint"); msg.setAttribute("role", "status");
     out.append(note, btn("Clear learned suggestions", async () => { await clearPredict(); msg.textContent = "Cleared. Suggestions start again from your next saved entry."; }, "alt"), msg); }
@@ -603,8 +604,6 @@ function visit(force) {
   lastPage = r;
   plog.note(store, "page", PAGES.has(r) ? r : "other");
 }
-const intro = document.getElementById("intro");   // the opening (app.css ends it by itself); a tap ends it at once and is not passed on
-if (intro) { const done = () => { intro.remove(); document.documentElement.removeAttribute("data-intro"); }; intro.addEventListener("click", done); intro.addEventListener("animationend", (e) => { if (e.animationName === "intro-open") done(); }); if (!document.documentElement.hasAttribute("data-intro")) done(); }
 function renderPage() { main.dataset.dirty = ""; syncSwipeAttr(); showCached(); render(); }   // a page change shows the page built last time at once, then refreshes it
 main.addEventListener("input", (e) => { if (e.target.closest && e.target.closest("form, .fgroup")) main.dataset.dirty = "1"; });
 main.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("form .seg, form .chips, form .stepper, .fgroup .stepper")) main.dataset.dirty = "1"; });   // choices that are buttons, not inputs
