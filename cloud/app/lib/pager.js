@@ -62,6 +62,8 @@ export function createPager(viewport, track, opts = {}) {
     if (opts.onGesture) opts.onGesture({ from, to: index, ms: Math.round(performance.now() - d.t), speed });   // one line per swipe in the phone log, so real-phone behaviour can be read back
   };
   [viewport, ...(opts.also || [])].forEach((v) => { v.addEventListener("pointerdown", down); v.addEventListener("pointermove", move); v.addEventListener("pointerup", up); v.addEventListener("pointercancel", up); });   // `also`: what lies over the cards but outside them (the filter) turns them too
+  // The browser is told that an up or down swipe is ours. Without this Chrome still sees a fling, and swallows the next tap (on a filter, Rate, Play) for up to a second or two.
+  [viewport, ...(opts.also || [])].forEach((v) => v.addEventListener("touchmove", (e) => { if (drag && drag.on && e.cancelable) e.preventDefault(); }, { passive: false }));
   viewport.addEventListener("wheel", (e) => {   // a narrow desktop window: one wheel notch = one card
     e.preventDefault();
     const now = performance.now();
@@ -78,6 +80,7 @@ export function createPager(viewport, track, opts = {}) {
     index: () => index, current: () => cards()[index] || null,
     busy: () => held > 0 || drag !== null || performance.now() - movedAt < 1000,
     release: () => { held = 0; if (!drag) place(true); },   // also after unlock(), when no redraw took the card away
+    drop: () => { if (drag) { drag = null; moving(false); place(false, held); } },   // the page or the filter changed under the finger: its lifting may never be heard here
     touching: () => drag !== null,
     unlock: () => { held = 0; movedAt = -1e9; },   // new cards are about to replace these: let the redraw happen with the card still down
     destroy: () => { window.removeEventListener("resize", resize); },

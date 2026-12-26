@@ -2,6 +2,7 @@
    Two states: normal (the tabs show) and zoomed (html.reading: no tabs, a back arrow). --ly is where the line at a card's foot lies; everything around the Rate button is placed from it. */
 body.on-learn { --amber: #f4b740; --amber-deep: #d98f00; --ink: #14211f; --night: #0c1413; --bar: max(52px, 3.25rem); --safe-t: env(safe-area-inset-top, 0px); --safe-b: env(safe-area-inset-bottom, 0px); --top: calc(44px + var(--safe-t)); --lt: calc(var(--top) + var(--ban, 0px));
   --ly: 50px; --side: 16px; --rail: 151px; height: 100vh; height: 100svh; overflow: hidden; display: flex; flex-direction: column; padding-bottom: 0; }
+body.on-learn[data-card]:not([data-card="text"]) #main .pager { background: var(--night); }   /* seen while the first card is pulled down: the filter above it is white */
 html.reading body.on-learn { --ly: calc(26px + var(--safe-b)); }
 body.on-learn .topbar { display: none; }
 body.on-learn main#main { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; box-sizing: border-box; width: 100%; max-width: none; padding: 0 0 calc(var(--bar) + 1px + var(--safe-b)); }
@@ -17,6 +18,9 @@ body.on-learn .tabs .more:not([data-waiting]) > summary::after { content: none; 
 :root:not([data-style="spidey"]) body.on-learn[data-card]:not([data-card="text"]) .tabs { background: #0a1716; border-color: #243735; box-shadow: none; }
 :root:not([data-style="spidey"]) body.on-learn[data-card]:not([data-card="text"]) :is(.tabs > a, .tabs .more > summary, .theme-btn) { color: #c3d0cc; }
 :root:not([data-style="spidey"]) body.on-learn[data-card]:not([data-card="text"]) .tabs > a[aria-current="page"] { color: var(--amber); }
+
+/* the More menu scrolls when the screen is lower than its list (a phone turned sideways, very large text); on a narrow phone with large text it stays on the screen */
+@media (max-width: 999px) { .tabs .more .menu { box-sizing: border-box; max-height: calc(100vh - 76px); max-height: calc(100svh - 76px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); overflow-y: auto; overscroll-behavior: contain; } }
 
 /* ---- the filter */
 #main .feedbar { position: absolute; z-index: 5; left: 0; right: 0; top: 0; height: var(--top); box-sizing: border-box; padding: var(--safe-t) max(2px, env(safe-area-inset-right, 0px)) 0 max(var(--side), env(safe-area-inset-left, 0px)); margin: 0; display: flex; align-items: center; justify-content: flex-start; gap: 0; background: var(--surface); color: var(--fg); }
@@ -55,6 +59,8 @@ body.on-learn .pager-nav:focus-within { top: var(--safe-t); }
 #main .slide h3 { font-size: 1.12em; font-weight: 700; margin: 0 0 var(--s2); }
 #main .slide .fact-claim { font-size: 1.35em; }
 #main .track > .recall .options { margin-top: auto; }
+#main .recall-open, #main .recall.over > :is(.options, .quiz-result), #main .recall.brief .option:not(.right):not(.wrong) { display: none; }
+#main .recall.over > .recall-open { display: block; align-self: flex-start; margin-top: var(--s2); }
 #main .track > .feedend { justify-content: center; align-items: center; gap: var(--s3); text-align: center; }
 #main .feedend p { margin: 0; }
 #main .skel[hidden] { display: none; }
@@ -67,6 +73,11 @@ body.on-learn .pager-nav:focus-within { top: var(--safe-t); }
 #main .post .post-who { order: -2; margin: 2px 0 0; font-size: min(var(--t-xs), 17px); line-height: 1.4; }
 #main .post .post-title { order: -1; margin: 8px 0 var(--s4); padding: 0; border: 0; font-size: min(1.56rem, 34px); line-height: 1.18; font-weight: 800; letter-spacing: -.01em; text-wrap: balance; }
 html.reading #main .post .post-title { font-size: min(1.81rem, 40px); }
+/* a very long title never pushes the text off the card: smaller, and at most four lines (three on a short screen). "Read more" shows it whole. */
+#main .post .post-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; flex: none; }
+#main .longtitle .post-title { font-size: min(1.3rem, 25px); }
+html.reading #main .longtitle .post-title { font-size: min(1.5rem, 29px); }
+@media (max-height: 600px) { #main .post .post-title { -webkit-line-clamp: 3; } }
 #main .recall .post-slot { font-size: min(var(--t-xs), 17px); }
 
 /* ---- the foot of a card */
@@ -86,11 +97,17 @@ html.reading #main .post .post-title { font-size: min(1.81rem, 40px); }
 #main .dk-line { position: absolute; left: 0; right: 122px; bottom: calc(var(--ly) - 1.5px); height: 3px; background: var(--line-d); }
 #main .dk-src { position: absolute; right: 116px; bottom: calc(var(--ly) + 14px); min-width: 44px; height: 44px; min-height: 0; padding: 0 2px; display: inline-flex; align-items: center; justify-content: center; gap: 1px; border: 0; border-radius: 8px; box-shadow: none; background: none; color: inherit; font-size: min(.81rem, 14px); font-weight: 700; }
 #main .dk-src .mi { width: 16px; height: 16px; }
-#main .dk-ctl { position: absolute; left: 6px; bottom: calc(var(--ly) - 49px); display: flex; align-items: center; height: 40px; max-width: calc(100% - 98px); }
+#main .dk-ctl { position: absolute; left: 6px; bottom: calc(var(--ly) - 49px); display: flex; align-items: center; height: 40px; max-width: calc(100% - 12px); }
 #main .dk-ctl .mb { flex: 0 1 39px; width: 39px; min-width: 30px; height: 40px; }
+#main .dk-ctl .dk-zoom { flex: none; width: auto; gap: 4px; padding: 0 8px; font-size: min(.81rem, 14px); font-weight: 700; }
 html.reading #main .dk-zoom { display: none; }
+#main .zoomhint { position: absolute; z-index: 2; left: 50%; top: calc(50% + 24px); transform: translateX(-50%); width: max-content; min-height: 44px; margin: 0; padding: 0 18px; border: 0; border-radius: 999px; box-shadow: 0 2px 14px rgba(0,0,0,.3); background: var(--amber); color: var(--ink); font-size: min(.94rem, 18px); font-weight: 800; animation: nf-hint .25s ease-out; }   /* under the big Play button */
+#main .slide { position: relative; }
+#main .slide .zoomhint { top: 50%; margin-top: -22px; }
+@keyframes nf-hint { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #main .zoomhint { animation: none; } }
 #main .dk-part { position: absolute; left: var(--side); bottom: calc(var(--ly) + 18px); margin: 0; font-size: min(.81rem, 16px); font-weight: 700; color: var(--dim-d); }
-#main .post:not(.mpost) .dk-src { color: var(--accent); right: 132px; }
+#main .post:not(.mpost) .dk-src { color: var(--accent); right: 132px; bottom: calc(var(--ly) + 5px); }   /* level with "Part 1 of 4" */
 #main .post .dock .segments { position: absolute; order: 0; left: var(--side); right: 122px; bottom: calc(var(--ly) - 2.5px); margin: 0; height: 5px; display: flex; align-items: center; gap: 7px; }
 #main .post .dock .seg { flex: 1; height: 3px; border-radius: 0; background: var(--line-d); }
 #main .post .dock .seg.on { height: 5px; background: var(--amber-deep); }
@@ -105,7 +122,7 @@ html.reading #main .dk-zoom { display: none; }
 #main .rate.open .ratebtn { background: none; border: 3px solid var(--amber); color: var(--fan-ink); }
 #main .rate { --fan: var(--accent-soft); --fan-ink: var(--fg); --fan-word: var(--accent); }
 #main .mpost:not([data-slide="1"]) .rate { --fan: #2b4a4b; --fan-ink: #fff; --fan-word: var(--amber); }
-#main .fan { position: absolute; inset: 0; color: var(--fan-ink); background: linear-gradient(transparent calc(100% - 420px), var(--surface) calc(100% - 280px)); }
+#main .fan { position: absolute; inset: 0; color: var(--fan-ink); background: linear-gradient(transparent calc(100% - var(--ly) - 390px), var(--surface) calc(100% - var(--ly) - 252px)); }
 #main .mpost.full:not([data-slide="1"]) .fan { background: radial-gradient(circle at var(--cx) var(--cy), rgba(4,14,15,.78), rgba(4,14,15,.12) 420px); }
 #main .fan[data-shape="band"], #main .fan[data-shape="rail"] { background: none; }
 #main .fan[data-shape="band"]::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: var(--yb); background: var(--night); }
@@ -205,6 +222,7 @@ html.reading #main .m-video.full.more .dk-src { right: auto; left: 200px; bottom
 html.reading #main .m-video.full.more .dk-src .mi { width: 22px; height: 22px; }
 html.reading #main .m-video.full.more .dk-ctl .mb::after { bottom: -1px; }
 html.reading #main .m-video.full.more .mstage::after { background: linear-gradient(rgba(6,16,18,.62), transparent 84px), linear-gradient(transparent calc(100% - 260px), rgba(6,16,18,.85) calc(100% - 150px)); }
+html.reading #main .m-video.full.more .mcap { bottom: calc(var(--ly) + 132px); }   /* above the open controls */
 html.reading #main .m-video.full.more.tall .mcap { bottom: calc(var(--ly) + 145px); }
 html.reading #main .m-photo :is(.dk-line, .arch) { display: none; }
 /* a card that nobody reviewed says so in both states: its label gets its own line, as on YouTube cards */
@@ -228,7 +246,7 @@ html.reading #main .tube { --yb: calc(var(--ly) + 81px); }
 #main .mcover .mi { position: relative; box-sizing: content-box; width: 28px; height: 28px; padding: 16px; border-radius: 50%; background: rgba(0,0,0,.62); }
 #main .tube .mtitle { right: var(--side); bottom: calc(var(--ly) + 63px); }
 html.reading #main .tube .mtitle { right: 120px; bottom: calc(var(--ly) + 49px); }
-#main .tube .mfail { left: 12px; right: 12px; top: 0; bottom: 0; justify-content: center; }
+#main .tube .mfail { top: 0; bottom: 0; left: 0; right: 0; padding: 0 12px; justify-content: center; background: #0b1a1c; }
 body:has(.mtube iframe) :is(.web-spider, .impact), body:has(.mtube iframe) .swipe-web { visibility: hidden; }   /* the decorations of a theme never pass over the YouTube player */
 
 /* the second part: source, licence and summary, an ordinary page */
@@ -254,8 +272,18 @@ body:has(.mtube iframe) :is(.web-spider, .impact), body:has(.mtube iframe) .swip
   html.reading body.on-learn:not([data-card="text"]) #main .mchips { display: none; }   /* zoomed: only the way back and the sound stay on the picture */
   html.reading body.on-learn[data-card="tube"] #main .feedbar { left: auto; width: calc(var(--rail) + env(safe-area-inset-right, 0px)); padding-left: 6px; }
   #main .mpost.full .mcap { top: auto; bottom: calc(var(--ly) + 92px); }
-  html.reading #main .mpost.full .mcap { top: auto; bottom: calc(var(--ly) + 54px); }
+  html.reading #main .mpost.full:not(.more) .mcap { top: auto; bottom: calc(var(--ly) + 54px); }
+  html.reading #main .mpost.full.more .mcap { top: auto; }
   html.reading #main .mpost.full .mtitle { -webkit-line-clamp: 1; }
+  #main .mstage .zoomhint { left: 24%; top: calc(50% - 68px); }   /* beside Play, clear of the caption and the title */
+  #main .track > .recall { padding-top: calc(var(--lt) + 4px); padding-bottom: calc(10px + var(--safe-b)); }
+  #main .recall .options { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  #main .recall > :is(.hint, .body, h3) { margin: 0 0 4px; }
+  /* articles: every line counts, so the head is smaller, the text runs beside Rate and "Read more" stands in the line of the parts */
+  #main .track > .post:not(.mpost):not(.recall) { padding-top: calc(var(--lt) + 2px); padding-bottom: calc(var(--ly) + 46px); }
+  #main .post:not(.mpost):not(.recall) > .slides { margin-right: 108px; }
+  #main .post .post-title, html.reading #main .post .post-title { margin: 1px 0 4px; font-size: min(1.2rem, 22px); -webkit-line-clamp: 1; }
+  #main .post:not(.mpost):not(.recall) > .more-link { position: absolute; z-index: 3; left: calc(var(--side) + 100px); bottom: calc(var(--ly) + 8px); min-height: 34px; margin: 0; }
   html.reading #main .mimg { top: 6px; height: calc(100% - 12px - var(--ly) - 40px); }
   #main .track > .mpost .mstage { padding-left: 0; }
   #main .fan-word { right: 236px; top: 64px !important; font-size: 28px; }   /* no room above the fan: beside it */
@@ -270,11 +298,15 @@ body:has(.mtube iframe) :is(.web-spider, .impact), body:has(.mtube iframe) .swip
   #main .tube .dock > :is(.mtitle, .dk-rv) { flex: 0 0 100%; }
   #main#main .tube .mtitle { font-size: 15px; }
   #main .tube .mtitle, html.reading #main .tube .mtitle { -webkit-line-clamp: 2; }
-  #main .tube .dk-src { justify-content: flex-start; }
+  #main .tube .dk-src { justify-content: flex-start; min-width: 0; padding: 0; }
+  #main .tube .dk-ctl { max-width: none; }
+  #main .tube .dk-zoom { padding: 0 2px; gap: 3px; }
+  #main .tube .dk-zoom .mi { width: 18px; height: 18px; }
   #main .tube .ratebtn { right: calc(var(--rail) / 2 - 31px + env(safe-area-inset-right, 0px)); bottom: 21px; }
   #main .tube .ratebtn.chosen { right: calc(var(--rail) / 2 - 34px + env(safe-area-inset-right, 0px)); bottom: 18px; }
   #main .tube[data-slide="1"] .ratebtn { right: 25px; }
 }
+@media (orientation: landscape) and (max-height: 340px) { html:not(.reading) #main .tube .dock :is(.dk-src, .dk-ctl, .dk-zoom) { height: 34px; } #main .tube .dk-rv { font-size: 12px; } }   /* clear of Rate below them */
 /* from 720 px the tabs stand on top (app.css), from 1000 px at the side */
 @media (min-width: 720px) {
   body.on-learn main#main { padding: 0; }

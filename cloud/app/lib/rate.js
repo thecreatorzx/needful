@@ -45,10 +45,12 @@ export function createRate({ value = "", options = ["helped", "meh", "no", "skip
     btns.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === now)));
   }
   function measure() {   // where the button is on this card right now, and how much room the answers have
-    const c = box.getBoundingClientRect(), m = main.getBoundingClientRect(), stage = box.parentElement && box.parentElement.matches('.tube:not([data-slide="1"])') ? box.parentElement.querySelector(".mstage").getBoundingClientRect() : null;
+    const c = box.getBoundingClientRect(), m = main.getBoundingClientRect(), bar = document.querySelector(".feedbar"), stage = box.parentElement && box.parentElement.matches('.tube:not([data-slide="1"])') ? box.parentElement.querySelector(".mstage").getBoundingClientRect() : null;
     G = { w: c.width, h: c.height, cx: m.x - c.x + m.width / 2, cy: m.y - c.y + m.height / 2, mode: "fan" };
+    G.R = Math.max(130, Math.min(172, G.cy - (bar ? bar.getBoundingClientRect().bottom - c.y : 0) - 4));   // a low screen: a smaller fan, clear of the filter
     if (stage && stage.right < c.right - 40) Object.assign(G, { mode: "rail", x0: stage.right - c.x + 6, y0: Math.max(48, stage.y - c.y + 4), y1: G.cy - 36 });
     else if (stage) Object.assign(G, { mode: "band", y0: stage.bottom - c.y + 5, y1: G.h - 5 });
+    G.cols = (G.y1 - G.y0) / options.length < 40 ? 2 : 1; G.row = (G.y1 - G.y0) / Math.ceil(options.length / G.cols);   // rail: two by two when four would not fit above each other
   }
   function draw() {
     const { w, h, cx, cy, mode } = G, n = options.length; layer.dataset.shape = mode;
@@ -63,13 +65,13 @@ export function createRate({ value = "", options = ["helped", "meh", "no", "skip
   function shape(k) {
     const { cx, cy, mode } = G, on = k === over, f = (p) => p.map((x) => x.toFixed(1)).join(" "); let d, x, y;
     if (mode === "fan") {
-      const a0 = START + k * STEP, a1 = a0 + STEP - 1.5, R = on ? 190 : 172, r = 54;
-      d = `M${f(polar(R, a0, cx, cy))}A${R} ${R} 0 0 0 ${f(polar(R, a1, cx, cy))}L${f(polar(r, a1, cx, cy))}A${r} ${r} 0 0 1 ${f(polar(r, a0, cx, cy))}Z`; [x, y] = polar(on ? 164 : 139, (a0 + a1) / 2, cx, cy);
+      const a0 = START + k * STEP, a1 = a0 + STEP - 1.5, R = G.R + (on ? 18 : 0), r = 54;
+      d = `M${f(polar(R, a0, cx, cy))}A${R} ${R} 0 0 0 ${f(polar(R, a1, cx, cy))}L${f(polar(r, a1, cx, cy))}A${r} ${r} 0 0 1 ${f(polar(r, a0, cx, cy))}Z`; [x, y] = polar(G.R - (on ? 8 : 33), (a0 + a1) / 2, cx, cy);
     } else if (mode === "band") {
       const s = (cx - OPEN - 6) / 4, r = OPEN + s * k, R = r + s - 3, ring = (q) => `M${cx - q} ${cy}a${q} ${q} 0 1 0 ${2 * q} 0a${q} ${q} 0 1 0 ${-2 * q} 0z`;
       d = ring(R) + ring(r); x = cx - (R + r) / 2 + (k ? 0 : 3); y = on && box.dataset.mode === "drag" ? G.y0 + 22 : cy;
     } else {
-      const s = (G.y1 - G.y0) / options.length, y1 = G.y1 - s * k, x0 = G.x0, x1 = G.w - 6; d = `M${x0} ${y1 - s + 3}H${x1}V${y1}H${x0}Z`; x = (x0 + x1) / 2; y = y1 - s / 2 + 1.5;
+      const s = G.row, w = (G.w - 6 - G.x0) / G.cols, col = k % G.cols, y1 = G.y1 - s * Math.floor(k / G.cols), x1 = G.w - 6 - w * col, x0 = x1 - w + (G.cols > 1 ? 3 : 0); d = `M${x0} ${y1 - s + 3}H${x1}V${y1}H${x0}Z`; x = (x0 + x1) / 2; y = y1 - s / 2 + 1.5;
     }
     shapes[k].setAttribute("d", d); shapes[k].classList.toggle("on", on); btns[k].classList.toggle("on", on); btns[k].style.left = `${x}px`; btns[k].style.top = `${y}px`;
   }
@@ -90,8 +92,9 @@ export function createRate({ value = "", options = ["helped", "meh", "no", "skip
     if (!moved) { if (Math.hypot(e.clientX - start.x, e.clientY - start.y) < 10) return; moved = true; face("drag"); thumb.hidden = false; say(); }
     const c = box.getBoundingClientRect(), x = e.clientX - c.x, y = e.clientY - c.y, dx = x - G.cx, dy = y - G.cy, n = options.length;
     thumb.style.transform = `translate(${x}px, ${G.mode === "band" ? Math.max(G.y0 + 25, Math.min(G.y1 - 25, y)) : y}px)`; if (line) line.setAttribute("d", `M${G.cx} ${G.cy}L${x} ${y}`);
-    if (G.mode === "fan") point(fanAt(dx, dy, n)); else if (G.mode === "band") point(y < G.y0 - 60 ? -1 : bandAt(dx, G.cx, n)); else { const s = (G.y1 - G.y0) / n; point(y > G.y1 || x < G.x0 - 50 ? -1 : Math.min(n - 1, Math.floor((G.y1 - y) / s))); }
+    if (G.mode === "fan") point(fanAt(dx, dy, n)); else if (G.mode === "band") point(y < G.y0 - 60 ? -1 : bandAt(dx, G.cx, n)); else point(y > G.y1 || x < G.x0 - 50 ? -1 : Math.min(n - 1, Math.min(Math.ceil(n / G.cols) - 1, Math.floor((G.y1 - y) / G.row)) * G.cols + (G.cols > 1 && x < (G.x0 + G.w - 6) / 2 ? 1 : 0)));
   });
+  main.addEventListener("touchmove", (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });   // as in pager.js: a tap right after the drag must count
   main.addEventListener("pointerup", (e) => { if (!start || e.pointerId !== start.id) return; start = null; if (moved) { const v = options[over]; if (v) choose(v); else close(); } else if (wasOpen) close(); });
   main.addEventListener("pointercancel", () => { if (start) close(); });
   main.addEventListener("click", (e) => { if (e.detail !== 0) return; if (isOpen()) close(); else { open("tap"); (btns.find((b) => b.dataset.v === now) || btns[0]).focus({ preventScroll: true }); } });   // keyboard and screen readers

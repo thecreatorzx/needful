@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { FILE_HOSTS, MemoryMediaStore, SOURCES, handle, onHost, parseCues, spoken } from "./media.js";
 import { MemoryRate } from "./core.js";
 import { makeD1 } from "./d1shim.mjs";
-import { D1MediaStore } from "./worker/d1.js";
+import { D1MediaStore, MEDIA_SQL } from "./worker/d1.js";
 import worker from "./worker/index.js";
 
 const OWNER = "owner-token-123", ROUTINE = "routine-token-456";
@@ -111,4 +111,23 @@ test("[worker] the endpoint is reachable through the real Worker; a database wit
   env.DB.raw.exec("DROP TABLE media_item");
   const r = await get("/v1/media/items"); assert.equal(r.status, 503); assert.match((await r.json()).error, /schema\.sql/);
   assert.equal((await get("/v1/library/stats")).status, 200);
+});
+
+test("[worker] a database without media_item: the Worker makes the table and its indexes itself, once, and only for media requests", async () => {
+  const db = makeD1({ media: false }), env = { DB: db, TOKEN: OWNER, LIBRARY_TOKEN: ROUTINE }, prepare = db.prepare; let made = 0, broken = false;
+  db.prepare = (q) => { if (/^CREATE/.test(q)) { made++; if (broken) throw new Error("D1 is busy"); } return prepare(q); };
+  const call = (path, tok, body) => worker.fetch(new Request("https://x.test/v1/" + path, { method: body ? "POST" : "GET", body: body && JSON.stringify(body), headers: { authorization: "Bearer " + tok } }), env);
+  const have = () => db.raw.prepare("SELECT name FROM sqlite_master WHERE tbl_name='media_item' AND sql IS NOT NULL ORDER BY name").all().map((r) => r.name);
+  assert.equal((await call("library/approved?since=0", OWNER)).status, 200); assert.deepEqual([have(), made], [[], 0], "articles do not touch it");
+  broken = true; await call("media/items?since=0", OWNER).catch(() => {}); assert.equal(made, 1);
+  assert.equal((await call("library/approved?since=0", OWNER)).status, 200, "articles work while it fails"); broken = false;
+  const r = await (await call("media/submit", ROUTINE, { items: [photo()] })).json(); assert.equal(r.approved.length, 1, "tried again, and stored");
+  assert.deepEqual(have(), ["ix_media_file", "ix_media_status", "ix_media_title", "media_item"]);
+  assert.equal((await (await call("media/items?since=0", OWNER)).json()).items.length, 1); assert.equal(made, 1 + MEDIA_SQL.length, "once per isolate");
+});
+
+test("[worker] the table the Worker makes is the one in schema.sql", () => {
+  const flat = (q) => q.replace(/\s+/g, " ").trim(), schema = flat(readFileSync(new URL("./worker/schema.sql", import.meta.url), "utf8").replace(/--.*/g, ""));
+  for (const q of MEDIA_SQL) assert.ok(schema.includes(flat(q) + ";"), q);
+  assert.equal(MEDIA_SQL.length, (schema.match(/media_item\b/g) || []).length);
 });

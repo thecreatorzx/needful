@@ -7,7 +7,7 @@
 import { handle as sync, MemoryRate } from "../core.js";
 import { handle as library } from "../library.js";
 import { handle as media } from "../media.js";
-import { D1Store, D1LibStore, D1MediaStore } from "./d1.js";
+import { D1Store, D1LibStore, D1MediaStore, ensureMedia } from "./d1.js";
 
 const rate = new MemoryRate(240); // per isolate: a speed bump, not a guarantee
 
@@ -17,6 +17,7 @@ export default {
     if (!url.pathname.startsWith("/v1/")) return env.ASSETS ? env.ASSETS.fetch(request) : new Response("not found", { status: 404 });
     const lib = await library(request, { store: new D1LibStore(env.DB), ownerToken: env.TOKEN, libraryToken: env.LIBRARY_TOKEN, rate });
     if (lib) return lib;
+    if (url.pathname.startsWith("/v1/media/")) await ensureMedia(env.DB);
     const med = await media(request, { store: new D1MediaStore(env.DB), ownerToken: env.TOKEN, libraryToken: env.LIBRARY_TOKEN, rate });
     if (med) return med;
     return sync(request, { store: new D1Store(env.DB), token: env.TOKEN, rate });

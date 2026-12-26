@@ -126,6 +126,17 @@ export class D1LibStore {
   }
 }
 
+// The media table and its indexes, exactly as in schema.sql (a test compares them). The Worker makes them itself on the first /v1/media request, so a deploy needs no laptop step.
+export const MEDIA_SQL = [`CREATE TABLE IF NOT EXISTS media_item (
+  ext_id TEXT PRIMARY KEY, status TEXT NOT NULL, rank INTEGER NOT NULL, kind TEXT NOT NULL, url TEXT NOT NULL, file TEXT NOT NULL,
+  title TEXT NOT NULL, credit TEXT NOT NULL, title_key TEXT NOT NULL, body TEXT NOT NULL, submitted_at INTEGER NOT NULL, seq INTEGER NOT NULL DEFAULT 0)`,
+  "CREATE INDEX IF NOT EXISTS ix_media_status ON media_item(status, seq)", "CREATE INDEX IF NOT EXISTS ix_media_file ON media_item(file)", "CREATE INDEX IF NOT EXISTS ix_media_title ON media_item(title_key)"];
+const mediaReady = new WeakSet();   // the databases done in this isolate. A flag, not a shared promise: one request may not wait on another's database call
+export async function ensureMedia(db) {
+  if (mediaReady.has(db)) return;
+  try { for (const q of MEDIA_SQL) await db.prepare(q).run(); mediaReady.add(db); } catch (e) { console.error("media table", String(e && e.message)); }   // tried again on the next media request
+}
+
 export class D1MediaStore {   // video and photo posts (media.js): a table of its own, nothing of the library is touched
   constructor(db) { this.db = db; }
   async put(r) {

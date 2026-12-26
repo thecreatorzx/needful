@@ -86,7 +86,7 @@ export function createMedia({ save, onHide, onSkip, note = () => {}, zoom = { on
     if (video && !yt) {
       extra = button("mb dk-more", "More controls", () => { const on = a.classList.toggle("more"); face(extra, on ? "no" : "more", on ? "Close the controls" : "More controls"); extra.setAttribute("aria-expanded", String(on)); }, icon("more")); extra.setAttribute("aria-expanded", "false"); dock.insertBefore(extra, src);
     }
-    const big = button("mb dk-zoom", "Zoom: a bigger view without the tabs", (e) => zoom.in(e.detail === 0), icon("zoom"));
+    const big = button("mb dk-zoom", "Zoom: a bigger view without the tabs", (e) => zoom.in(e.detail === 0), icon("zoom")); big.append(el("span", null, "Zoom"));
     a.__m = yt ? youtube(m, stage, stagePart, helped) : video ? player(m, a, stage, dock, ctl, helped) : photo(m, stage, helped);
     ctl.append(big);
     return a;
@@ -167,8 +167,9 @@ export function createMedia({ save, onHide, onSkip, note = () => {}, zoom = { on
   function youtube(m, stage, part, helped) {
     const box = el("div", `mtube${m.media.vertical ? " vertical" : ""}`), cover = button("mcover", `Play on YouTube: ${m.title}`, () => open(false), icon("play"));
     box.append(cover); stage.append(box);
-    let frame = null;
+    let frame = null, soon = 0;
     function open(muted) {
+      clearTimeout(soon);
       const src = ytSrc(m.media.id, { muted }); if (!src) return failed(box, "This video link is not valid.", () => {});
       if (getOpt("youtube") === "off") return;   // switched off a moment ago: this card is on its way out
       if (navigator.onLine === false) return failed(box, "No connection. This video needs the internet.", () => open(false));
@@ -179,18 +180,20 @@ export function createMedia({ save, onHide, onSkip, note = () => {}, zoom = { on
       frame.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture"; frame.allowFullscreen = true; frame.src = src;
       box.replaceChildren(frame);
     }
-    function shut() { if (!frame) return; frame.remove(); frame = null; box.replaceChildren(cover); if (live === api) live = null; }
+    function shut() { clearTimeout(soon); if (!frame) return; frame.remove(); frame = null; box.replaceChildren(cover); if (live === api) live = null; }
     gestures(part, { tap: () => {}, twice: helped });   // the room around the player
     const api = { near: () => { if (getOpt("youtube") === "off" || cover.querySelector("img") || !YT_ID.test(m.media.id) || (navigator.connection && navigator.connection.saveData)) return; const i = el("img"); i.alt = ""; i.decoding = "async"; i.addEventListener("error", () => i.remove()); i.src = `https://i.ytimg.com/vi/${m.media.id}/hqdefault.jpg`; cover.prepend(i); },
-      start: () => { live = api; if (autoplayNow()) open(true); }, hide: shut, covered: shut, stop: () => { shut(); if (live === api) live = null; }, busy: () => !!frame };
+      start: () => { live = api; if (autoplayNow()) soon = setTimeout(() => { if (live === api) open(true); }, 900); },   // not at once: touches on the player never reach us, so quick swipes would get stuck on it
+      hide: shut, covered: shut, stop: () => { shut(); if (live === api) live = null; }, busy: () => !!frame };
     return api;
   }
 
   // ---- A photo: shown whole, nothing on it. In the bigger view a tap opens it alone, to pinch and move.
   function photo(m, stage, helped) {
     const img = el("img", "mimg"), blur = el("img", "mblur"), alt = m.summary ? `${m.title}. ${m.summary}` : m.title;
-    img.alt = alt; img.decoding = "async"; img.draggable = false; blur.alt = ""; blur.decoding = "async"; stage.append(blur, img);
-    const near = () => { if (img.src) return; img.src = blur.src = m.media.src; };
+    img.alt = alt; img.decoding = "async"; img.draggable = false; blur.alt = ""; blur.decoding = "async"; stage.append(blur, img, el("p", "mwait", "Loading the photo"));
+    const near = () => { if (img.src) return; stage.classList.add("loading"); img.src = blur.src = m.media.src; };
+    ["load", "error"].forEach((t) => img.addEventListener(t, () => stage.classList.remove("loading")));
     img.addEventListener("error", () => { img.removeAttribute("src"); blur.removeAttribute("src"); failed(stage, navigator.onLine === false ? "No connection. This photo needs the internet." : "This photo could not be loaded.", near); });
     gestures(stage, { tap: () => { if (!zoom.on()) zoom.in(); else if (!stage.querySelector(".mfail")) viewer(m, alt); }, twice: helped });
     return { near, start: () => { near(); }, hide: () => {}, stop: () => {}, busy: () => false };
@@ -233,6 +236,7 @@ export function viewer(m, alt) {
     if (t === "pointercancel" || moved || pts.size) return;
     const now = performance.now(); if (now - tapAt < 320) { tapAt = 0; zoom(k > 1 ? 1 : 2.5, e.clientX, e.clientY); } else tapAt = now;
   }));
+  d.addEventListener("touchmove", (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });   // as in pager.js: a tap right after a move must count
   d.addEventListener("wheel", (e) => { e.preventDefault(); zoom(k * (e.deltaY < 0 ? 1.2 : 1 / 1.2), e.clientX, e.clientY); }, { passive: false });
   d.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
   history.pushState({ photo: 1 }, ""); photoBack = gone;

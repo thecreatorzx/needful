@@ -278,7 +278,7 @@ End with one line: start and end time (UTC), counts of approved, rejected and du
   wait in a queue and the laptop runs them when it next connects. Stages (b) Week, Timeline, Learn and (c) Setup, About me are still to come.
 
 ### Videos and photos in Learn (the media routine)
-- Turn it on: (1) run `scripts/windows/deploy_worker.ps1` (it creates the new `media_item` table and deploys; nothing existing is changed); (2) create a second Claude
+- Turn it on: (1) nothing to run for the cloud: merging to `main` deploys the Worker, and it creates the new `media_item` table itself on the first video or photo request (nothing existing is changed); (2) create a second Claude
   routine with the text of `docs/media-routine-prompt.txt`, the same `LIBRARY_TOKEN` secret, no connectors, and an environment that allows only these hosts: the Worker's
   address, www.youtube.com, svs.gsfc.nasa.gov, images-api.nasa.gov, images-assets.nasa.gov, commons.wikimedia.org, upload.wikimedia.org, api.nasa.gov, apod.nasa.gov.
 - Channels: edit the CHANNELS list in the routine's prompt, one line `- name | channel id` (on the channel's page: About, Share channel, Copy channel ID).

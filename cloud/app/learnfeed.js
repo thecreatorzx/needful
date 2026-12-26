@@ -1,10 +1,11 @@
 // The Learn page on the phone: one continuous feed per filter (Mix, Articles, Videos, Photos). It tops itself up a few cards before the end; cards are added to and taken out
 // of the track one by one, so the card in view is never redrawn or moved and a playing video never restarts. What comes next is decided in lib/stream.js.
 import { MAX_CHUNKS, answerRecall, changeDirect, directAction, learnView, loadMore } from "./views.js";
-import { drawFeed, fitCards, recallEl, settle } from "./lib/feed.js";
+import { drawFeed, fitCards, openSheet, recallEl, settle } from "./lib/feed.js";
 import { createPager } from "./lib/pager.js";
 import { AHEAD, BLOCK, KINDS, addRecalls, append, feedOf, lately, newState, nextKeys, replaced, syncMedia, trim, usable } from "./lib/stream.js";
 import { createMedia, getOpt } from "./lib/media.js";
+import { canScroll } from "./lib/swipenav.js";
 import { arch, closeRate, createRate, icon, rating } from "./lib/rate.js";
 
 const NEAR = 3, UNLOAD = 6, MEDIA_EVERY = 10 * 60000, RETRY = 20000;   // cards this near are drawn, cards this far are emptied again; how often new media is asked for; the pause after a failed top-up
@@ -103,13 +104,19 @@ export function createLearn({ el, btn, store, queue, engine, runSync, journalDay
   function draw(k) {
     const x = known.get(k); if (!x) return null;
     if (k.startsWith("m:")) return player.card(x, (media.state || {})[x.ext_id]);
-    if (k.startsWith("r:")) { const c = recallEl(x, recallActions); c.prepend(el("p", "post-slot", "Recall from earlier")); return c; }
+    if (k.startsWith("r:")) { const c = recallEl(x, recallActions); c.prepend(el("p", "post-slot", "Recall from earlier")); return dressRecall(c); }
     const box = el("div"); box.dataset.view = "pager"; drawFeed(box, [x], actions); return dressArticle(box.firstElementChild, x);
+  }
+  function dressRecall(c) {   // a question that is higher than the screen (a phone turned sideways, very large text): its answers open in a sheet, because the card itself never scrolls
+    const open = btn("See the answers", () => { const kids = [...c.children].filter((x) => !x.matches(".post-slot, .recall-open")); openSheet("Recall from earlier", kids, () => { open.before(...kids); c.__fit(); }); }, "alt recall-open");
+    c.append(open); c.addEventListener("click", () => setTimeout(() => { if (c.isConnected) c.__fit(); }));
+    c.__fit = () => { const over = () => c.scrollHeight > c.clientHeight + 1; c.classList.remove("brief", "over"); if (over() && c.matches(".done")) c.classList.add("brief"); if (over()) c.classList.add("over"); };   // answered: first only the answers that were not chosen make room
+    return c;
   }
   function dressArticle(c, post) {   // the card feed.js draws, with what it says at its foot arranged for the phone: the part you are on, About, the bigger view and Rate instead of the row of answers
     const pick = (q) => c.querySelector(q), dock = el("div", "dock no-swipe"), ctl = el("div", "dk-ctl"), part = el("p", "dk-part"), slides = pick(".slides"), about = pick(".info:not(.expand)"), big = pick(".expand"), n = post.slides.length, key = () => (c.isConnected ? c.dataset.key : null);
-    pick(".post-acts").remove();
-    about.className = "dk-src"; about.textContent = "About"; big.className = "mb dk-zoom"; big.replaceChildren(icon("zoom")); big.setAttribute("aria-label", "Zoom: a bigger view without the tabs"); big.addEventListener("click", (e) => zoomIn(e.detail === 0));
+    pick(".post-acts").remove(); if (String(post.title || "").length > 60) c.classList.add("longtitle");
+    about.className = "dk-src"; about.textContent = "About"; big.className = "mb dk-zoom"; big.replaceChildren(icon("zoom"), el("span", null, "Zoom")); big.setAttribute("aria-label", "Zoom: a bigger view without the tabs"); big.addEventListener("click", (e) => zoomIn(e.detail === 0));
     const count = () => { part.textContent = n > 1 ? `Part ${Math.min(n, Math.round(slides.scrollLeft / (slides.clientWidth || 1)) + 1)} of ${n}` : ""; }; slides.addEventListener("scroll", count, { passive: true }); count();
     ctl.append(big); dock.append(part, about, pick(".segments"), arch(), ctl);
     const rate = createRate({ value: post.helped || (post.state === "skipped" ? "skipped" : ""), options: ["helped", "meh", "no", ...(post.state === "open" ? ["skip"] : [])], pick: async (v) => {
@@ -138,6 +145,7 @@ export function createLearn({ el, btn, store, queue, engine, runSync, journalDay
     });
     const now = [...live.track.children]; now.forEach((c, j) => { if (c !== live.end) c.classList.toggle("far", Math.abs(j - i) > 2); });   // not laid out or painted at all (content-visibility)
     fitCards(live.track, [i - 1, i, i + 1].map((j) => now[j]).filter(Boolean), force, now[i]);
+    [i - 1, i, i + 1].forEach((j) => { if (now[j] && now[j].__fit) now[j].__fit(); });
     player.near(now[i + 1]); player.near(now[i - 1]);   // the neighbours' picture is ready before you get there
   }
   const atEnd = () => live.pager.index() >= live.track.children.length - 1 - AHEAD;
@@ -146,7 +154,7 @@ export function createLearn({ el, btn, store, queue, engine, runSync, journalDay
     if (live.key !== c.dataset.key) closeRate();
     if (c !== live.end) { feed().at = c.dataset.key; save(); }
     if (live.key !== c.dataset.key || live.card !== c) { live.key = c.dataset.key; live.card = c; if (live.shown()) player.enter(c === live.end ? null : c); }
-    paint();
+    paint(); hint();
     if (atEnd()) topUp();
   }
 
@@ -189,10 +197,23 @@ export function createLearn({ el, btn, store, queue, engine, runSync, journalDay
     say(text, false, 2500); await wait(2000); if (live && !refreshing) live.pager.release();
   }
 
+  // ---- Nothing on a card says that a tap makes it bigger: a small pill does, once per visit, on the first card that is ours to draw on, until you have zoomed once.
+  let zoomKnown = false, told = false, pill = null, pillT = 0; try { zoomKnown = !!localStorage.getItem("needful.zoomed"); } catch { /* kept in memory only */ }
+  const unhint = () => { clearTimeout(pillT); if (pill) pill.remove(); pill = null; if (live) live.said.textContent = ""; };
+  function hint() {
+    const c = live.card, box = c && c !== live.end && +(c.dataset.slide || 0) === 0 && c.querySelector(".mstage, .slides > .slide:not(.mabout)"); if (pill && !c.contains(pill)) unhint();
+    if (zoomKnown || told || zoomed() || !box || c.matches(".tube") || !live.shown()) return;   // never on YouTube's player
+    if (document.documentElement.hasAttribute("data-intro")) { clearTimeout(pillT); pillT = setTimeout(() => { if (live && live.card) hint(); }, 500); return; }   // the opening still covers the page
+    told = true; const text = c.matches(".mpost") ? "Tap to zoom" : "Tap to read full screen";
+    pill = el("button", "alt zoomhint", text); pill.type = "button"; pill.tabIndex = -1; pill.setAttribute("aria-hidden", "true"); pill.addEventListener("click", (e) => { e.stopPropagation(); zoomIn(); });   // screen readers hear it below and use the Zoom button
+    box.append(pill); live.said.textContent = text; pillT = setTimeout(unhint, 4000);
+  }
+
   // ---- Two states: normal, and zoomed (larger, without the tabs). Cards, swipes and refreshing are the same in both. Only the arrow, Escape and the phone's Back leave it.
   const page = document.documentElement, zoomed = () => page.classList.contains("reading");
   function setZoom(on) {
     if (on === zoomed()) return;
+    if (on) { unhint(); if (!zoomKnown) { zoomKnown = true; try { localStorage.setItem("needful.zoomed", "1"); } catch { /* this visit only */ } } }
     closeRate(); page.classList.toggle("reading", on); const c = live && live.card; if (on && c && !c.classList.contains("mpost")) { c.classList.add("zoomed"); setTimeout(() => c.classList.remove("zoomed"), 300); }
     window.dispatchEvent(new Event("resize"));   // the cards are measured and fitted again
   }
@@ -233,7 +254,7 @@ export function createLearn({ el, btn, store, queue, engine, runSync, journalDay
   function setKind(k) {
     if (k === kind) return;
     player.stop(); kind = k; try { localStorage.setItem("needful.learnkind", k); } catch { /* not remembered */ }
-    failedAt = 0; live.pager.release(); say(""); fill(); head();
+    failedAt = 0; live.pager.drop(); live.pager.release(); say(""); fill(); head();
   }
   function fill() {   // the track of this filter, on the card it was left on
     const f = feed(); live.key = live.card = null;
@@ -261,23 +282,27 @@ export function createLearn({ el, btn, store, queue, engine, runSync, journalDay
     const end = el("div", "feedend"), skel = el("div", "skel"), note = el("p", "hint"), retry = btn("Try again", () => { newMedia(true); return topUp(true); }, "alt"); end.dataset.key = "end";   // only seen when nothing is left to show, or while a slow load runs
     skel.setAttribute("aria-hidden", "true"); for (let i = 0; i < 4; i++) skel.append(el("span"));
     note.setAttribute("aria-live", "polite"); end.append(skel, note, retry); track.append(end);
-    const nav = el("div", "pager-nav"), go = (d) => () => pager.__pager && pager.__pager.go(d);   // a tap alternative to swiping: appears only when focused (screen readers, switch and keyboard users)
+    const said = el("p", "sr-only"), nav = el("div", "pager-nav"), go = (d) => () => pager.__pager && pager.__pager.go(d);   // a tap alternative to swiping: appears only when focused (screen readers, switch and keyboard users)
     nav.append(btn("Refresh cards", refresh), btn("Previous card", go(-1)), btn("Next card", go(1)));
-    pager.append(pull, track); out.append(el("h1", "sr-only", "Learn"), bar, nav, pager);
+    said.setAttribute("role", "status"); pager.append(pull, track); out.append(el("h1", "sr-only", "Learn"), bar, nav, said, pager);
     out.dataset.sig = "learn";
+    out.swipe = (dir) => {   // a sideways swipe on an article's title turns its parts too, as on the text; only when there is no further part does it change the page
+      const c = live && live.card, t = c && !c.matches(".mpost") && c.querySelector(".slides"); if (!t || !canScroll(t, dir)) return false;
+      t.scrollTo({ left: (Math.round(t.scrollLeft / t.clientWidth) + dir) * t.clientWidth, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); return true;
+    };
     out.mount = () => {   // on screen now: only then can cards be measured
       if (live) live.pager.destroy();   // the old pager's window listener goes with it
-      live = { bar, back, mute, track, end, pull, note, retry, skel, chips, count, v, key: null, card: null, shown: () => pager.isConnected && !document.hidden };
+      told = false; live = { bar, back, mute, said, track, end, pull, note, retry, skel, chips, count, v, key: null, card: null, shown: () => pager.isConnected && !document.hidden };
       live.pager = createPager(pager, track, { also: [bar], onMoving: (on) => bar.classList.toggle("moving", on), onChange: (i) => { dress(i); current(); }, onResize: () => { if (live && live.track === track && pager.isConnected) dress(live.pager.index()); }, onPull: refresh, onPastEnd: () => topUp(true), onLeave: () => say(""),
         onPullMove: (px, ready) => say(px && ready ? "Release to refresh" : ""), onGesture: (g) => plog.note(store, "learn swipe", `${g.from}>${g.to} ${g.ms}ms ${g.speed.toFixed(1)}px/ms`) });
       live.box = pager; setTail(tail, !!filling); fill(); head(); newMedia();
       if (document.fonts && document.fonts.status !== "loaded" && document.fonts.ready) document.fonts.ready.then(() => { if (live && live.track === track && pager.isConnected) dress(live.pager.index(), true); });   // the font arrives late on a cold start
     };
-    out.restore = () => { if (!live || live.track !== track) return; live.pager.release(); say(""); live.key = live.card = null;
+    out.restore = () => { if (!live || live.track !== track) return; live.pager.release(); say(""); live.key = live.card = null; told = false;
       [...track.children].forEach((c) => { const t = +c.dataset.slide > 0 && c.querySelector(".slides"); if (t) t.scrollLeft = +c.dataset.slide * t.clientWidth; });   // a page taken off the screen forgets how far its parts were scrolled
       dress(live.pager.index()); current(); };   // shown again from the cache: the card you left, playing again if that is allowed
   }
   return { build, update, refit: () => { if (live) dress(live.pager.index()); }, mounted: () => !!live && live.box.isConnected,
-    unzoom: () => setZoom(false), leave: () => { closeRate(); player.stop(); }, covered: () => player.covered(), hidden: () => { player.hidden(); if (S) { clearTimeout(saver); store.set("lfeed", S); } }, online: () => { failedAt = 0; mediaAt = 0; if (live) update(); },
+    unzoom: () => setZoom(false), leave: () => { closeRate(); unhint(); player.stop(); if (live) live.pager.drop(); }, covered: () => player.covered(), hidden: () => { player.hidden(); if (S) { clearTimeout(saver); store.set("lfeed", S); } }, online: () => { failedAt = 0; mediaAt = 0; if (live) update(); },
     top: () => { if (live) { live.pager.set(0); dress(0); current(); } } };
 }

@@ -54,3 +54,9 @@ test("nothing of ours covers the YouTube player: the More menu closes it, theme 
   assert.match(read("media.css"), /body:has\(\.mtube iframe\) :is\(\.web-spider, \.impact\), body:has\(\.mtube iframe\) \.swipe-web \{ visibility: hidden; \}/);
   assert.match(read("lib/media.js"), /if \(!yt\) flash\(stage, "Helped"\)/);
 });
+
+test("Learn: a tap right after a swipe counts and zoom is named", () => {   // the browser checks are in scripts/ui_zoomhint.mjs
+  assert.match(read("lib/pager.js"), /"touchmove", \(e\) => \{ if \(drag && drag\.on && e\.cancelable\) e\.preventDefault\(\); \}, \{ passive: false \}/);
+  for (const f of ["learnfeed.js", "lib/media.js"]) assert.match(read(f), /el\("span", null, "Zoom"\)/, f);
+  assert.match(read("learnfeed.js"), /c\.matches\("\.tube"\)/, "no hint over YouTube's player");
+});
