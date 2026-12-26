@@ -70,7 +70,7 @@ export function createMedia({ save, onHide, onSkip, note = () => {} }) {
 
   // One card. `mine` = {helped} saved on this phone.
   function card(m, mine = {}) {
-    const a = el("article", `post mpost m-${m.kind}`), video = m.kind === "video", yt = m.media.type === "youtube";
+    const a = el("article", `post mpost m-${m.kind} ${m.media.type === "youtube" ? "tube" : "full"}`), video = m.kind === "video", yt = m.media.type === "youtube";
     a.addEventListener("click", (e) => e.stopPropagation());   // a tap here never opens the reading view of article cards
     const meta = el("div", "post-meta"), rv = reviewOf(m);
     meta.append(el("span", "post-slot", video ? "Video" : "Photo"), el("span", `badge ${m.review === "transcript" || m.review === "image_caption" ? "badge-primary" : "badge-not_checkable"}`, rv.short));
@@ -82,7 +82,8 @@ export function createMedia({ save, onHide, onSkip, note = () => {} }) {
     const more = button("alt more-link", "Read more", () => { const s = track.lastChild, kids = [...s.children]; openSheet(m.title, kids, () => s.append(...kids)); }); more.hidden = true;
     const bar = el("div", "segments"); bar.append(el("span", "seg on"), el("span", "seg"));
     const say = el("p", "sr-only"); say.setAttribute("role", "status");
-    a.append(meta, title, el("p", "hint post-who", [m.credit, m.published].filter(Boolean).join(", ")), track, more, bar, acts(m, mine, a), say);
+    const head = el("div", "mhead"); head.append(meta, title, el("p", "hint post-who", [m.credit, m.published].filter(Boolean).join(", ")));
+    a.append(head, track, more, bar, acts(m, mine, a), say);
     track.addEventListener("scroll", () => {
       const idx = Math.round(track.scrollLeft / (track.clientWidth || 1)); if (!track.clientWidth || a.dataset.slide === String(idx)) return;
       a.dataset.slide = String(idx); [...bar.children].forEach((s, i) => s.classList.toggle("on", i <= idx));
@@ -94,12 +95,38 @@ export function createMedia({ save, onHide, onSkip, note = () => {} }) {
     return a;
   }
 
+  // One button in the corner instead of a row: press it and drag onto an answer. A plain tap opens the answers to tap one (and keyboards work).
   function acts(m, mine, a) {
-    const row = el("div", "post-acts");
-    const mark = (v) => row.querySelectorAll("[data-v]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === v)));
-    ["helped", "meh", "no"].forEach((v) => { const b = button(`alt${v === "helped" ? " mhelped" : ""}`, v[0].toUpperCase() + v.slice(1), () => { mark(v); save(m.ext_id, { helped: v }); }); b.dataset.v = v; row.append(b); });
-    mark(mine.helped || "");
-    row.append(button("alt", "Skip", () => onSkip(a)));
+    const row = el("div", "post-acts react no-swipe"), list = el("div", "mopts"), NAMES = { helped: "Helped", meh: "Meh", no: "No" };
+    const main = el("button", "mreact"); main.type = "button";
+    let start = null, moved = false, wasOpen = false, over = null;
+    const eat = (e) => { e.stopPropagation(); e.preventDefault(); };
+    const outside = (e) => {   // that touch only closes the answers: it must not also pause the video or open the photo
+      if (row.contains(e.target)) return;
+      open(false); e.stopPropagation(); document.addEventListener("click", eat, { capture: true, once: true }); setTimeout(() => document.removeEventListener("click", eat, true), 600);
+    };
+    function open(on) {
+      list.hidden = !on; row.classList.toggle("open", on); main.setAttribute("aria-expanded", String(on)); point(null);
+      if (on) document.addEventListener("pointerdown", outside, true); else document.removeEventListener("pointerdown", outside, true);
+    }
+    function point(b) { if (over) over.classList.remove("over"); over = b; if (b) b.classList.add("over"); }
+    const mark = (v) => {
+      list.querySelectorAll("[data-v]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === v)));
+      main.textContent = NAMES[v] || "React"; main.classList.toggle("chosen", !!NAMES[v]); main.setAttribute("aria-label", NAMES[v] ? `Your answer: ${NAMES[v]}. Change it` : "React: press and drag to an answer");
+    };
+    Object.entries(NAMES).forEach(([v, name]) => { const b = button(v === "helped" ? "mopt mhelped" : "mopt", name, () => { mark(v); save(m.ext_id, { helped: v }); open(false); }); b.dataset.v = v; list.append(b); });
+    list.append(button("mopt", "Skip", () => { open(false); onSkip(a); }));
+    ["pointerdown", "touchstart"].forEach((t) => row.addEventListener(t, (e) => e.stopPropagation(), { passive: true }));   // the card never turns under this finger
+    main.addEventListener("pointerdown", (e) => { wasOpen = !list.hidden; start = { x: e.clientX, y: e.clientY }; moved = false; open(true); try { main.setPointerCapture(e.pointerId); } catch { /* a drag still ends on release */ } });
+    main.addEventListener("pointermove", (e) => {
+      if (!start) return; if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10) moved = true;
+      const hit = document.elementFromPoint(e.clientX, e.clientY), b = hit && hit.closest(".mopt"); point(b && list.contains(b) ? b : null);
+    });
+    main.addEventListener("pointerup", () => { if (!start) return; start = null; if (moved) { const b = over; open(false); if (b) b.click(); } else if (wasOpen) open(false); });
+    main.addEventListener("pointercancel", () => { start = null; open(false); });
+    main.addEventListener("click", (e) => { if (e.detail === 0) open(list.hidden); });   // keyboard and screen readers
+    row.addEventListener("keydown", (e) => { if (e.key === "Escape") { open(false); main.focus(); } });
+    row.append(list, main); open(false); mark(mine.helped || "");
     return row;
   }
 
@@ -133,11 +160,13 @@ export function createMedia({ save, onHide, onSkip, note = () => {} }) {
     const pp = button("mb", "Play", () => (v.paused ? play(true) : pause()), icon("play")), mute = button("mb", "", () => { pref.muted = !pref.muted; apply(); }, icon("muted")),
       cc = button("mb mtext", "Captions", () => { pref.captions = !pref.captions; apply(); }, document.createTextNode("CC")), speed = button("mb mtext", "", () => { pref.speed = SPEEDS[(SPEEDS.indexOf(pref.speed) + 1) % SPEEDS.length]; apply(); }, document.createTextNode("1x")),
       loop = button("mb", "Loop", () => { pref.loop = !pref.loop; apply(); }, icon("loop")), full = button("mb", "Full screen", () => fullscreen(), icon("full"));
-    bar.append(seek, time); row.append(pp, mute, cc, speed, loop, full); wrap.append(view, bar, row); stage.append(wrap);
+    const extra = button("mb mmore", "More controls", () => extra.setAttribute("aria-expanded", String(wrap.classList.toggle("more"))), document.createTextNode("\u22ef")), top = el("div", "mtop");
+    extra.setAttribute("aria-expanded", "false"); top.append(mute, extra);   // sound stays at hand; the rest opens from the dots, so the picture keeps the room
+    bar.append(seek, time); row.append(pp, cc, speed, loop, full); wrap.append(view, top, row, bar); stage.append(wrap);
     let track = null, userPaused = false, loaded = false, pressing = false;
     if (m.captions && Array.isArray(m.captions.cues) && window.VTTCue) {
       track = v.addTextTrack("captions", "Captions", m.captions.lang || "en");
-      for (const [s, e, t] of m.captions.cues) { try { track.addCue(new VTTCue(s, e, t)); } catch { /* one bad line never stops the rest */ } }
+      for (const [s, e, t] of m.captions.cues) { try { const c = new VTTCue(s, e, t); c.snapToLines = false; c.line = 45; c.position = 50; c.size = 90; track.addCue(c); } catch { /* one bad line never stops the rest */ } }
     } else { cc.disabled = true; cc.title = "This video has no captions"; cc.setAttribute("aria-label", "This video has no captions"); }
     const apply = () => {
       v.muted = pref.muted; v.loop = pref.loop; if (!pressing) v.playbackRate = pref.speed; if (track) track.mode = pref.captions ? "showing" : "hidden";
@@ -155,6 +184,7 @@ export function createMedia({ save, onHide, onSkip, note = () => {} }) {
     }
     wrap.addEventListener("fullscreenchange", () => { const on = document.fullscreenElement === wrap; face(full, on ? "exit" : "full", on ? "Leave full screen" : "Full screen"); });
     ["pointerdown", "touchstart"].forEach((t) => wrap.addEventListener(t, (e) => { if (document.fullscreenElement) e.stopPropagation(); }, { passive: true }));   // full screen: a swipe must not turn the card behind it
+    v.addEventListener("loadedmetadata", () => v.classList.toggle("tall", v.videoHeight > v.videoWidth));   // an upright video fills the screen; a wide one is shown whole
     ["play", "playing", "pause", "ended"].forEach((t) => v.addEventListener(t, drawn)); ["timeupdate", "durationchange", "seeked"].forEach((t) => v.addEventListener(t, tick));
     v.addEventListener("error", () => { if (!loaded) return; loaded = false; v.removeAttribute("src"); drawn(); note("media error", m.source); failed(view, navigator.onLine === false ? "No connection. This video needs the internet." : "This video could not be loaded.", () => play(true)); });
     let grab = null;   // a finger on the position bar: when it turns out to be an up or down swipe, the video stays where it was

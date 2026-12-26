@@ -83,3 +83,130 @@ html.reading .mpost .post-meta .badge { white-space: normal; }
   .mpost .post-acts > button { flex: 1 1 auto; min-width: 0; padding: 0 var(--s1); font-size: min(var(--t-base, 16px), 16px); }
   .mctl .mb, .mseek { min-height: 44px; height: 44px; }
 }
+
+/* Almost full screen, like Shorts and Reels: a media card runs edge to edge; article cards keep their margins. */
+body.on-learn .pager { margin-inline: calc(-1 * max(var(--s4), env(safe-area-inset-left))); }
+.pager .track > :not(.mpost) { margin-inline: var(--s4); }
+.pager .track > .post.mpost { position: relative; margin: 0; padding: 0; border-width: 2px 0; border-radius: 0; box-shadow: none; }
+.mpost > .mhead { flex: none; padding: var(--s2) var(--s3) var(--s1); }
+.mpost .mhead .post-meta .info { background: var(--surface); }
+
+/* Our own video files and photos: the picture is the card; the labels sit on its top, the answers down its right side. */
+.pager .track > .post.mpost.full { background: #000; color: #fff; }
+.pager .mpost.full > .slides { position: absolute; inset: 0; gap: 0; }
+.mpost.full .mstage, .mpost.full .mview { border-radius: 0; }
+.mpost.full > .mhead { position: absolute; z-index: 2; left: 0; right: 0; top: 0; padding-bottom: var(--s5); background: linear-gradient(rgba(0,0,0,.82), rgba(0,0,0,.55) 65%, transparent); pointer-events: none; }
+.mpost.full > .mhead button { pointer-events: auto; }
+.mpost.full > .mhead :is(.mtitle, .post-who) { color: #fff; text-shadow: 0 0 4px rgba(0,0,0,.9); }
+.mpost.full > .mhead .badge { background: rgba(0,0,0,.6); color: #fff; }
+.mpost.full .mplayer { background: #000; }
+.mpost.full .mbar, .mpost.full .mctl { padding-inline: var(--s3); }
+.mpost.full .mctl { padding-bottom: var(--s4); }
+.mpost.full .mplayer :is(.mb, .mtime) { color: #fff; }
+.mpost.full .mplayer .mb[aria-pressed="true"] { background: rgba(255,255,255,.24); }
+.mpost.full > .post-acts { position: absolute; z-index: 2; right: var(--s2); bottom: 8.5rem; margin: 0; flex-direction: column; gap: var(--s2); }
+.mpost.full.m-photo > .post-acts { bottom: var(--s5); }
+.mpost.full > .post-acts > button { flex: none; width: 56px; height: 56px; min-height: 0; padding: 0; border-radius: 50%; font-size: 13px; background: rgba(0,0,0,.66); color: #fff; border: 1px solid rgba(255,255,255,.55); box-shadow: none; }
+.mpost.full > .post-acts > button[aria-pressed="true"] { background: #fff; color: #000; }
+.mpost.full.m-photo .mstage .mzoom { right: auto; left: var(--s3); bottom: var(--s5); }
+.mpost.full > .segments { position: absolute; z-index: 2; left: 0; right: 0; bottom: var(--s1); margin: 0; pointer-events: none; }
+.mpost.full > .segments .seg { background: rgba(255,255,255,.35); }
+.mpost.full > .segments .seg.on { background: #fff; }
+/* its second part (source and summary) is an ordinary page again */
+.pager .track > .post.mpost.full[data-slide="1"] { background: var(--surface); color: var(--fg); }
+.mpost.full[data-slide="1"] > .mhead { background: var(--surface); }
+.mpost.full[data-slide="1"] > .mhead :is(.mtitle, .post-who) { color: var(--fg); text-shadow: none; }
+.mpost.full[data-slide="1"] > .mhead .badge { background: var(--soft); color: var(--fg); }
+.mpost.full[data-slide="1"] > .post-acts { display: none; }
+.mpost.full[data-slide="1"] > .segments .seg { background: var(--line); }
+.mpost.full[data-slide="1"] > .segments .seg.on { background: var(--fg); }
+.mpost.full .mabout { box-sizing: border-box; padding: 9.5rem var(--s4) var(--s5); background: var(--surface); color: var(--fg); }
+
+/* YouTube: nothing may sit on its player, so the rows around it are kept thin and it takes the rest. */
+.mpost.tube .mtitle { -webkit-line-clamp: 1; font-size: var(--t-md); }
+.mpost.tube .post-who { display: none; }
+.mpost.tube .post-acts { margin: 0; padding: var(--s1) var(--s3); }
+.mpost.tube > .segments { display: none; }
+.mpost.tube .mstage { justify-content: center; border-radius: 0; }
+.mpost.tube .mtube { border-radius: 0; }
+.mpost.tube .mtube.vertical { height: calc(100% - 2rem); }
+.mpost.tube .mswipe { flex: 0 1 2rem; min-height: 0; }
+.mpost.tube .mswipe > button { display: none; }
+.mpost.tube .mswipe .hint { font-size: var(--t-xs); }
+.mpost.tube .mabout { padding-inline: var(--s4); }
+
+/* Learn is edge to edge, like Shorts: the filter floats on top of the cards, and only the tabs stay below. */
+body.on-learn .topbar { display: none; }
+body.on-learn main { position: relative; padding-inline: 0; padding-bottom: calc(var(--bar) + env(safe-area-inset-bottom, 0px)); }
+body.on-learn .feedbar { position: absolute; z-index: 5; left: var(--s3); right: var(--s3); top: calc(env(safe-area-inset-top, 0px) + var(--s2)); margin: 0; }
+body.on-learn .pager { margin-inline: 0; }
+body.on-learn .pager .pull { top: 4rem; }
+.pager .track > .post:not(.mpost), .pager .track > .feedend { padding-top: 4.5rem; }
+.pager .track > .post.mpost { border-width: 0; }
+.mpost.full .mplayer { position: relative; justify-content: flex-end; }
+.mpost.full .mview { position: absolute; inset: 0; }
+.mpost.full .mview video.tall { object-fit: cover; }
+.mpost.full .mbar, .mpost.full .mctl { position: relative; z-index: 2; }
+.mpost.full .mctl { padding-bottom: var(--s3); background: rgba(0,0,0,.45); }
+.mpost.full .mbar { background: linear-gradient(transparent, rgba(0,0,0,.45)); }
+.mpost.full > .mhead { top: auto; bottom: 7rem; padding: var(--s5) 5.5rem var(--s2) var(--s3); background: linear-gradient(transparent, rgba(0,0,0,.6) 45%); }
+.mpost.full.m-photo > .mhead { bottom: var(--s3); padding-left: 4.5rem; }
+.mpost.full > .post-acts { bottom: 8rem; }
+.mpost.full.m-photo > .post-acts { bottom: var(--s5); }
+.mpost.full.m-photo .mstage .mzoom { bottom: var(--s4); }
+.pager .track > .post.mpost.full[data-slide="1"] > .mhead { top: 3.75rem; bottom: auto; padding: var(--s2) var(--s3); background: var(--surface); }
+.mpost.full .mabout { padding-top: 12rem; }
+.pager .track > .post.mpost.tube { padding-top: 3.75rem; }
+.mpost.tube .mtube.vertical { flex: 1 1 auto; aspect-ratio: auto; width: 100%; height: 100%; }
+.mpost.tube .mtube.vertical ~ .mswipe { display: none; }
+.mpost.tube .post-acts { padding-bottom: var(--s2); }
+html.reading body.on-learn .feedbar { display: none; }
+/* Photos are often diagrams with words in them, so nothing sits on the picture: title under it, answers in a row below. */
+.pager .mpost.full.m-photo > .slides { bottom: 4.5rem; }
+.mpost.full.m-photo .mimg { box-sizing: border-box; padding: 4rem 0 7.5rem; }
+.mpost.full.m-photo > .mhead { bottom: 4.5rem; padding-left: var(--s3); padding-right: 4.5rem; }
+.mpost.full.m-photo .mstage .mzoom { left: auto; right: var(--s3); bottom: var(--s4); }
+.mpost.full.m-photo > .post-acts { right: var(--s3); left: var(--s3); bottom: var(--s3); flex-direction: row; }
+.mpost.full.m-photo > .post-acts > button { flex: 1 1 0; width: auto; height: var(--tap); border-radius: 999px; }
+.mpost.full.m-photo[data-slide="1"] > .slides { bottom: 0; }
+@media (max-height: 700px) { .mpost.full.m-video > .post-acts > button { width: 48px; height: 48px; } .mpost.full.m-video > .post-acts { gap: var(--s1); } }
+
+/* The least possible around the picture: title and label in two short lines, one answer button in the corner, controls behind the dots. */
+body.on-learn .mchips .mchip { min-height: 36px; }
+.mpost > .post-acts.react, .pager .mpost.full.m-photo > .post-acts.react, .mpost.full > .post-acts.react, .mpost.tube > .post-acts.react { position: absolute; z-index: 6; left: auto; right: var(--s2); bottom: var(--s2); margin: 0; padding: 0; display: flex; flex-direction: column; align-items: flex-end; gap: var(--s2); touch-action: none; }
+.post-acts.react button { flex: none; height: auto; min-height: var(--tap); border-radius: 999px; background: rgba(0,0,0,.72); color: #fff; border: 1px solid rgba(255,255,255,.6); box-shadow: none; }
+.mpost .post-acts.react .mreact { width: 56px; height: 56px; padding: 0; font-size: 13px; touch-action: none; }
+.mpost .post-acts.react .mreact.chosen { background: #fff; color: #000; }
+.mopts { display: flex; flex-direction: column; align-items: flex-end; gap: var(--s2); }
+.mopts[hidden] { display: none; }
+.mpost .post-acts.react .mopt { width: 108px; font-size: 15px; }
+.mpost .post-acts.react .mopt.over, .mpost .post-acts.react .mopt[aria-pressed="true"] { background: #fff; color: #000; transform: scale(1.08); }
+.mpost .mhead { display: flex; flex-direction: column; }
+.mpost .mhead .mtitle { -webkit-line-clamp: 1; font-size: var(--t-md); order: 0; margin: 0 0 2px; }
+.mpost .mhead .post-meta { order: 1; }
+.mpost .mhead .post-slot, .mpost .mhead .post-who { display: none; }
+.mpost .mhead .post-meta .badge { font-size: 12px; white-space: normal; }
+.mpost .mhead .post-meta .info { margin-left: 0; }
+.mpost > .segments, .pager .mpost > .segments { display: none; }
+.pager .mpost.full.m-photo > .slides { bottom: 0; }
+.mpost.full.m-photo .mimg { padding: 3.5rem 0 5.5rem; }
+.mpost.full.m-video > .mhead { bottom: 2.75rem; padding: var(--s4) 5rem var(--s1) var(--s3); }
+.mpost.full.m-photo > .mhead { bottom: 0; padding: var(--s4) 5rem var(--s2) var(--s3); }
+.mpost.full.m-video > .post-acts.react { bottom: 3rem; }
+.mpost.full.m-photo .mstage .mzoom { left: auto; right: var(--s3); top: 3.75rem; bottom: auto; }
+.mtop { position: absolute; z-index: 3; right: var(--s2); top: 3.75rem; display: flex; flex-direction: column; gap: var(--s2); }
+.mtop .mb { background: rgba(0,0,0,.6); color: #fff; }
+.mpost.full .mbar { padding: 0 var(--s3); height: 2.75rem; }
+.mpost.full .mctl { display: none; }
+.mpost.full .mplayer.more .mctl, .mpost.full .mplayer:fullscreen .mctl { display: flex; margin-bottom: 8rem; padding: 0 5rem 0 var(--s2); }
+.mpost.full .mplayer:fullscreen .mctl { margin-bottom: 0; padding-right: var(--s2); }
+.pager .track > .post.mpost.tube { padding-bottom: 0; }
+.mpost.tube > .slides { order: 1; }
+.mpost.tube > .mhead { order: 2; padding: var(--s1) 5rem var(--s1) var(--s3); min-height: 3.75rem; justify-content: center; }
+.mpost.tube .mhead .mtitle { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.mpost.tube > .post-acts.react { bottom: 2px; }
+.mpost.tube .mswipe { display: none; }
+.mpost.tube .mtube.vertical { height: 100%; }
+.mpost.full[data-slide="1"] > .post-acts.react { display: none; }
+.mpost.tube[data-slide="1"] > .mhead { display: none; }
+.mpost.full.m-video[data-slide="1"] > .mhead, .mpost.full.m-photo[data-slide="1"] > .mhead { bottom: auto; }
