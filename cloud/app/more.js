@@ -5,7 +5,7 @@ import { ago, listRows } from "./views.js";
 import * as outbox from "./outbox.js";
 
 export const MORE_LABELS = { "episode.confirm": "Review: confirm", "episode.reject": "Review: reject", "model.quotas": "Learn card mix", "model.reset": "Reset learned preferences" };
-export const LINKS = [["review", "#/review", "Review queue"], ["privacy", "#/privacy", "Privacy ledger"], ["model", "#/model", "My model"]];
+export const LINKS = [["review", "#/review", "Review queue"], ["privacy", "#/privacy", "Privacy ledger"], ["model", "#/model", "Learn preferences"]];
 let resetAsking = false;   // the two-tap Reset confirm survives the redraw a sync causes
 const WAITING = "Waiting for the laptop's first update. Open Needful on the laptop with the cloud switched on.";
 
@@ -122,7 +122,7 @@ export async function drawPrivacy(out, ctx) {
 
 export async function drawModel(out, ctx) {
   const { el, btn, store, queue, engine, syncSoon, render } = ctx;
-  out.append(el("h1", null, "My model"));
+  out.append(el("h1", null, "Learn preferences"));
   const local = { quotas: await store.get("more:quotas"), reset: await store.get("more:reset") }, v = modelView(await engine.snap("snap-model"), local);
   if (v.state === "waiting") { out.append(el("p", null, v.message)); return; }
   out.append(el("h2", null, "How many Learn cards of each kind"));

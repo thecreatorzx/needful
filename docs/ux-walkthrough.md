@@ -24,7 +24,7 @@ sync could run. This is a bench state, not a UI result, but see defect 13.
 ### Phone app (hash routes)
 - Shell: a 48 px top bar holding only the sync chip (links to Status; says Synced, "N waiting to send", Offline,
   Cloud unreachable, Token refused, Not set up). Bottom bar 56 px high: Do, Learn, Journal, More, plus the round
-  theme button. More opens a menu above the bar: Week, Timeline, Status, Review queue, Privacy ledger, My model,
+  theme button. More opens a menu above the bar: Week, Timeline, Review queue, Setup and About me, Learn preferences, Appearance, Status, Privacy ledger,
   Setup and About me. The More tab lights up on those pages; the menu closes on every page change.
 - First run ("Set up this phone"): tab bar hidden, fields Owner token, Passphrase (both with Show/Hide) and optional
   Laptop address, one "Set up" button. A wrong token gives "The token was not accepted."
@@ -57,7 +57,7 @@ sync could run. This is a bench state, not a UI result, but see defect 13.
 - Banner "Finish setup" on top of pages.
 - / (Do): "0 of 2 answered today", action cards with Done / Not now / Not relevant, weekly summary line and link.
 - /learn: day line, Snap / Flow view toggle, the same posts and quiz as the phone.
-- /journal: day strip with "has an entry", Other day, text box, counter, "Save and extract", Clear. Unsaved text plus
+- /journal: day strip with "has an entry", Other day, text box, counter, "Save and analyse", Clear. Unsaved text plus
   a strip click gives a confirm dialog.
 - /week (bars, Details fold, rating form with Save buttons), /timeline (strip, Show), /status (Appearance, Check
   system, Sync phone data now, Connections), /about (six summaries with Edit), /setup?step=1..6 (progress "n of 6",

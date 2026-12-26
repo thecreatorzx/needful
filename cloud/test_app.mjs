@@ -551,3 +551,26 @@ test("random cards read on through the library until there are 10 unseen ones, t
   const other = new MemoryStore(); await other.set("ldirect_seen", items.slice(0, 60).map((x) => x.url));
   assert.equal((await directCards(other, paged, { today: D, rng: () => 0 })).added.filter((x) => !x.reshow).length, 10);
 });
+
+test("a queued card with the link of one a refresh already removed is not loaded again: a refresh never ends with no cards", async () => {
+  const store = new MemoryStore(), sent = [], queue = mkq(store, sent);
+  const card = (i, reserve) => ({ pick_id: i, url: `https://a.example/${i}`, state: "open", slides: [], ...(reserve ? { reserve: true } : {}) });
+  const head = rec({ date: D, chunks: 1, batch_size: 2, posts: [card(1), card(2), card(3, true), card(4, true), card(5, true), card(6, true)] });
+  await store.set("ldropped", { date: D, urls: ["https://a.example/3", "https://a.example/4"] });   // shown earlier as random cards, then refreshed away
+  const view = async () => learnView({ snap: head, today: D, revealed: await store.get("lrev"), direct: await store.get("ldirect"), dropped: await store.get("ldropped") });
+  const r = await refreshCards(store, queue, await view());
+  assert.equal(r.revealed, 2);
+  assert.deepEqual((await view()).posts.map((p) => p.pick_id), [5, 6]);
+});
+
+test("a random card the laptop then lists as queued stays on screen, before and after the phone drops its own copy", () => {
+  const card = (i, reserve) => ({ pick_id: i, url: `https://a.example/${i}`, state: "open", slides: [], ...(reserve ? { reserve: true } : {}) });
+  const head = rec({ date: D, chunks: 1, batch_size: 2, posts: [card(1), card(5, true), card(6, true)] });
+  const mine = { pick_id: null, url: "https://a.example/5", direct: true, state: "open", slides: [] };
+  const dropped = { date: D, urls: ["https://a.example/1"] };   // everything else was refreshed away
+  let v = learnView({ snap: head, today: D, direct: { date: D, posts: [mine] }, dropped });
+  assert.deepEqual(v.posts.map((p) => p.pick_id), [5]);
+  assert.deepEqual(v.hidden.map((p) => p.pick_id), [6]);
+  v = learnView({ snap: head, today: D, revealed: { date: D, through: 0, ids: v.adopted.map((a) => a.pick_id) }, dropped });   // the local copy is gone now
+  assert.deepEqual(v.posts.map((p) => p.pick_id), [5]);
+});

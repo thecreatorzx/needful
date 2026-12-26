@@ -21,16 +21,20 @@
   <a href="/" {% if p == '/' %}aria-current="page"{% endif %}>Do</a>
   <a href="/learn" {% if p == '/learn' %}aria-current="page"{% endif %}>Learn</a>
   <a href="/journal{{ d }}" {% if p == '/journal' %}aria-current="page"{% endif %}>Journal</a>
-  <details class="more" {% if p == '/week' or p == '/timeline' or p == '/review' or p == '/privacy' or p == '/model' or p.startswith('/status') or p.startswith('/about') or p.startswith('/setup') %}data-active{% endif %}><summary>More</summary>
+  <details class="more" {% if review_count() %}data-waiting{% endif %} {% if p == '/week' or p == '/timeline' or p == '/review' or p == '/privacy' or p == '/model' or p == '/appearance' or p.startswith('/status') or p.startswith('/about') or p.startswith('/setup') %}data-active{% endif %}><summary>More</summary>
     <div class="menu">
+      <p class="menu-head">Your time</p>
       <a href="/week" {% if p == '/week' %}aria-current="page"{% endif %}>Week</a>
       <a href="/timeline{{ d }}" {% if p == '/timeline' %}aria-current="page"{% endif %}>Timeline</a>
-      <a href="/status" {% if p.startswith('/status') %}aria-current="page"{% endif %}>Status</a>
-      <a href="/review" {% if p == '/review' %}aria-current="page"{% endif %}>Review queue</a>
-      <a href="/privacy" {% if p == '/privacy' %}aria-current="page"{% endif %}>Privacy ledger</a>
-      <a href="/model" {% if p == '/model' %}aria-current="page"{% endif %}>My model</a>
-      <a href="/status#appearance">Appearance</a>
+      {% set rc = review_count() %}
+      <a href="/review" {% if p == '/review' %}aria-current="page"{% endif %}>Review queue{% if rc %} ({{ rc }}){% endif %}</a>
+      <p class="menu-head">Preferences</p>
       <a href="/about" {% if p.startswith('/about') or p.startswith('/setup') %}aria-current="page"{% endif %}>Setup and About me</a>
+      <a href="/model" {% if p == '/model' %}aria-current="page"{% endif %}>Learn preferences</a>
+      <a href="/appearance" {% if p == '/appearance' %}aria-current="page"{% endif %}>Appearance</a>
+      <p class="menu-head">System</p>
+      <a href="/status" {% if p.startswith('/status') %}aria-current="page"{% endif %}>Status</a>
+      <a href="/privacy" {% if p == '/privacy' %}aria-current="page"{% endif %}>Privacy ledger</a>
     </div>
   </details>
   <button type="button" id="theme-btn" class="theme-btn" aria-label="Theme: auto, follows your device. Tap for light.">

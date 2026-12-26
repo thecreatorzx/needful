@@ -185,6 +185,7 @@ function postEl(post, posts, i, actions) {
   const segs = bar.children;
   const mark = () => {
     const w = track.clientWidth || 1, idx = Math.round(track.scrollLeft / w);
+    if (track.clientWidth) a.dataset.slide = String(idx);
     [...segs].forEach((s, k) => s.classList.toggle("on", k <= idx));
   };
   track.addEventListener("scroll", mark, { passive: true });

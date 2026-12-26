@@ -18,7 +18,7 @@ export const HELP = {
   timeline: { title: "About Timeline", text: [
     "One day, in order: what your journal and your devices say you did, with the length of each item.",
     "Pick a day at the top. Items without a clock time are listed under their own heading."] },
-  status: { title: "About Status and help", text: [
+  status: { title: "About Status", text: [
     "Needful has three parts that must talk to each other: this phone, your cloud copy, and your laptop. This page shows whether they do.",
     "The sentence at the top says that everything works, or what to fix first. Sync now does everything in one go: it swaps data with your cloud, asks the laptop to import this phone\u2019s newest app-time data and to run its system check, then lists below which parts were done and which were not.",
     "The phone log records what happened on this phone (no journal text, no passwords). If something looks wrong, tap Copy log and send it."] },
@@ -37,7 +37,7 @@ export const HELP = {
     "To fill Learn, the laptop visits public websites from a fixed list. Those requests never contain anything from your journal, tracker or profile.",
     "When this phone asks the cloud for new commands or library items, it sends only a position number, nothing about you.",
     "The word suggestions on the phone are learned from your saved journal entries and kept only in the phone's own storage. They are never sent, synced or written to the log."] },
-  model: { title: "About My model", text: [
+  model: { title: "About Learn preferences", text: [
     "This page controls how Learn picks cards for you, and shows what Needful has learned from your taps."] },
   appearance: { title: "About Appearance", text: [
     "Change how the app looks and feels on this device: theme, style (Teal, Orange or Spider-Man), text size, spacing, motion, the page the app opens on, swiping between pages, word suggestions and vibration.",

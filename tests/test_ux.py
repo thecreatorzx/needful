@@ -69,7 +69,7 @@ def test_text_size_and_sidebar_contracts_between_theme_js_and_the_stylesheet():
         assert f"html[data-size={size}]" in css and f'"{size}"' in js   # the script sets exactly what the stylesheet reads
     assert "@media (min-width: 1000px)" in css and "::view-transition-old(root)" in css
     assert "mountAppearance" in (ROOT / "cloud/app/app.js").read_text(encoding="utf-8")
-    assert "mountAppearance" in (ROOT / "src/needful/api/web/templates/status.html").read_text(encoding="utf-8")
+    assert "mountAppearance" in (ROOT / "src/needful/api/web/templates/appearance.html").read_text(encoding="utf-8")
 
 
 def test_week_template_draws_the_bars_before_the_table_fold_and_the_page_has_the_fold(tmp_path):
@@ -126,7 +126,7 @@ def test_static_files_are_always_revalidated_so_new_pages_never_meet_an_old_styl
 
 def test_appearance_is_reachable_from_the_more_menu_on_both_devices(tmp_path):
     s, app, c = make(tmp_path)
-    assert 'href="/status#appearance">Appearance</a>' in c.get("/").text
+    assert 'href="/appearance" >Appearance</a>' in c.get("/").text
     assert 'data-tab="appearance"' in (ROOT / "cloud/app/index.html").read_text(encoding="utf-8")
     assert "viewAppearance" in (ROOT / "cloud/app/app.js").read_text(encoding="utf-8")
 

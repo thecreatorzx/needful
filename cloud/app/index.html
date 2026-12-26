@@ -14,6 +14,14 @@
 <link rel="stylesheet" href="/app.css">
 </head>
 <body>
+<div id="intro" class="intro" aria-hidden="true">
+  <svg viewBox="0 0 192 192" width="168" height="168" focusable="false">
+    <path class="intro-n" d="M56 38h18l45 56V38h18v84h-17L74 66v56H56z"/>
+    <path class="intro-rest" d="M60 148h72"/>
+    <path class="intro-fill" d="M60 148h52"/>
+    <g class="intro-knob"><circle cx="112" cy="148" r="10"/><circle class="intro-dot" cx="112" cy="148" r="3.5"/></g>
+  </svg>
+</div>
 <div class="topbar"><a id="chip" class="chip" href="#/status" data-state="wait"><span id="chip-text" aria-live="polite">Checking…</span></a></div>
 <nav class="tabs" id="tabs" aria-label="Main">
   <a href="#/do" data-tab="do">Do</a>
@@ -21,14 +29,17 @@
   <a href="#/journal" data-tab="journal">Journal</a>
   <details class="more" id="more"><summary aria-label="More pages">More</summary>
     <div class="menu">
+      <p class="menu-head">Your time</p>
       <a href="#/week" data-tab="week">Week</a>
       <a href="#/timeline" data-tab="timeline">Timeline</a>
-      <a href="#/status" data-tab="status">Status</a>
       <a href="#/review" data-tab="review">Review queue</a>
-      <a href="#/privacy" data-tab="privacy">Privacy ledger</a>
-      <a href="#/model" data-tab="model">My model</a>
-      <a href="#/appearance" data-tab="appearance">Appearance</a>
+      <p class="menu-head">Preferences</p>
       <a href="#/about" data-tab="about">Setup and About me</a>
+      <a href="#/model" data-tab="model">Learn preferences</a>
+      <a href="#/appearance" data-tab="appearance">Appearance</a>
+      <p class="menu-head">System</p>
+      <a href="#/status" data-tab="status">Status</a>
+      <a href="#/privacy" data-tab="privacy">Privacy ledger</a>
     </div>
   </details>
   <button type="button" id="theme-btn" class="theme-btn" aria-label="Theme: auto, follows your device. Tap for light.">

@@ -72,6 +72,8 @@ h1 + p:last-child, .empty { color: var(--muted); }   /* empty and waiting states
   border-radius: var(--r); box-shadow: var(--shadow); padding: var(--s1); }
 .tabs .more .menu a { display: flex; justify-content: flex-start; min-height: var(--tap); padding: 0 var(--s3); border-radius: var(--r-sm); font-size: var(--t-md); box-shadow: none; }
 .tabs .more .menu a[aria-current="page"] { background: var(--accent-soft); box-shadow: none; }
+.tabs .more .menu-head { margin: var(--s2) var(--s3) 0; font-size: var(--t-xs); font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.tabs .more[data-waiting] > summary::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 3px; border-radius: 50%; background: var(--accent); vertical-align: super; }
 @media (min-width: 720px) {   /* laptop: tabs go to the top and stay there */
   html { scroll-padding: 56px 0 0; }
   body { padding-bottom: 0; }
@@ -885,15 +887,49 @@ progress.pluck { animation: nf-pluck .24s var(--spring); }
 :root[data-fx=calm] .swipe-web, :root[data-motion=reduce] .swipe-web { display: none; }
 
 /* Full-screen reading (feed.js bindZoom) */
-.zoom-close { position: fixed; z-index: 60; top: calc(env(safe-area-inset-top, 0px) + var(--s2)); right: var(--s2); width: 44px; min-height: 44px; padding: 0; border-radius: 50%; background: var(--surface); }
+.zoom-close { position: fixed; z-index: 60; top: calc(env(safe-area-inset-top, 0px) + var(--s3)); right: var(--s2); width: 44px; min-height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); font-size: 1.25rem; }
 html.reading .tabs, html.reading .topbar, html.reading .banner, html.reading .feedbar, html.reading .skip { display: none !important; }
 html.reading .post .expand { display: none; }
-html.reading .post .post-meta { padding-right: 48px; }
-html.reading .post .post-title { font-size: 1.5rem; }
-html.reading .post .post-acts button { min-height: 40px; }
-html.reading .feed:not([data-view="pager"]) .post.zoomed { position: fixed; inset: 0; z-index: 50; margin: 0; border-radius: 0; overflow-y: auto; overscroll-behavior: contain; background: var(--surface); font-size: 1.2rem; padding: var(--s5) max(var(--s4), calc((100% - 44rem) / 2)); }
+/* a page to read, not a bigger card: no box, progress on top, a large title, a narrow column, quiet answers at the foot */
+html.reading body.on-learn, html.reading body.on-learn .pager, html.reading .pager .track > .post { background: var(--surface); }
+html.reading .pager .track > .post, html.reading .feed .post.zoomed { display: flex; flex-direction: column; border: 0; border-radius: 0; box-shadow: none; padding-inline: max(var(--s5), calc((100% - 38rem) / 2)); animation: nf-read .18s ease-out; }
+html.reading .post .segments { order: -3; justify-content: stretch; margin: 0 48px var(--s4) 0; gap: 4px; }
+html.reading .post .segments .seg { flex: 1; height: 3px; }
+html.reading .post .post-meta { order: -2; gap: var(--s3); }
+html.reading .post .post-meta .post-slot { padding: 0; background: none; text-transform: uppercase; letter-spacing: .08em; }
+html.reading .post .post-meta .badge { border: 0; background: none; padding: 0; color: var(--muted); }
+html.reading .post .post-meta .info { border: 0; background: transparent; }
+html.reading .post .post-who { order: -1; }
+html.reading .post .post-title { font-size: 1.85rem; line-height: 1.18; margin: var(--s4) 0; padding-bottom: var(--s4); border-bottom: 1px solid var(--line); text-wrap: balance; }
+html.reading .post .slide .body { line-height: 1.75; }
+html.reading .post .slides { flex: 1 1 auto; }
+html.reading .post .post-acts { margin-top: var(--s3); padding-top: var(--s3); border-top: 1px solid var(--line); }
+html.reading .post .post-acts button { min-height: 40px; background: transparent; border: 0; color: var(--muted); }
+html.reading .post .post-acts button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+@keyframes nf-read { from { opacity: 0; transform: translateY(12px); } }
+@media (prefers-reduced-motion: reduce) { html.reading .post { animation: none !important; } }
+html.reading .feed:not([data-view="pager"]) .post.zoomed { position: fixed; inset: 0; z-index: 50; margin: 0; border-radius: 0; overflow-y: auto; overscroll-behavior: contain; background: var(--surface); font-size: 1.2rem; padding-block: var(--s5); }
 html.reading:has(.feed:not([data-view="pager"])) { overflow: hidden; }
 @media (max-width: 719px) {
-  html.reading body.on-learn main { padding: calc(env(safe-area-inset-top, 0px) + var(--s1)) var(--s1) calc(env(safe-area-inset-bottom, 0px) + var(--s1)); }
+  html.reading body.on-learn main { padding: calc(env(safe-area-inset-top, 0px) + var(--s2)) 0 calc(env(safe-area-inset-bottom, 0px) + var(--s1)); }
 }
 @media (min-width: 720px) { html.reading .feed[data-view="pager"] .post { font-size: 1.2rem; } }
+
+/* The opening (phone, installed app, once per launch): the icon carries on from the system splash, its slider runs, and the screen opens from the knob.
+   CSS alone ends it, so it can never stay in the way; a tap ends it at once. */
+.intro { display: none; }
+@property --intro-hole { syntax: "<length>"; inherits: false; initial-value: 0px; }
+html[data-intro] .intro { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; background: #1f6f66;
+  -webkit-mask-image: radial-gradient(circle at 54% 62%, transparent calc(var(--intro-hole) - 1px), #000 var(--intro-hole)); mask-image: radial-gradient(circle at 54% 62%, transparent calc(var(--intro-hole) - 1px), #000 var(--intro-hole));
+  animation: intro-open .34s .42s cubic-bezier(.5, 0, .8, .4) forwards; }
+.intro path { fill: none; stroke-linecap: round; stroke-width: 9; }
+.intro .intro-n { fill: #f3f4f1; animation: intro-n .42s cubic-bezier(.2, .8, .2, 1.2) both; }
+.intro .intro-rest { stroke: #f3f4f1; opacity: .35; }
+.intro .intro-fill { stroke: #f3f4f1; stroke-dasharray: 52 60; animation: intro-fill .4s cubic-bezier(.3, .7, .2, 1) both; }
+.intro .intro-knob { fill: #f3f4f1; animation: intro-knob .4s cubic-bezier(.3, .7, .2, 1) both; }
+.intro .intro-dot { fill: #1f6f66; }
+@keyframes intro-n { from { transform: translateY(6px); } }
+@keyframes intro-fill { from { stroke-dashoffset: 52; } }
+@keyframes intro-knob { from { transform: translateX(-52px); } }
+@keyframes intro-open { to { --intro-hole: 150vmax; opacity: 0; visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) { html[data-intro] .intro { display: none; } }

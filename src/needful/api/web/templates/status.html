@@ -1,13 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Status{% endblock %}
 {% block body %}
-<h1>Status and help</h1>
+<h1>Status</h1>
 {% if where is defined and where %}<p class="lead">{{ where }}</p>{% endif %}
-<div class="appearance" id="appearance"></div>
-<script>if (window.NeedfulTheme) window.NeedfulTheme.mountAppearance(document.getElementById("appearance"));</script>
-<p class="hint">Needful {{ release }}</p>
-<p>Checks the app, jobs, Ollama, ActivityWatch and the synced phone data. It never runs the model, so it is quick and does not heat the laptop.
-  Output has counts and error types only.</p>
 <form method="post" action="/status/sync-phone" style="display:inline" class="job"><button>Sync and check now</button></form>
 <p class="hint">One button does everything: imports the newest app-time data the phone has delivered, re-reads ActivityWatch, then runs the checks below. The phone's "Sync now" asks for the same.</p>
 <p id="live" class="muted" aria-live="polite" role="status"></p>
@@ -41,9 +36,9 @@
   window.addEventListener("pageshow", function () { buttons.forEach(function (b) { b.disabled = false; }); live.textContent = ""; });
 })();
 </script>
-<p><a href="/review">Review queue</a> · <a href="/privacy">Privacy ledger</a> · <a href="/model">My model</a></p>
 {% if links %}<h2>Connections</h2>
 <table class="status">{% for l in links %}<tr class="{{ {'ok': 'pass', 'warn': 'warn', 'bad': 'fail'}.get(l.state, 'info') }}"><td class="lvl">{{ {'ok': 'OK', 'warn': 'CHECK', 'bad': 'PROBLEM'}.get(l.state, '?') }}</td><td>{{ l.name }}</td><td>{{ l.text }}{% if l.fix and l.state != 'ok' %}. {{ l.fix }}{% endif %}</td></tr>{% endfor %}</table>{% endif %}
+<p class="hint">The check covers the app, jobs, Ollama, ActivityWatch and the synced phone data. It never runs the model, so it is quick and does not heat the laptop. Its output has counts and error types only.</p>
 <p class="muted">After copying the phone's ActivityWatch folder to the laptop, press "Sync and check now": it imports the file, re-reads
   the last 14 days and re-places the journal. It can take a minute.</p>
 {% if held %}<p><strong>Another run is already working</strong> (started {{ held[1] }} s ago{% if held[0] %}, process {{ held[0] }}{% endif %}):
@@ -64,4 +59,5 @@
 <p class="count">Last check on this device: <span id="last">never</span></p>
 <script>try { var t = localStorage.getItem('needful.lastCheck'); if (t) document.getElementById('last').textContent = new Date(t).toLocaleString(); } catch (e) {}</script>
 {% endif %}
+<p class="hint">Needful {{ release }}</p>
 {% endblock %}

@@ -21,7 +21,7 @@ await p.goto(phone); await p.waitForSelector("form"); await p.fill("input[name=t
 const go = async (r) => { await p.evaluate((x) => { location.hash = x; }, r); await p.waitForTimeout(1500); };
 for (const theme of ["light", "dark"]) {
   await setTheme(p, theme);
-  for (const [name, route] of [["Do", "#/do"], ["Learn (first card)", "#/learn"], ["Journal", "#/journal"], ["Week", "#/week"], ["Timeline", "#/timeline"], ["Status and help", "#/status"], ["Review queue", "#/review"], ["Privacy ledger", "#/privacy"], ["My model", "#/model"], ["Appearance", "#/appearance"], ["Setup and About me", "#/about"],
+  for (const [name, route] of [["Do", "#/do"], ["Learn (first card)", "#/learn"], ["Journal", "#/journal"], ["Week", "#/week"], ["Timeline", "#/timeline"], ["Status", "#/status"], ["Review queue", "#/review"], ["Privacy ledger", "#/privacy"], ["My model", "#/model"], ["Appearance", "#/appearance"], ["Setup and About me", "#/about"],
     ["Setup step 1 areas", "#/about?step=1"], ["Setup step 2 per area", "#/about?step=2"], ["Setup step 3 routine", "#/about?step=3"], ["Setup step 4 topics", "#/about?step=4"], ["Setup step 5 goal", "#/about?step=5"], ["Setup step 6 devices", "#/about?step=6"]]) {
     await go(route); await snap(p, name, theme, !name.startsWith("Learn"));
   }

@@ -137,7 +137,7 @@ def test_saving_again_replaces_the_day_and_the_page_asks_first():
     c = TestClient(app, base_url="http://127.0.0.1:8765")
     h = {"origin": "http://127.0.0.1:8765"}
     first = c.get("/journal?date=2026-12-06").text
-    assert "Save and extract" in first and "REPLACE" in first and "window.confirm" in first
+    assert "Save and analyse" in first and "REPLACE" in first and "window.confirm" in first
     c.post("/journal", data={"date": "2026-12-06", "text": "first idea"}, headers=h)
     page = c.get("/journal?date=2026-12-06").text
     assert "Replace and re-analyse" in page and '"2026-12-06": "2026-12-06 21:00"' in page  # the saved day the popup reads
@@ -210,7 +210,7 @@ def test_each_day_opens_with_its_own_journal_and_breakdown_and_the_date_field_na
     a, b, none = (c.get(f"/journal?date=2026-12-0{d}").text for d in (5, 6, 4))
     assert "alpha text" in a and "alpha idea" in a and "beta text" not in a and "beta idea" not in a
     assert "beta text" in b and "beta idea" in b and "alpha text" not in b and "alpha idea" not in b
-    assert "alpha" not in none and "beta" not in none and "Save and extract" in none  # a day with no entry opens empty
+    assert "alpha" not in none and "beta" not in none and "Save and analyse" in none  # a day with no entry opens empty
     assert 'dateEl.addEventListener("change"' in a and '/journal?date=' in a  # picking a day opens it
     # the date is locked while a day is analysed, and every progress check is about the submitted day
     assert "dateEl.readOnly = on" in a and "dateEl.value = curDay" in a and "var day = curDay;" in a
