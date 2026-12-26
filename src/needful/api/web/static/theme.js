@@ -6,13 +6,15 @@
   var root = document.documentElement, redraws = [];
   function read() { try { var v = localStorage.getItem(KEY); return ORDER.indexOf(v) < 0 ? "auto" : v; } catch (e) { return "auto"; } }
   var SBAR = { light: "#f3f2f6", dark: "#0b1030" };   // the Spider-Man style has its own page colours: the browser bar follows them
+  var introBar = false, INTRO_BG = "#1c6a5e";   // same colour as background_color in the phone's manifest
   function bar(mode) {   // the two metas carry a media query so Auto follows the system by itself; a manual choice overrides both
     var metas = document.querySelectorAll('meta[name="theme-color"]'), spidey = root.getAttribute("data-style") === "spidey", pal = spidey ? SBAR : BAR;
     for (var i = 0; i < metas.length; i++) {
       var m = metas[i];
       if (!m.hasAttribute("data-media")) m.setAttribute("data-media", m.getAttribute("media") || "");
       if (!m.hasAttribute("data-color")) m.setAttribute("data-color", m.getAttribute("content") || "");
-      if (mode === "auto") { m.setAttribute("content", spidey ? (/dark/.test(m.getAttribute("data-media")) ? pal.dark : pal.light) : m.getAttribute("data-color")); if (m.getAttribute("data-media")) m.setAttribute("media", m.getAttribute("data-media")); }
+      if (introBar) m.setAttribute("content", INTRO_BG);   // the opening covers the page: the phone's status bar takes its colour
+      else if (mode === "auto") { m.setAttribute("content", spidey ? (/dark/.test(m.getAttribute("data-media")) ? pal.dark : pal.light) : m.getAttribute("data-color")); if (m.getAttribute("data-media")) m.setAttribute("media", m.getAttribute("data-media")); }
       else { m.setAttribute("content", pal[mode]); m.removeAttribute("media"); }
     }
   }
@@ -299,15 +301,34 @@
     setTimeout(crawl, 90000);
     window.__needfulCrawlForTest = spawnCrawler;
   })();
-  window.NeedfulTheme = { fx: fx, get: read, set: set, cycle: function () { var m = ORDER[(ORDER.indexOf(read()) + 1) % 3]; set(m); say(m); },
+  window.NeedfulTheme = { playIntro: playIntro, fx: fx, get: read, set: set, cycle: function () { var m = ORDER[(ORDER.indexOf(read()) + 1) % 3]; set(m); say(m); },
     getSize: readSize, setSize: setSize, buzz: buzz, haptic: haptic, face: eyes, milestone: function () { sfx("sting"); burst("THWACK!", "ok"); eyes("excited"); }, getOpt: function (k) { return readOpt(k, { start: START, motion: MOTION, density: DENSITY, swipe: SWIPE, predict: PREDICT, style: STYLES, sound: SOUND, fx: FX }[k]); }, mountAppearance: mountAppearance };
   applySize(readSize());
   applyOpts();
   apply(read());
-  try {   // the opening (phone only, #intro in its page): once per launch of the installed app, never with reduced motion or Calm
+  // The opening (phone only: #intro is in its page). Plays each time the installed app is started, not on a reload; Appearance can replay it.
+  // Timers end it, not the CSS animations, so it can never stay over the app: not with motion off, not when app.js fails.
+  var introRun = 0, introTimer = 0;
+  function introStill() { try { return window.matchMedia("(prefers-reduced-motion: reduce)").matches || readOpt("motion", MOTION) === "reduce" || readOpt("fx", FX) === "calm"; } catch (e) { return true; } }
+  function introPage() { if (introBar) { introBar = false; bar(read()); } }   // the status bar goes back to the page's colour
+  function introEnd() { introRun++; window.clearTimeout(introTimer); root.removeAttribute("data-intro"); var el = document.getElementById("intro"); if (el) el.classList.remove("go"); introPage(); }
+  function introBegin() { root.setAttribute("data-intro", introStill() ? "still" : "play"); introBar = true; bar(read()); introTimer = window.setTimeout(introEnd, 5000); }
+  function introStart(hold) {   // hold: the still first frame, while the system's start screen fades away over it
+    var el = document.getElementById("intro"), run = introRun; if (!root.hasAttribute("data-intro")) return;
+    if (!el) { introEnd(); return; }
+    if (!el.__wired) { el.__wired = true; el.addEventListener("click", introEnd); el.addEventListener("animationstart", function (e) { if (e.animationName === "intro-open") introPage(); }); }
+    window.requestAnimationFrame(function () { window.requestAnimationFrame(function () { window.setTimeout(function () {
+      if (run !== introRun) return;   // tapped away meanwhile
+      el.classList.add("go"); window.clearTimeout(introTimer); introTimer = window.setTimeout(introEnd, root.getAttribute("data-intro") === "still" ? 1120 : 1740);
+    }, hold); }); });
+  }
+  function playIntro() { introEnd(); introBegin(); introStart(150); }
+  try {
     var installed = window.navigator.standalone || window.matchMedia("(display-mode: standalone)").matches;
-    if (installed && !window.sessionStorage.getItem("needful.intro") && !window.matchMedia("(prefers-reduced-motion: reduce)").matches && readOpt("motion", MOTION) !== "reduce" && readOpt("fx", FX) !== "calm") {
-      window.sessionStorage.setItem("needful.intro", "1"); root.setAttribute("data-intro", "");
+    var nav = window.performance.getEntriesByType("navigation")[0];   // Android bringing back a closed app counts as "back_forward": that is a start too
+    if (installed && !(nav && nav.type === "reload")) {
+      introBegin();
+      document.addEventListener("DOMContentLoaded", function () { introStart(350); });   // Chrome lifts its start screen at the first real paint, with a 300 ms fade
     }
   } catch (e) { /* no opening, nothing else changes */ }
   document.addEventListener("click", function (e) {   // one tick for every press of a control (the screen answers at once with CSS :active)
