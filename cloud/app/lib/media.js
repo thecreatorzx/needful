@@ -1,7 +1,7 @@
 // Video and photo cards for Learn, and the player. Files stream from the publisher's own servers; YouTube only through its own player in a frame (no YouTube script here).
 // At most one thing plays. Everything is stopped when its card, its first part or the page is left, and when the app is hidden. All text goes in with textContent.
 import { openSheet, safeHref, settle } from "./feed.js";
-import { arch, createRate, icon } from "./rate.js";
+import { createRate, icon } from "./rate.js";
 
 // ---- Settings (this device only)
 export const OPTS = { autoplay: ["wifi", "any", "off"], youtube: ["on", "off"] };
@@ -24,9 +24,10 @@ function autoplayNow() {
 export const REVIEW = {
   transcript: { short: "Transcript reviewed", long: "Transcript reviewed: the summary was checked against the video's own captions. It does not prove the video is right." },
   image_caption: { short: "Image and caption reviewed", long: "Image and caption reviewed: the picture was looked at and the summary was checked against the publisher's caption." },
-  title_only: { short: "Not reviewed: chosen by its title only", long: "Not reviewed: chosen by its title only. Nobody has watched it or read its words for you." } };
+  title_only: { short: "Not reviewed", long: "Not reviewed: chosen by its title only. Nobody has watched it or read its words for you." } };
 export const reviewOf = (m) => (Object.hasOwn(REVIEW, m.review) ? REVIEW[m.review] : REVIEW.title_only);
 
+const SHOWN = 3000;   // how long the title, the buttons and the greeting stay
 const YT_ID = /^[A-Za-z0-9_-]{11}$/;
 const YT = "https://www.youtube-nocookie.com";
 export function ytSrc(id, { muted = false, origin = "" } = {}) {   // null for anything that is not a plain video id. enablejsapi: the player may tell this page (origin) its state, see ytEars
@@ -37,7 +38,7 @@ export function ytSrc(id, { muted = false, origin = "" } = {}) {   // null for a
 export function ytEars({ sound, refused }) {
   let state = -1, muted = null, over = false;
   const no = () => { if (!over && ![1, 2, 3].includes(state)) { over = true; refused(); } };
-  return { late: no, hear(d) {
+  return { late: no, paused: () => state === 2, playing: () => state === 1 || state === 3, muted: () => muted, hear(d) {
     if (!d || typeof d !== "object") return;
     if (d.event === "onAutoplayBlocked") return no();
     const i = d.event === "onStateChange" ? { playerState: d.info } : d.info && typeof d.info === "object" ? d.info : {};
@@ -53,7 +54,10 @@ export const SPEEDS = [1, 1.25, 1.5, 2, 0.75];
 // ---- Drawing
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const button = (cls, label, fn, body) => { const b = el("button", cls); b.type = "button"; if (body) { b.append(body); b.setAttribute("aria-label", label); b.title = label; } else b.textContent = label; b.addEventListener("click", fn); return b; };
-const face = (b, name, label) => { b.replaceChildren(icon(name), ...b.querySelectorAll(".mb-name")); b.setAttribute("aria-label", label); b.title = label; };
+const face = (b, name, label) => { b.replaceChildren(icon(name)); b.setAttribute("aria-label", label); b.title = label; };
+
+// The quiet line under a title: what is known, and where a tap leads. One button; learnfeed.js uses it for articles too.
+export function footLine(what, word, label, fn) { const b = button("dk-line", label, fn, what), go = el("span", "dk-go", word); go.append(icon("right")); b.append(go); return b; }
 
 // A tap, two quick taps or a press and hold on the picture. While held, the finger belongs to the player: neither the card swipe nor the page swipe sees it move.
 // `not`: what keeps its own taps. Two taps in a row on a button are two presses of the button, whatever lies under the finger by the second one.
@@ -76,12 +80,22 @@ export function gestures(area, { tap = null, twice, hold, not = "button, input" 
 }
 
 // ---- The player: one per page
-// zoom = {on(), in(), flip()}: the bigger view of Learn (learnfeed.js). Two quick taps on a picture go in and out of it (never on YouTube: its button only). One tap pauses or plays a video; in the bigger view it opens a photo to look closer.
-export function createMedia({ save, onHide, onSkip, touching = () => false, note = () => {}, zoom = { on: () => false, in: () => {}, flip: () => {} }, onSound = () => {} }) {
+// zoom = {on(), out(), flip()}: the bigger view of Learn (learnfeed.js). Two quick taps on a picture go in and out of it (YouTube: beside its player). onSound: what the sound button of the page shows has changed. onPinch: two fingers are on a photo, so the card must not turn.
+export function createMedia({ save, onHide, onSkip, touching = () => false, note = () => {}, zoom = { on: () => false, out: () => {}, flip: () => {} }, onSound = () => {}, onPinch = () => {} }) {
   const at = new Map();   // media id -> seconds, so leaving and coming back carries on where you were
   const pref = { muted: true, captions: true, speed: 1, loop: false };   // kept while the app is open: once you turn the sound on, the next videos start with it, until you mute or close the app
   let live = null;        // what is playing or ready to play
   let inView = null;      // the card in view
+  let greet = false, greeted = null, greetT = 0;   // Videos was just opened: its first card shows the Unmute button for a moment
+
+  // Unmute in the middle: on the first card of Videos for 3 s, else only where a muted video stands still.
+  function sound() {
+    const a = inView, n = a && a.__m, q = n && n.quiet ? n.quiet() : null;
+    if (q && q.muted && q.on && greet) { greet = false; greeted = a; clearTimeout(greetT); greetT = setTimeout(() => { greeted = null; sound(); }, SHOWN); }
+    if (q) a.classList.toggle("asks", q.muted && (q.still || (q.on && greeted === a)));
+    onSound();
+  }
+  const loud = () => button("mloud", "Unmute", () => { const n = inView && inView.__m; if (n && n.quiet && n.quiet().muted) n.sound(); }, icon("muted"));
 
   // One card. `mine` = {helped} saved on this phone.
   function card(m, mine = {}) {
@@ -90,29 +104,28 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
     const track = el("div", "slides"), stagePart = el("section", "mpart"), stage = el("div", "mstage"), say = el("p", "sr-only"); say.setAttribute("role", "status");
     stagePart.append(stage); track.append(stagePart, aboutPart(m, a, rv, () => track.scrollTo({ left: 0, behavior: "auto" })));
     const more = button("alt more-link", "Read more", () => { const s = track.lastChild, kids = [...s.children].filter((x) => !x.matches(".mback, .mtitle2")); openSheet(m.title, kids, () => s.append(...kids)); }); more.hidden = true;
-    const dock = el("div", "dock no-swipe"), label = el("p", "dk-rv"), ctl = el("div", "dk-ctl"), src = tool("dk-src", "left", "Source", "Source, licence and summary", () => { shut(); track.scrollTo({ left: track.clientWidth, behavior: "auto" }); });
-    label.append(icon(known ? "eye" : "noeye"), el("span", null, rv.short));
-    dock.append(el("h2", "mtitle", m.title), label, src, el("div", "dk-line"), arch(), ctl);
-    let extra = null; const shut = () => { if (extra && a.classList.contains("more")) extra.click(); };
-    const rate = createRate({ value: mine.helped || "", pick: (v) => { if (v === "skip") return onSkip(a); rate.set(v); save(m.ext_id, { helped: v }); say.textContent = `Saved: ${v}`; settle(rate.main, true); } });
+    const dock = el("div", "dock no-swipe"), foot = el("div", "dk-foot"), line = footLine(el("span", null, rv.short), "Source", `${rv.short}. Source, licence and summary`, () => track.scrollTo({ left: track.clientWidth, behavior: "auto" }));
+    foot.append(el("h2", "mtitle", m.title), line); dock.append(foot);
+    const rate = createRate({ value: mine.helped || "", pick: (v) => { if (v === "skip") return onSkip(a); rate.set(v); save(m.ext_id, { helped: v }); a.__wake(); say.textContent = `Saved: ${v}`; settle(rate.main, true); } });
     a.append(track, dock, more, rate.el, say);
     track.addEventListener("scroll", () => {
       const idx = Math.round(track.scrollLeft / (track.clientWidth || 1)); if (!track.clientWidth || a.dataset.slide === String(idx)) return;
-      a.dataset.slide = String(idx); dock.inert = idx > 0;
+      a.dataset.slide = String(idx); dock.inert = idx > 0; track.lastChild.inert = !idx; a.__wake();
       if (inView === a) idx ? a.__m.stop() : a.__m.start();   // reading the second part: the video waits
     }, { passive: true });
-    if (video && !yt) {
-      extra = button("mb dk-more", "More controls", () => { const on = a.classList.toggle("more"); face(extra, on ? "no" : "more", on ? "Close the controls" : "More controls"); extra.setAttribute("aria-expanded", String(on)); }, icon("more")); extra.setAttribute("aria-expanded", "false"); dock.insertBefore(extra, src);
-    }
-    const big = button("mb dk-zoom", "Zoom: a bigger view without the tabs", (e) => zoom.in(e.detail === 0), icon("zoom")); big.append(el("span", null, "Zoom"));
-    a.__m = yt ? youtube(m, stage) : video ? player(m, a, stage, dock, ctl) : photo(m, stage);
-    ctl.append(big);
+    // Our own videos and photos: the title and the buttons leave after a moment, a tap brings them back. Not while the video stands still, a finger is on them, Rate is open or whole, or keys are used here.
+    let restT = 0;
+    const calm = () => { clearTimeout(restT); if (inView !== a || +a.dataset.slide > 0 || !a.__m.rests()) return; if (document.body.classList.contains("ratefull") || a.querySelector(":focus-visible")) { restT = setTimeout(calm, 500); return; } a.classList.add("calm"); a.classList.remove("tools"); onSound(); };
+    a.__wake = (tools = false) => { clearTimeout(restT); if (yt) return; const was = a.classList.contains("calm"); a.classList.remove("calm"); if (tools) a.classList.add("tools"); if (was) onSound(); restT = setTimeout(calm, SHOWN); };
+    const held = () => { a.__wake(); clearTimeout(restT); const up = () => { ["pointerup", "pointercancel"].forEach((t) => removeEventListener(t, up, true)); a.__wake(); }; ["pointerup", "pointercancel"].forEach((t) => addEventListener(t, up, true)); };
+    [dock, rate.main].forEach((x) => { x.addEventListener("pointerdown", held); x.addEventListener("focusin", (e) => { if (e.target.matches(":focus-visible")) a.__wake(x === dock); }); });
+    a.__m = yt ? youtube(m, a, stage) : video ? player(m, a, stage, dock) : photo(m, a, stage);
     return a;
   }
   const tool = (cls, ic, text, label, fn) => { const b = button(cls, label, fn, icon(ic)); b.append(el("span", null, text)); return b; };
 
   function aboutPart(m, a, rv, back) {   // the second part: where it comes from, the licence, the summary, how it was reviewed
-    const s = el("section", "slide mabout"), said = el("p", "hint"); s.tabIndex = 0; said.setAttribute("role", "status");
+    const s = el("section", "slide mabout"), said = el("p", "hint"); s.tabIndex = 0; s.inert = true; said.setAttribute("role", "status");   // out of view until you go there: Tab would else pull it in and skip the buttons of the first part
     s.append(tool("mback", "left", m.kind === "video" ? "Video" : "Photo", `Back to the ${m.kind}`, back), el("h2", "mtitle2", m.title));
     s.append(el("p", "body", m.summary || "No summary: it would have to be a guess."), el("p", `mline${m.summary ? " mquiet" : ""}`, rv.long));
     const line = (k, v, href) => { const p = el("p", "mline"); p.append(el("strong", null, k + " ")); if (href && safeHref(href)) { const l = el("a", null, v); l.href = href; l.target = "_blank"; l.rel = "noopener noreferrer"; p.append(l); } else p.append(document.createTextNode(v)); return p; };
@@ -131,17 +144,16 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
   function failed(stage, text, again) { stage.querySelectorAll(".mfail").forEach((x) => x.remove()); const b = el("div", "mfail"); b.append(el("p", null, text), button("mretry", "Try again", () => { b.remove(); again(); })); stage.append(b); }
 
   // ---- A video file with our own controls
-  function player(m, card, stage, dock, ctl) {
-    const v = document.createElement("video"), big = button("mbig", "Play", () => play(true), icon("play")), rate = el("span", "mrate", "2x"), view = el("div", "mview"), cap = el("p", "mcap"), said = el("span"), wait = el("p", "mwait", "Loading the video"), stamp = el("span", "mstamp");
+  function player(m, card, stage, dock) {
+    const v = document.createElement("video"), big = button("mbig", "Play", () => play(true), icon("play")), rate = el("span", "mrate", "2x"), view = el("div", "mview"), cap = el("p", "mcap"), said = el("span"), wait = el("p", "mwait", "Loading the video"), ctl = el("div", "dk-ctl");
     v.playsInline = true; v.setAttribute("playsinline", ""); v.preload = "none"; v.muted = true; v.setAttribute("aria-label", m.title); v.tabIndex = -1; v.disableRemotePlayback = true;
-    rate.hidden = true; cap.hidden = true; cap.append(said); stamp.setAttribute("aria-hidden", "true"); view.append(v, cap, wait, big, stamp, rate); stage.append(view);
+    rate.hidden = true; cap.hidden = true; cap.append(said); view.append(v, cap, wait, big, loud(), rate); stage.append(view);
     const size = (w, h) => { if (!(w > 0 && h > 0)) return; card.classList.toggle("tall", h > w); view.style.setProperty("--ar", String(w / h)); };   // an upright video fills the screen; a wide one is shown whole
     size(m.media.width, m.media.height);
     const seek = el("input", "mseek"), time = el("span", "mtime", `0:00 / ${clock(m.media.duration)}`);
-    Object.assign(seek, { type: "range", min: "0", max: "1000", step: "1", value: "0" }); seek.setAttribute("aria-label", "Position in the video"); dock.querySelector(".dk-line").replaceWith(seek);
-    const lab = (b, text) => { b.append(el("span", "mb-name", text)); return b; };
-    const pp = button("mb dk-pp", "Play", () => (v.paused ? play(true) : pause()), icon("play")), cc = lab(button("mb", "Captions", () => { pref.captions = !pref.captions; apply(); }, icon("cc")), "Captions"), pace = el("b", "mpace", "1x"),
-      speed = lab(button("mb", "", () => { pref.speed = SPEEDS[(SPEEDS.indexOf(pref.speed) + 1) % SPEEDS.length]; apply(); }, pace), "Speed"), loop = lab(button("mb", "Loop", () => { pref.loop = !pref.loop; apply(); }, icon("loop")), "Loop");
+    Object.assign(seek, { type: "range", min: "0", max: "1000", step: "1", value: "0" }); seek.setAttribute("aria-label", "Position in the video"); dock.append(ctl, seek);
+    const pp = button("mb dk-pp", "Play", () => (v.paused ? play(true) : pause()), icon("play")), cc = button("mb", "Captions", () => { pref.captions = !pref.captions; apply(); }, icon("cc")), pace = el("b", "mpace", "1x"),
+      speed = button("mb", "", () => { pref.speed = SPEEDS[(SPEEDS.indexOf(pref.speed) + 1) % SPEEDS.length]; apply(); }, pace), loop = button("mb", "Loop", () => { pref.loop = !pref.loop; apply(); }, icon("loop"));
     ctl.append(pp, time, cc, speed, loop);
     let track = null, userPaused = false, loaded = false, pressing = false, forced = false;   // forced: you want sound, but the browser only lets this one start without it
     const words = () => { const c = track && pref.captions && track.activeCues, t = c ? [...c].map((x) => x.text).join("\n") : ""; said.textContent = t; cap.hidden = !t; };
@@ -151,13 +163,13 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
       track.addEventListener("cuechange", words);
     } else { cc.disabled = true; cc.title = "This video has no captions"; cc.setAttribute("aria-label", "This video has no captions"); }
     const apply = () => {
-      v.muted = pref.muted || forced; v.loop = pref.loop; if (!pressing) v.playbackRate = pref.speed; words(); onSound();
+      v.muted = pref.muted || forced; v.loop = pref.loop; if (!pressing) v.playbackRate = pref.speed; words(); if (inView === card) sound();
       if (track) cc.setAttribute("aria-pressed", String(pref.captions)); loop.setAttribute("aria-pressed", String(pref.loop)); pace.textContent = `${pref.speed}x`; speed.setAttribute("aria-label", `Speed ${pref.speed} times. Tap to change`);
     };
-    const drawn = () => { const on = !v.paused && !v.ended; big.hidden = on; card.classList.toggle("paused", !on && loaded); if (!on) card.classList.remove("loading", "stalled"); face(pp, on ? "pause" : "play", on ? "Pause" : "Play"); };
+    const drawn = () => { const on = !v.paused && !v.ended; if (card.classList.contains("playing") !== on) { card.classList.toggle("playing", on); if (card.__wake) card.__wake(); } big.hidden = on; card.classList.toggle("paused", !on && loaded); if (inView === card) sound(); if (!on) card.classList.remove("loading", "stalled"); face(pp, on ? "pause" : "play", on ? "Pause" : "Play"); };
     const tick = () => {
       const d = v.duration || m.media.duration || 0, t = loaded && v.readyState ? v.currentTime : at.get(m.ext_id) || 0; if (document.activeElement !== seek || !v.paused) seek.value = d ? String(Math.round(t / d * 1000)) : "0"; seek.style.setProperty("--p", String(seek.value / 1000));
-      stamp.textContent = time.textContent = `${clock(t)} / ${clock(d)}`; seek.setAttribute("aria-valuetext", `${clock(t)} of ${clock(d)}`); if (loaded && v.readyState) at.set(m.ext_id, v.ended ? 0 : v.currentTime);
+      time.textContent = `${clock(t)} / ${clock(d)}`; seek.setAttribute("aria-valuetext", `${clock(t)} of ${clock(d)}`); if (loaded && v.readyState) at.set(m.ext_id, v.ended ? 0 : v.currentTime);
     };
     function load() { if (loaded) return; loaded = true; v.src = m.media.src; const t = at.get(m.ext_id); if (t) v.addEventListener("loadedmetadata", () => { v.currentTime = t; }, { once: true }); }
     async function play(asked) { if (asked) userPaused = forced = false; stage.querySelectorAll(".mfail").forEach((x) => x.remove()); card.classList.remove("failed"); if (live && live !== api) live.stop(); live = api; load(); apply(); card.classList.toggle("loading", v.readyState < 2); big.hidden = true; 
@@ -174,10 +186,11 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
     seek.addEventListener("pointerdown", (e) => { grab = { x: e.clientX, y: e.clientY, t: loaded && v.readyState ? v.currentTime : at.get(m.ext_id) || 0, off: false }; });
     seek.addEventListener("pointermove", (e) => { if (!grab || grab.off) return; const dy = Math.abs(e.clientY - grab.y); if (dy < 8 || dy < Math.abs(e.clientX - grab.x)) return; grab.off = true; if (loaded) v.currentTime = grab.t; at.set(m.ext_id, grab.t); seek.blur(); tick(); });
     seek.addEventListener("input", () => { if (grab && grab.off) return tick(); load(); const d = v.duration || m.media.duration || 0; seek.style.setProperty("--p", String(seek.value / 1000)); if (d) { v.currentTime = seek.value / 1000 * d; at.set(m.ext_id, seek.value / 1000 * d); } });
-    gestures(view, { tap: () => { if (card.classList.contains("failed")) return; if (v.paused) play(true); else pause(); }, twice: () => zoom.flip(), hold: (on) => { if (on && v.paused) return false; pressing = on; rate.hidden = !on; v.playbackRate = on ? 2 : pref.speed; } });
+    gestures(view, { tap: () => { if (card.classList.contains("failed")) return; if (v.paused) play(true); else if (card.classList.contains("calm")) card.__wake(true); else pause(); }, twice: () => zoom.flip(), hold: (on) => { if (on && v.paused) return false; pressing = on; rate.hidden = !on; v.playbackRate = on ? 2 : pref.speed; } });
     apply(); tick();
-    const blur = el("img", "mblur"); blur.alt = ""; blur.decoding = "async"; blur.addEventListener("error", () => blur.remove());
-    const api = { near: () => { poster(v, m); if (v.poster && !blur.src) { blur.src = v.poster; view.prepend(blur); } }, start: () => { live = api; if (!userPaused && autoplayNow()) play(false); },
+    const api = { near: () => poster(v, m), rests: () => !v.paused && !v.ended,
+      quiet: () => ({ muted: pref.muted || forced, on: !v.paused && !v.ended && !card.classList.contains("loading"), still: !big.hidden && !card.classList.contains("failed") }),   // still: the play mark is there
+      start: () => { live = api; if (!userPaused && autoplayNow()) play(false); },
       hide: () => { v.pause(); }, sound: () => { if (forced) forced = false; else pref.muted = !pref.muted; apply(); }, muted: () => pref.muted || forced,
       stop: () => { v.pause(); forced = false; if (loaded) { if (v.readyState) at.set(m.ext_id, v.ended ? 0 : v.currentTime); loaded = false; v.removeAttribute("src"); v.load(); drawn(); } if (live === api) live = null; }, busy: () => loaded };   // the file's memory is given back
     return api;
@@ -189,20 +202,29 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
   function early() { if (Date.now() - earlyAt < 10000) return; earlyAt = Date.now(); const old = document.querySelector("link[data-yt]"); if (old) old.remove(); const l = el("link"); l.rel = "preconnect"; l.href = YT; l.dataset.yt = ""; document.head.append(l); }
 
   // ---- YouTube: a cover first, then its own player, never restyled. It has its own controls, so we draw none; what is ours stands outside it, except one invisible strip to swipe on (the owner's choice).
-  function youtube(m, stage) {
+  function youtube(m, card, stage) {
     const box = el("div", `mtube${m.media.vertical ? " vertical" : ""}`), cover = button("mcover", `Play on YouTube: ${m.title}`, () => open(false), icon("play"));
     const grip = el("div", "mgrip"); grip.setAttribute("aria-hidden", "true");   // an invisible place to swipe over the right edge of the player (media.css); the pager hears it like any other part of the card
-    box.append(cover); stage.append(box);
-    let frame = null, soon = 0, deaf = () => {};
+    box.append(cover); stage.append(box); card.append(loud());
+    gestures(card, { twice: () => zoom.flip(), not: "button, a, input, .mtube, .mabout, .rate, dialog" });   // in the dark space beside the player; taps on the player itself never reach us
+    card.__fit = () => { const c = card.getBoundingClientRect(), s = stage.getBoundingClientRect(), b = box.getBoundingClientRect(); if (!c.height) return; card.classList.toggle("tight", s.right > c.right - 40 && s.bottom - b.bottom < 104); card.style.setProperty("--under", `${b.bottom - c.top}px`); };   // is there room under the player for the hint and Unmute
+    let frame = null, soon = 0, deaf = () => {}, mute = false, ask = () => {}, player = null, tryT = 0;   // mute: what this player does right now; pref.muted: what you want
     function listen(f, auto) {   // no script of YouTube: one question to the frame, and only answers from that frame at YouTube's address are read
-      let heard = false, asks = 0, ask = 0, late = 0;
+      let last = "", heard = false, asks = 0, poll = 0, late = 0;
       const tell = (o) => { if (f.contentWindow) f.contentWindow.postMessage(JSON.stringify({ id: 1, channel: "widget", ...o }), YT); };
-      const ears = ytEars({ sound: (muted) => { pref.muted = muted; onSound(); }, refused: () => { if (auto && frame === f) { shut(); open(true); } } });
+      const ears = ytEars({ sound: (muted) => { pref.muted = mute = muted; if (inView === card) sound(); }, refused: () => { if (auto && frame === f) { shut(); open(true); } } });
       const got = (e) => { if (e.source !== f.contentWindow || e.origin !== YT || typeof e.data !== "string") return; let d; try { d = JSON.parse(e.data); } catch { return; }
-        if (!heard) { heard = true; clearInterval(ask); tell({ event: "command", func: "addEventListener", args: ["onAutoplayBlocked"] }); if (auto) late = setTimeout(ears.late, 6000); }
-        ears.hear(d); };
-      addEventListener("message", got); deaf = () => { removeEventListener("message", got); clearInterval(ask); clearTimeout(late); deaf = () => {}; };
-      f.addEventListener("load", () => { clearInterval(ask); if (frame === f && !heard) { tell({ event: "listening" }); ask = setInterval(() => { if (++asks > 10) clearInterval(ask); else tell({ event: "listening" }); }, 500); } });
+        if (!heard) { heard = true; clearInterval(poll); tell({ event: "command", func: "addEventListener", args: ["onAutoplayBlocked"] }); if (auto) late = setTimeout(ears.late, 6000); }
+        ears.hear(d); if (typeof ears.muted() === "boolean") mute = ears.muted(); const now = `${mute} ${ears.paused()} ${ears.playing()}`; if (now !== last) { last = now; if (inView === card) sound(); } };
+      addEventListener("message", got); player = ears;
+      ask = (off) => {   // your tap here is the permission for sound: the browser passes it on to the frame
+        const was = ears.paused(), order = (func) => tell({ event: "command", func, args: [] });
+        if (!heard) { shut(); return open(off); }   // a player that never spoke: started again the way you want it
+        order(off ? "mute" : "unMute"); clearTimeout(tryT);
+        if (!off && !was) tryT = setTimeout(() => { if (frame === f && ears.paused()) { pref.muted = mute = true; order("mute"); order("playVideo"); sound(); } }, 1200);   // refused all the same: it plays on without sound, and the buttons say so
+      };
+      deaf = () => { removeEventListener("message", got); clearInterval(poll); clearTimeout(late); clearTimeout(tryT); ask = () => {}; player = null; deaf = () => {}; };
+      f.addEventListener("load", () => { clearInterval(poll); if (frame === f && !heard) { tell({ event: "listening" }); poll = setInterval(() => { if (++asks > 10) clearInterval(poll); else tell({ event: "listening" }); }, 500); } });
     }
     function open(muted, auto = false) {
       clearTimeout(soon);
@@ -214,49 +236,64 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
       frame = document.createElement("iframe"); frame.title = `YouTube player: ${m.title}`;
       frame.referrerPolicy = "strict-origin-when-cross-origin";   // YouTube refuses to play without knowing which site embeds it; this frame alone sends the app's address (nothing else)
       frame.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture"; frame.allowFullscreen = true; frame.src = src;
-      listen(frame, auto && !muted); const still = cover.querySelector("img"); box.replaceChildren(...(still ? [still.cloneNode()] : []), frame, grip);   // the picture stays under the player until it has drawn itself
+      listen(frame, auto && !muted); const pic = cover.querySelector("img"); box.replaceChildren(...(pic ? [pic.cloneNode()] : []), frame, grip); mute = muted; if (inView === card) sound();   // the picture stays under the player until it has drawn itself
     }
-    function shut() { clearTimeout(soon); deaf(); if (!frame) return; frame.remove(); frame = null; box.replaceChildren(cover); if (live === api) live = null; }
-    const api = { near: () => { if (getOpt("youtube") !== "off" && navigator.onLine !== false && !(navigator.connection && navigator.connection.saveData)) early(); if (getOpt("youtube") === "off" || cover.querySelector("img") || !YT_ID.test(m.media.id) || (navigator.connection && navigator.connection.saveData)) return; const i = el("img"); i.alt = ""; i.decoding = "async"; i.addEventListener("error", () => i.remove()); i.src = `https://i.ytimg.com/vi/${m.media.id}/hqdefault.jpg`; cover.prepend(i); },
+    function shut() { clearTimeout(soon); deaf(); if (!frame) return; frame.remove(); frame = null; box.replaceChildren(cover); if (live === api) live = null; if (inView === card) sound(); }
+    const api = { rests: () => false, quiet: () => ({ muted: frame ? mute : pref.muted, on: !!player && player.playing(), still: !!player && player.paused() }), muted: () => (frame ? mute : pref.muted),
+      sound: () => { const off = !(frame ? mute : pref.muted); pref.muted = off; if (frame) { mute = off; ask(off); } sound(); },
+      near: () => { if (getOpt("youtube") !== "off" && navigator.onLine !== false && !(navigator.connection && navigator.connection.saveData)) early(); if (getOpt("youtube") === "off" || cover.querySelector("img") || !YT_ID.test(m.media.id) || (navigator.connection && navigator.connection.saveData)) return; const i = el("img"); i.alt = ""; i.decoding = "async"; i.addEventListener("error", () => i.remove()); i.src = `https://i.ytimg.com/vi/${m.media.id}/hqdefault.jpg`; cover.prepend(i); },
       start: () => { live = api; clearTimeout(soon); const go = () => { if (live !== api) return; if (touching()) soon = setTimeout(go, 150); else open(pref.muted, true); }; if (autoplayNow()) soon = setTimeout(go, 400); },   // not at once: touches on the player never reach us, so quick swipes would get stuck on it
       hide: shut, covered: shut, stop: () => { shut(); if (live === api) live = null; }, busy: () => !!frame };
     return api;
   }
 
-  // ---- A photo: shown whole, nothing on it. In the bigger view a tap opens it alone, to pinch and move.
-  function photo(m, stage) {
-    const img = el("img", "mimg"), blur = el("img", "mblur"), alt = m.summary ? `${m.title}. ${m.summary}` : m.title;
-    img.alt = alt; img.decoding = "async"; img.draggable = false; blur.alt = ""; blur.decoding = "async"; stage.append(blur, img, el("p", "mwait", "Loading the photo"));
-    const near = () => { if (img.src) return; stage.classList.add("loading"); img.src = blur.src = m.media.src; };
+  // ---- A photo: shown whole, nothing on it. In the bigger view a tap opens it alone; two fingers open it anywhere and enlarge it in the same movement.
+  function photo(m, card, stage) {
+    const img = el("img", "mimg"), alt = m.summary ? `${m.title}. ${m.summary}` : m.title;
+    img.alt = alt; img.decoding = "async"; img.draggable = false; stage.append(img, el("p", "mwait", "Loading the photo"));
+    const near = () => { if (img.src) return; stage.classList.add("loading"); img.src = m.media.src; };
     ["load", "error"].forEach((t) => img.addEventListener(t, () => stage.classList.remove("loading")));
-    img.addEventListener("error", () => { img.removeAttribute("src"); blur.removeAttribute("src"); failed(stage, navigator.onLine === false ? "No connection. This photo needs the internet." : "This photo could not be loaded.", near); });
-    gestures(stage, { tap: () => { if (zoom.on() && !stage.querySelector(".mfail")) viewer(m, alt); }, twice: () => zoom.flip() });
-    return { near, start: () => { near(); }, hide: () => {}, stop: () => {}, busy: () => false };
+    img.addEventListener("error", () => { img.removeAttribute("src"); failed(stage, navigator.onLine === false ? "No connection. This photo needs the internet." : "This photo could not be loaded.", near); });
+    const alone = (hint) => viewer(m, alt, { hint, out: () => { if (zoom.on()) zoom.out(); }, word: zoom.on() ? "Double-tap to zoom out" : "Double-tap to close" });
+    let two = null, open = null;   // two fingers: how far apart they were, and the photo they opened
+    const apart = (e) => { const [a, b] = e.touches; return { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1, x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 }; };
+    stage.addEventListener("pointerdown", (e) => { if (!e.isPrimary && e.pointerType === "touch") { e.stopImmediatePropagation(); onPinch(); } }, true);   // before the taps below and the card swipe hear of it
+    stage.addEventListener("touchstart", (e) => { if (e.touches.length < 2) return; e.preventDefault(); onPinch(); two = e.touches.length === 2 && img.complete && img.naturalWidth && !stage.querySelector(".mfail") ? apart(e) : null; }, { passive: false });
+    stage.addEventListener("touchmove", (e) => {
+      if (e.touches.length < 2) { if (open) e.preventDefault(); return; }
+      if (e.cancelable) e.preventDefault(); e.stopPropagation(); if (!two) return;
+      const n = apart(e); if (!open && n.d / two.d > 1.06) open = alone(false);
+      if (open) open.pinch(n.d / two.d, n.x, n.y);
+    }, { passive: false });
+    ["touchend", "touchcancel"].forEach((t) => stage.addEventListener(t, (e) => { if (e.touches.length < 2) two = null; if (open) { if (e.cancelable) e.preventDefault(); e.stopPropagation(); } if (!e.touches.length && open) { open.lift(); open = null; } }));
+    gestures(stage, { tap: () => { if (card.classList.contains("calm")) card.__wake(); else if (zoom.on() && !stage.querySelector(".mfail")) alone(true); }, twice: () => zoom.flip() });
+    return { near, rests: () => !stage.querySelector(".mfail, .mretry"), start: () => { near(); }, hide: () => {}, stop: () => {}, busy: () => false };
   }
 
   return { card,
-    enter: (a) => { const n = a && a.__m; inView = a; if (live && live !== n) live.stop(); if (n && !(+a.dataset.slide > 0)) { n.near(); if (live !== n) n.start(); } },   // the card came into view
+    enter: (a) => { const n = a && a.__m; inView = a; if (live && live !== n) live.stop(); if (n && !(+a.dataset.slide > 0)) { n.near(); if (live !== n) n.start(); a.__wake(); } if (n && !n.quiet) greet = false; sound(); },   // the card came into view
+    greet: () => { greet = true; greeted = null; },   // Videos was opened
     near: (a) => { if (a && a.__m) a.__m.near(); },
     covered: () => { if (live && live.covered) live.covered(); },   // something of ours opens over the card: YouTube closes, a file plays on
     hidden: () => { if (live) live.hide(); },   // the app went to the background: paused (YouTube: removed); you start it again yourself
-    sound: { muted: () => { const n = inView && inView.__m; return n && n.muted ? n.muted() : pref.muted; }, toggle: () => { const n = inView && inView.__m; if (n && n.sound) n.sound(); } },
-    stop: () => { if (live) live.stop(); live = inView = null; }, playing: () => !!live && live.busy() };
+    resting: () => !!inView && inView.classList.contains("calm") && !(+inView.dataset.slide > 0), sound: { muted: () => { const n = inView && inView.__m; return n && n.muted ? n.muted() : pref.muted; }, toggle: () => { const n = inView && inView.__m; if (n && n.sound) n.sound(); } },
+    stop: () => { if (live) live.stop(); if (inView) inView.classList.remove("asks"); live = inView = null; }, playing: () => !!live && live.busy() };
 }
 
 // One step back closes the photo and nothing else: full-screen reading behind it stays open. Listens from the start, so it hears the step before the reading view does.
 let photoBack = null;
 if (typeof addEventListener === "function") addEventListener("popstate", (e) => { if (!photoBack) return; const f = photoBack; photoBack = null; e.stopImmediatePropagation(); f(); });
 
-// Pinch, double-tap, wheel or the buttons zoom; one finger moves the zoomed picture. Back, Escape or the cross closes it.
-export function viewer(m, alt) {
+// Two fingers, the wheel or the buttons enlarge; one finger moves the enlarged picture. Two quick taps mean "out" here as everywhere: they close the photo and leave the bigger view (`out`). Back, Escape or the cross close only the photo.
+export function viewer(m, alt, { out = () => {}, word = "", hint = true } = {}) {
   const d = el("dialog", "mview-full no-swipe"), img = el("img"), row = el("div", "mview-row"), pts = new Map();
   let k = 1, x = 0, y = 0, start = null, tapAt = 0, moved = false;
   d.setAttribute("aria-label", m.title); img.alt = alt; img.src = m.media.src; img.draggable = false;
   const place = () => { const mx = (k - 1) * innerWidth / 2, my = (k - 1) * innerHeight / 2; x = Math.max(-mx, Math.min(mx, x)); y = Math.max(-my, Math.min(my, y)); img.style.transform = `translate(${x}px, ${y}px) scale(${k})`; d.dataset.zoom = k.toFixed(2); };
   const zoom = (to, cx = innerWidth / 2, cy = innerHeight / 2) => { to = Math.max(1, Math.min(6, to)); const f = to / k, ox = cx - innerWidth / 2, oy = cy - innerHeight / 2; x = ox - (ox - x) * f; y = oy - (oy - y) * f; k = to; place(); };
-  const gone = () => { if (d.open) d.close(); d.remove(); };
-  const close = () => { if (!d.open) return; gone(); if (history.state && history.state.photo) history.back(); else photoBack = null; };
-  row.append(button("alt", "Zoom out", () => zoom(k / 1.6), document.createTextNode("\u2212")), button("alt", "Zoom in", () => zoom(k * 1.6), document.createTextNode("+")), button("alt", "Close the photo", close, document.createTextNode("\u2715")));
+  let after = null; const gone = () => { if (d.open) d.close(); d.remove(); if (after) after(); };   // `after` waits for the step back to arrive: one step at a time
+  const close = (then = null) => { if (!d.open) return; if (history.state && history.state.photo) { d.close(); d.remove(); after = then; history.back(); } else { photoBack = null; after = then; gone(); } };
+  row.append(button("alt", "Zoom out", () => zoom(k / 1.6), document.createTextNode("\u2212")), button("alt", "Zoom in", () => zoom(k * 1.6), document.createTextNode("+")), button("alt", "Close the photo", () => close(), document.createTextNode("\u2715")));
   d.append(img, el("p", "mview-credit", [m.credit, m.license].filter(Boolean).join(", ")), row);
   const spread = () => { const [a, b] = [...pts.values()]; return { d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }; };
   const begin = () => { start = pts.size === 2 ? { ...spread(), k } : null; };
@@ -269,13 +306,15 @@ export function viewer(m, alt) {
   ["pointerup", "pointercancel"].forEach((t) => d.addEventListener(t, (e) => {
     if (!pts.delete(e.pointerId)) return; begin();
     if (t === "pointercancel" || moved || pts.size) return;
-    const now = performance.now(); if (now - tapAt < 320) { tapAt = 0; zoom(k > 1 ? 1 : 2.5, e.clientX, e.clientY); } else tapAt = now;
+    const now = performance.now(); if (now - tapAt < 320) { tapAt = 0; close(out); } else tapAt = now;
   }));
   d.addEventListener("touchmove", (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });   // as in pager.js: a tap right after a move must count
   d.addEventListener("wheel", (e) => { e.preventDefault(); zoom(k * (e.deltaY < 0 ? 1.2 : 1 / 1.2), e.clientX, e.clientY); }, { passive: false });
   d.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
   history.pushState({ photo: 1 }, ""); photoBack = gone;
+  if (hint && word) { const t = el("p", "mview-hint", `Pinch to enlarge \u00B7 ${word}`); t.setAttribute("aria-hidden", "true"); d.append(t); setTimeout(() => t.remove(), 2500); }   // a screen reader has the buttons
   document.body.append(d); d.showModal(); place();
+  return { pinch: (by, cx, cy) => zoom(by, cx, cy), lift: () => { if (k < 1.05) close(); } };   // the fingers that opened it still lie on the card: they enlarge it from there, and pinching back closes it
 }
 
 // The settings, shown on the Appearance page in the same style as its other choices.
