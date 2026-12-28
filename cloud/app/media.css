@@ -27,10 +27,11 @@ body.on-learn .tabs .more:not([data-waiting]) > summary::after { content: none; 
 html.reading #main .feedbar { display: flex !important; padding-left: max(2px, env(safe-area-inset-left, 0px)); }
 #main .feedbar { touch-action: pan-x; user-select: none; -webkit-user-select: none; }
 #main .mchips { display: flex; flex: 0 1 auto; min-width: 0; gap: clamp(4px, 5.6vw - 4px, 22px); }
-#main .mchip { position: relative; flex: none; min-width: 0; min-height: 44px; height: 44px; padding: 0 1px; border: 0; border-radius: 8px; background: none; box-shadow: none; color: var(--muted); font-size: min(.97rem, 4.7vw, 20px); font-weight: 600; white-space: nowrap; }
+#main .mchip { position: relative; flex: none; min-width: 40px; min-height: 44px; height: 44px; padding: 0 1px; border: 0; border-radius: 8px; background: none; box-shadow: none; color: var(--muted); font-size: min(.97rem, 4.7vw, 20px); font-weight: 600; white-space: nowrap; }
 #main .mchip::before { content: none; }
 #main .mchip::after { content: ""; position: absolute; inset: 0 calc(clamp(4px, 5.6vw - 4px, 22px) / -2); }   /* the whole gap can be tapped */
 #main .mchip[aria-pressed="true"] { color: var(--fg); font-weight: 800; }
+@media (max-width: 340px) { #main .mchips { gap: 6px; } #main .mchip::after { inset: 0 -3px; } html.reading #main .feedbar .fb-back { margin-right: 0; width: 40px; min-width: 40px; } }   /* a very narrow phone: clear of the sound button */
 #main .mchip[aria-pressed="true"]::before { content: ""; position: absolute; left: 50%; bottom: 4px; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: var(--amber); }
 #main .feedbar .hint { flex: 0 1 auto; min-width: 0; margin: 0 12px 0 auto; font-size: min(var(--t-xs), 13px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #main .feedbar .hint:empty, html.reading #main .feedbar .hint, body:not([data-card="text"]) #main .feedbar .hint { display: none; }
@@ -42,6 +43,19 @@ body.on-learn[data-card]:not([data-card="text"]) #main .mchip { color: #d3dedb; 
 body.on-learn[data-card]:not([data-card="text"]) #main .mchip[aria-pressed="true"] { color: #fff; }
 body.on-learn:is([data-card="video"], [data-card="photo"]) #main .feedbar:not(.moving) { background: none; }
 body.on-learn:is([data-card="video"], [data-card="photo"]) #main .feedbar { text-shadow: 0 1px 8px rgba(0,0,0,.55); }
+
+/* On a phone held upright the filter is at the foot, where the thumb is: above the tabs, and at the very bottom when zoomed. The cards start at the top and leave 44px more at their foot.
+   A phone turned sideways keeps it on top: there is no height to spare under the player. */
+@media (max-width: 719px) and (orientation: portrait), (max-width: 719px) and (min-height: 501px) {
+  body.on-learn { --top: var(--safe-t); --ly: 94px; }
+  html.reading body.on-learn { --ly: calc(70px + var(--safe-b)); }
+  body.on-learn #main .feedbar { top: auto; bottom: calc(var(--bar) + 1px + var(--safe-b)); height: 44px; padding-top: 0; border-top: 1px solid rgba(128,128,128,.28); }
+  html.reading body.on-learn #main .feedbar { bottom: 0; height: calc(48px + var(--safe-b)); padding-bottom: var(--safe-b); }
+  #main .track > .post.recall { padding-bottom: calc(var(--ly) - 34px); }   /* the last answer and its explanation stay above the filter */
+  html.reading #main .track > .post.recall { padding-bottom: calc(64px + var(--safe-b)); }
+  body.on-learn[data-card="tube"] #main .pager .pull { top: auto; bottom: 3px; }   /* over the filter for a moment, never over the player */
+  html.reading body.on-learn[data-card="tube"] #main .pager .pull { bottom: calc(var(--safe-b) + 5px); }
+}
 
 /* ---- the pager: every size of window, a phone turned sideways included (app.css has it for narrow ones only) */
 #main .pager { flex: 1 1 auto; min-height: 0; position: relative; overflow: hidden; touch-action: pan-x; overscroll-behavior: contain; user-select: none; -webkit-user-select: none; background: var(--surface); }
@@ -244,6 +258,7 @@ html.reading #main .tube { --yb: calc(var(--ly) + 81px); }
 #main .mgrip { display: none; position: absolute; right: 0; top: 56px; bottom: 56px; width: 44px; }
 #main .mtube.vertical > iframe + .mgrip { display: block; }
 @container (min-aspect-ratio: 5/4) or (max-height: 300px) { #main .mtube > iframe + .mgrip { display: block; } }
+#main .mtube > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .mtube iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 #main .mcover { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: #101211; color: #fff; display: flex; align-items: center; justify-content: center; transform: none; }
 #main .mcover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }

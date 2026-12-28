@@ -4,7 +4,7 @@
 // The token and passphrase are the throwaway values of the bench only; they are read from the environment and never printed.
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-const { chromium } = require(process.env.PLAYWRIGHT_CORE || "/home/mohdsaad/.nvm/versions/node/v24.18.0/lib/node_modules/@playwright/cli/node_modules/playwright-core");
+const { chromium } = require(process.env.PLAYWRIGHT_CORE || process.env.PLAYWRIGHT || "/home/mohdsaad/.nvm/versions/node/v24.18.0/lib/node_modules/@playwright/cli/node_modules/playwright-core");
 const [phone = "http://127.0.0.1:8799", laptop = "http://127.0.0.1:8790"] = process.argv.slice(2);
 const token = process.env.NEEDFUL_BENCH_TOKEN, pass = process.env.NEEDFUL_BENCH_PASS;
 if (!token || !pass) { console.error("set NEEDFUL_BENCH_TOKEN and NEEDFUL_BENCH_PASS (bench values)"); process.exit(2); }

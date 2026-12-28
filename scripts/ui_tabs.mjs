@@ -2,7 +2,7 @@
 // the page content was replaced afterwards (1 is clean; 2 means a visible refresh). Also long tasks (over 50 ms) while switching and while the Learn feed loads more cards.
 //   NEEDFUL_BENCH_TOKEN=... NEEDFUL_BENCH_PASS=... CHROME_PATH=... node scripts/ui_tabs.mjs [phone url]
 import { createRequire } from "node:module"; const require = createRequire(import.meta.url);
-const { chromium } = require(process.env.PLAYWRIGHT_CORE || "/home/mohdsaad/.nvm/versions/node/v24.18.0/lib/node_modules/@playwright/cli/node_modules/playwright-core");
+const { chromium } = require(process.env.PLAYWRIGHT_CORE || process.env.PLAYWRIGHT || "/home/mohdsaad/.nvm/versions/node/v24.18.0/lib/node_modules/@playwright/cli/node_modules/playwright-core");
 const b = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined });
 const c = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }); const p = await c.newPage();
 if (process.env.NEEDFUL_STYLE) await c.addInitScript((st) => { try { localStorage.setItem("needful.style", st); } catch {} }, process.env.NEEDFUL_STYLE);   // measure a style (spidey) instead of the base one

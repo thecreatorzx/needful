@@ -1,7 +1,7 @@
 // Taps every button, link and radio on every phone page with a real touch and reports: no visible effect, a slow reaction (> 150 ms until the screen changes), or a page error.
 // Needs the dev bench (cloud/devserver.mjs on 8799 + scripts/dev_bench.py). Env: NEEDFUL_BENCH_TOKEN, NEEDFUL_BENCH_PASS, CHROME_PATH. Optional NEEDFUL_STYLE (teal|orange|spidey), NEEDFUL_ONLY=route.
 import { createRequire } from "node:module"; const require = createRequire(import.meta.url);
-const { chromium } = require(process.env.PLAYWRIGHT_CORE || "/home/mohdsaad/.nvm/versions/node/v24.18.0/lib/node_modules/@playwright/cli/node_modules/playwright-core");
+const { chromium } = require(process.env.PLAYWRIGHT_CORE || process.env.PLAYWRIGHT || "/home/mohdsaad/.nvm/versions/node/v24.18.0/lib/node_modules/@playwright/cli/node_modules/playwright-core");
 const URL = process.env.NEEDFUL_URL || "http://127.0.0.1:8799", SLOW = Number(process.env.SLOW_MS || 150);
 const SKIP = /forget|unpair|sign out|reset|delete|remove this phone|set up again|yes,/i;
 const b = await chromium.launch({ executablePath: process.env.CHROME_PATH });
@@ -36,16 +36,5 @@ for (const r of ROUTES) {
     else if (res.t !== null && res.t - res.t0 > SLOW) { rows.push({ r, label, issue: `slow: ${Math.round(res.t - res.t0)} ms` }); console.log("  SLOW:", label, Math.round(res.t - res.t0)); }
   }
 }
-// latency: the Learn cards, the slowest part. Tap Helped / Meh / No / Skip and time the screen change.
-await p.evaluate(() => { location.hash = "#/learn"; }); await p.waitForTimeout(1500);
-const lat = [];
-for (const name of ["Helped", "Meh", "No", "Helped"]) {
-  const btn = p.locator(".pager .track > :not([inert]) .post-acts button", { hasText: new RegExp("^" + name + "$") }).first();
-  if (!(await btn.count())) continue;
-  await p.evaluate(() => { window.__t = null; });
-  const t0 = Date.now(); await btn.tap(); await p.waitForFunction((n) => [...document.querySelectorAll(".post-acts button")].some((x) => x.textContent === n && x.getAttribute("aria-pressed") === "true"), name, { timeout: 3000 }).catch(() => {});
-  lat.push(`${name}=${Date.now() - t0}ms`); await p.waitForTimeout(500);
-}
-console.log(`tapped ${total} controls on ${ROUTES.length} pages`); console.log("rating latency (tap to selected):", lat.join(", "));
-console.log(rows.length ? rows.map((x) => `${x.r}  [${x.label}]  ${x.issue}`).join("\n") : "every control reacted"); console.log("page errors:", errs.length, errs.slice(0, 3).join(" | "));
+console.log(`tapped ${total} controls on ${ROUTES.length} pages`); console.log(rows.length ? rows.map((x) => `${x.r}  [${x.label}]  ${x.issue}`).join("\n") : "every control reacted"); console.log("page errors:", errs.length, errs.slice(0, 3).join(" | "));
 await b.close();

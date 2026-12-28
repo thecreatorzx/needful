@@ -47,9 +47,10 @@ export function createRate({ value = "", options = ["helped", "meh", "no", "skip
   function measure() {   // where the button is on this card right now, and how much room the answers have
     const c = box.getBoundingClientRect(), m = main.getBoundingClientRect(), bar = document.querySelector(".feedbar"), stage = box.parentElement && box.parentElement.matches('.tube:not([data-slide="1"])') ? box.parentElement.querySelector(".mstage").getBoundingClientRect() : null;
     G = { w: c.width, h: c.height, cx: m.x - c.x + m.width / 2, cy: m.y - c.y + m.height / 2, mode: "fan" };
-    G.R = Math.max(130, Math.min(172, G.cy - (bar ? bar.getBoundingClientRect().bottom - c.y : 0) - 4));   // a low screen: a smaller fan, clear of the filter
+    const br = bar && bar.getBoundingClientRect(), under = !!br && br.top - c.y > G.cy;   // the filter: at the foot on an upright phone, else on top
+    G.R = Math.max(130, Math.min(172, G.cy - (br && !under ? br.bottom - c.y : 0) - 4));   // a low screen: a smaller fan, clear of a filter above
     if (stage && stage.right < c.right - 40) Object.assign(G, { mode: "rail", x0: stage.right - c.x + 6, y0: Math.max(48, stage.y - c.y + 4), y1: G.cy - 36 });
-    else if (stage) Object.assign(G, { mode: "band", y0: stage.bottom - c.y + 5, y1: G.h - 5 });
+    else if (stage) Object.assign(G, { mode: "band", y0: stage.bottom - c.y + 5, y1: under ? Math.min(G.h - 5, br.top - c.y - 3) : G.h - 5 });
     G.cols = (G.y1 - G.y0) / options.length < 40 ? 2 : 1; G.row = (G.y1 - G.y0) / Math.ceil(options.length / G.cols);   // rail: two by two when four would not fit above each other
   }
   function draw() {
