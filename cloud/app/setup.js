@@ -3,7 +3,7 @@
 // (`base`). If the laptop's data for that step changed meanwhile, the laptop refuses ("stale") and nothing is overwritten.
 // Pure functions first (tested in node), drawing last. All text goes in with textContent.
 
-export const STEP_NAMES = { 1: "Your areas", 2: "Targets and meaning", 3: "Your routine", 4: "Topics", 5: "Your goal", 6: "Devices" };
+export const STEP_NAMES = { 1: "Your areas", 2: "Targets and meaning", 3: "Your routine", 4: "Topics", 5: "Your goal", 6: "Finish" };   // the laptop calls step 6 "Devices"; the phone asks nothing there
 
 // One field: { name, label, kind: text|time|number|area|select|check|multi, value, options?, hint?, group? }
 export function fieldsFor(step, p) {
@@ -46,9 +46,6 @@ export function fieldsFor(step, p) {
     f.push({ name: "region", label: "Region for news (optional)", kind: "text", value: p.region });
   } else if (step === 5) {
     f.push({ name: "goal", label: "In one sentence: who do you want to become?", kind: "area", ph: "e.g. An engineer who ships calmly, keeps learning and still has time for family", value: p.goal });
-  } else if (step === 6) {
-    f.push({ name: "llm_mode", label: "Reading your journal", kind: "select", value: p.llm_mode, options: [["", "not set"], ["local", "on the laptop only"], ["api", "with an online model (you give your own key)"]] });
-    f.push({ name: "phone_tracking", label: "Track this phone's app time", kind: "select", value: p.phone_tracking, options: [["", "not set"], ["yes", "yes"], ["no", "no"]] });
   }
   return f;
 }
@@ -102,6 +99,8 @@ export async function drawAbout(out, p, h) {
   out.append(prog, el("p", "hint", p.state === "done" ? progress(p, stepNow) : `Step ${stepNow} of 6.`));
   if (p.state !== "done" && p.missing.length) out.append(el("p", "setup-todo", `Still needed: ${p.missing.map((m) => m[0]).join("; ")}.`));   // a to-do, set apart from the step counter
   out.append(el("h2", "stitle", STEP_NAMES[stepNow]));
+  if (stepNow === 4 || stepNow === 5) out.append(el("p", "hint", "Saved for later: this does not change Learn or Do yet."));
+  if (stepNow === 6) out.append(el("p", "hint", p.state === "done" ? "Nothing to choose here." : "Nothing to choose here. Press Finish setup."));
   const fields = fieldsFor(stepNow, p);
   const draft = await h.draft(stepNow);
   const vals = startValues(fields, draft, p.rev[String(stepNow)]);
@@ -172,7 +171,8 @@ export async function drawAbout(out, p, h) {
   const d1 = stepNow === 2 ? await h.draft(1) : null;
   const waiting = !!(d1 && d1.base === p.rev["1"]);   // areas sent in step 1 that the laptop has not applied yet: step 2 would miss them
   const note = el("p", "hint", waiting ? "Waiting for the laptop to apply your areas (step 1). This step opens again after its next update, so the new areas are included." : draft && draft.base === p.rev[String(stepNow)] ? SENT : stepNow < 6 ? "Back and Next save what you changed." : "");   // survives the redraw that follows a sync
-  const current = () => { const values = {}; fields.forEach((fd) => { values[fd.name] = inputs[fd.name](); }); return collect(fields, values); };
+  const kept = stepNow === 6 ? { llm_mode: p.llm_mode || "", phone_tracking: p.phone_tracking || "" } : {};   // not asked here (neither does anything yet): sent back as they are
+  const current = () => { const values = {}; fields.forEach((fd) => { values[fd.name] = inputs[fd.name](); }); return { ...kept, ...collect(fields, values) }; };
   const first = JSON.stringify(current());
   const doSave = async () => {
     const body = current(); note.textContent = "Saving…";
@@ -181,14 +181,14 @@ export async function drawAbout(out, p, h) {
     runSync();
     note.textContent = SENT;
   };
-  const save = btn("Save", doSave, null, "Saving…");
+  const save = btn(p.state === "done" ? "Save" : "Finish setup", doSave, null, "Saving…");
   const leave = async (to) => { if (!waiting && JSON.stringify(current()) !== first) await doSave(); redraw(to); };   // Back and Next never throw away what you typed: a changed step is saved first
   out.swipe = (dir) => { const to = stepNow + dir; if (to < 1 || to > 6) return false; leave(to); return true; };   // a page swipe moves one step, saving a changed step first, like Back and Next
   if (waiting) save.disabled = true;
   form.addEventListener("submit", (e) => e.preventDefault());
   const bar = el("div", "sbar");
   if (stepNow > 1) bar.append(btn("Back", () => leave(stepNow - 1), "alt"));
-  if (stepNow === 6) bar.append(save);   // on steps 1-5 Next and Back already save a changed step: one button fewer
+  if (stepNow === 6 && p.state !== "done") bar.append(save);   // on steps 1-5 Next and Back already save a changed step: one button fewer
   if (stepNow < 6) bar.append(btn("Next", () => leave(stepNow + 1), "alt"));
   out.append(form, bar, note);
   if (stepNow === 6 && p.apps.length) {

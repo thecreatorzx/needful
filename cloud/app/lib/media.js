@@ -17,7 +17,7 @@ export function autoplayAllowed({ setting = "wifi", connection = null, saveData 
 function autoplayNow() {
   const c = navigator.connection || {}, T = window.NeedfulTheme;
   return autoplayAllowed({ setting: getOpt("autoplay"), connection: c.type || null, saveData: !!c.saveData, reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches,
-    appMotion: T ? T.getOpt("motion") : "system", calm: !!T && T.getOpt("fx") === "calm" });
+    appMotion: T ? T.getOpt("motion") : "system", calm: !!T && T.getOpt("style") === "spidey" && T.getOpt("fx") === "calm" });
 }
 
 // ---- What the review means, in words. An unknown value (a newer cloud than this app) reads as not reviewed.
@@ -92,10 +92,30 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
   function sound() {
     const a = inView, n = a && a.__m, q = n && n.quiet ? n.quiet() : null;
     if (q && q.muted && q.on && greet) { greet = false; greeted = a; clearTimeout(greetT); greetT = setTimeout(() => { greeted = null; sound(); }, SHOWN); }
-    if (q) a.classList.toggle("asks", q.muted && (q.still || (q.on && greeted === a)));
+    if (q) a.classList.toggle("asks", q.muted && (q.always || q.still || (q.on && greeted === a)));
     onSound();
   }
   const loud = () => button("mloud", "Unmute", () => { const n = inView && inView.__m; if (n && n.quiet && n.quiet().muted) n.sound(); }, icon("muted"));
+
+  // A wide video can be turned sideways: the whole screen and the phone's landscape, where the browser allows it (not on iPhones: the button is not there). Back leaves it too.
+  let turned = false, zoomedByTurn = false;
+  const root = typeof document !== "undefined" ? document.documentElement : null;
+  if (root && root.requestFullscreen && typeof screen !== "undefined" && screen.orientation && screen.orientation.lock && typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches) root.classList.add("canturn");
+  function upright(keepZoom = false) {
+    if (!turned) return; turned = false; root.classList.remove("turned");
+    try { screen.orientation.unlock(); } catch { /* nothing was locked */ }
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    const out = zoomedByTurn && !keepZoom && zoom.on(); zoomedByTurn = false; if (out) zoom.flip();
+  }
+  async function turn() {
+    if (turned) return upright();
+    turned = true; root.classList.add("turned");
+    try { await root.requestFullscreen({ navigationUI: "hide" }); await screen.orientation.lock("landscape"); }
+    catch { upright(); note("This phone cannot rotate from here. Turn it sideways."); return; }
+    if (turned && !zoom.on()) { zoomedByTurn = true; zoom.flip(); }   // sideways there is only the picture
+  }
+  if (root) document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) upright(); });
+  const turnButton = () => { const b = button("mturn", "Rotate to landscape", turn, icon("turn")); b.append(el("span", "go", "Rotate"), el("span", "back", "Upright")); b.removeAttribute("aria-label"); b.removeAttribute("title"); return b; };
 
   // One card. `mine` = {helped} saved on this phone.
   function card(m, mine = {}) {
@@ -119,6 +139,11 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
     a.__wake = (tools = false) => { clearTimeout(restT); if (yt) return; const was = a.classList.contains("calm"); a.classList.remove("calm"); if (tools) a.classList.add("tools"); if (was) onSound(); restT = setTimeout(calm, SHOWN); };
     const held = () => { a.__wake(); clearTimeout(restT); const up = () => { ["pointerup", "pointercancel"].forEach((t) => removeEventListener(t, up, true)); a.__wake(); }; ["pointerup", "pointercancel"].forEach((t) => addEventListener(t, up, true)); };
     [dock, rate.main].forEach((x) => { x.addEventListener("pointerdown", held); x.addEventListener("focusin", (e) => { if (e.target.matches(":focus-visible")) a.__wake(x === dock); }); });
+    if (video && !(yt && m.media.vertical)) a.append(turnButton());
+    if (video && !yt) {   // any touch shows the dot on the line for a moment, playing or paused
+      let dotT = 0; const dot = () => { clearTimeout(dotT); a.classList.add("dot"); dotT = setTimeout(() => a.classList.remove("dot"), SHOWN); };
+      ["pointerdown", "input"].forEach((t) => a.addEventListener(t, dot, true));
+    }
     a.__m = yt ? youtube(m, a, stage) : video ? player(m, a, stage, dock) : photo(m, a, stage);
     return a;
   }
@@ -130,7 +155,7 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
     s.append(el("p", "body", m.summary || "No summary: it would have to be a guess."), el("p", `mline${m.summary ? " mquiet" : ""}`, rv.long));
     const line = (k, v, href) => { const p = el("p", "mline"); p.append(el("strong", null, k + " ")); if (href && safeHref(href)) { const l = el("a", null, v); l.href = href; l.target = "_blank"; l.rel = "noopener noreferrer"; p.append(l); } else p.append(document.createTextNode(v)); return p; };
     s.append(line("Source:", [m.credit, m.published].filter(Boolean).join(", ")), line("Licence:", m.license || "not given", m.license_url));
-    if (m.media.type === "youtube") s.append(el("p", "mline mquiet", "Plays in YouTube's own player, so YouTube sees that you watch it. Switch YouTube off in Appearance."));
+    if (m.media.type === "youtube") s.append(el("p", "mline mquiet", "Plays in YouTube's own player, so YouTube sees that you watch it. Switch YouTube off in App settings."));
     const row = el("div", "mrow"), open = el("a", "mact"); open.append(icon("ext"), el("span", null, "Open source"));
     if (safeHref(m.url)) open.href = m.url; open.target = "_blank"; open.rel = "noopener noreferrer";
     row.append(open, tool("mact", "share", "Share", "Share", async () => {
@@ -214,7 +239,7 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
       const tell = (o) => { if (f.contentWindow) f.contentWindow.postMessage(JSON.stringify({ id: 1, channel: "widget", ...o }), YT); };
       const ears = ytEars({ sound: (muted) => { pref.muted = mute = muted; if (inView === card) sound(); }, refused: () => { if (auto && frame === f) { shut(); open(true); } } });
       const got = (e) => { if (e.source !== f.contentWindow || e.origin !== YT || typeof e.data !== "string") return; let d; try { d = JSON.parse(e.data); } catch { return; }
-        if (!heard) { heard = true; clearInterval(poll); tell({ event: "command", func: "addEventListener", args: ["onAutoplayBlocked"] }); if (auto) late = setTimeout(ears.late, 6000); }
+        if (!heard) { heard = true; clearInterval(poll); tell({ event: "command", func: "addEventListener", args: ["onAutoplayBlocked"] }); tell({ event: "command", func: "addEventListener", args: ["onStateChange"] }); if (auto) late = setTimeout(ears.late, 6000); }
         ears.hear(d); if (typeof ears.muted() === "boolean") mute = ears.muted(); const now = `${mute} ${ears.paused()} ${ears.playing()}`; if (now !== last) { last = now; if (inView === card) sound(); } };
       addEventListener("message", got); player = ears;
       ask = (off) => {   // your tap here is the permission for sound: the browser passes it on to the frame
@@ -239,7 +264,7 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
       listen(frame, auto && !muted); const pic = cover.querySelector("img"); box.replaceChildren(...(pic ? [pic.cloneNode()] : []), frame, grip); mute = muted; if (inView === card) sound();   // the picture stays under the player until it has drawn itself
     }
     function shut() { clearTimeout(soon); deaf(); if (!frame) return; frame.remove(); frame = null; box.replaceChildren(cover); if (live === api) live = null; if (inView === card) sound(); }
-    const api = { rests: () => false, quiet: () => ({ muted: frame ? mute : pref.muted, on: !!player && player.playing(), still: !!player && player.paused() }), muted: () => (frame ? mute : pref.muted),
+    const api = { rests: () => false, quiet: () => ({ always: !!frame, muted: frame ? mute : pref.muted, on: !!player && player.playing(), still: !!player && player.paused() }), muted: () => (frame ? mute : pref.muted),
       sound: () => { const off = !(frame ? mute : pref.muted); pref.muted = off; if (frame) { mute = off; ask(off); } sound(); },
       near: () => { if (getOpt("youtube") !== "off" && navigator.onLine !== false && !(navigator.connection && navigator.connection.saveData)) early(); if (getOpt("youtube") === "off" || cover.querySelector("img") || !YT_ID.test(m.media.id) || (navigator.connection && navigator.connection.saveData)) return; const i = el("img"); i.alt = ""; i.decoding = "async"; i.addEventListener("error", () => i.remove()); i.src = `https://i.ytimg.com/vi/${m.media.id}/hqdefault.jpg`; cover.prepend(i); },
       start: () => { live = api; clearTimeout(soon); const go = () => { if (live !== api) return; if (touching()) soon = setTimeout(go, 150); else open(pref.muted, true); }; if (autoplayNow()) soon = setTimeout(go, 400); },   // not at once: touches on the player never reach us, so quick swipes would get stuck on it
@@ -271,13 +296,13 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
   }
 
   return { card,
-    enter: (a) => { const n = a && a.__m; inView = a; if (live && live !== n) live.stop(); if (n && !(+a.dataset.slide > 0)) { n.near(); if (live !== n) n.start(); a.__wake(); } if (n && !n.quiet) greet = false; sound(); },   // the card came into view
+    enter: (a) => { if (turned && a && !(a.querySelector(":scope > .mturn") && !a.classList.contains("tall"))) upright(); const n = a && a.__m; inView = a; if (live && live !== n) live.stop(); if (n && !(+a.dataset.slide > 0)) { n.near(); if (live !== n) n.start(); a.__wake(); } if (n && !n.quiet) greet = false; sound(); },   // the card came into view
     greet: () => { greet = true; greeted = null; },   // Videos was opened
     near: (a) => { if (a && a.__m) a.__m.near(); },
     covered: () => { if (live && live.covered) live.covered(); },   // something of ours opens over the card: YouTube closes, a file plays on
     hidden: () => { if (live) live.hide(); },   // the app went to the background: paused (YouTube: removed); you start it again yourself
     resting: () => !!inView && inView.classList.contains("calm") && !(+inView.dataset.slide > 0), sound: { muted: () => { const n = inView && inView.__m; return n && n.muted ? n.muted() : pref.muted; }, toggle: () => { const n = inView && inView.__m; if (n && n.sound) n.sound(); } },
-    stop: () => { if (live) live.stop(); if (inView) inView.classList.remove("asks"); live = inView = null; }, playing: () => !!live && live.busy() };
+    stop: () => { upright(true); if (live) live.stop(); if (inView) inView.classList.remove("asks"); live = inView = null; }, playing: () => !!live && live.busy() };
 }
 
 // One step back closes the photo and nothing else: full-screen reading behind it stays open. Listens from the start, so it hears the step before the reading view does.
@@ -321,9 +346,10 @@ export function viewer(m, alt, { out = () => {}, word = "", hint = true } = {}) 
 export function mountMediaSettings(box) {
   const group = (title, hint, key, opts) => {
     const row = el("div", "row"); row.setAttribute("role", "group"); row.setAttribute("aria-label", title);
+    box.append(el("h3", null, title));
     const draw = () => row.replaceChildren(...opts.map(([v, t]) => { const on = getOpt(key) === v, b = button(on ? "" : "alt", (on ? "\u2713 " : "") + t, () => { setOpt(key, v); draw(); row.querySelector('[aria-pressed="true"]').focus(); }); b.setAttribute("aria-pressed", String(on)); return b; }));
     draw(); box.append(el("p", "hint", hint), row);
   };
-  group("Video autoplay", "Play videos by themselves, without sound until you turn it on. If the phone does not say that it is on Wi-Fi, or saves data, or motion is reduced, you tap to play", "autoplay", [["wifi", "Wi-Fi only"], ["any", "Any network"], ["off", "Off"]]);
-  group("YouTube videos", "YouTube videos in Learn. They play in YouTube's own player, so YouTube sees what you watch there", "youtube", [["on", "On"], ["off", "Off"]]);
+  group("Video autoplay", "Videos start on their own, muted. You tap to play when data saver or reduced motion is on, or, with Wi-Fi only, when the phone does not say it is on Wi-Fi.", "autoplay", [["wifi", "Wi-Fi only"], ["any", "Any network"], ["off", "Off"]]);
+  group("YouTube videos", "They play in YouTube's own player, so YouTube sees what you watch there.", "youtube", [["on", "On"], ["off", "Off"]]);
 }

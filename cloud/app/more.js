@@ -5,7 +5,7 @@ import { ago, listRows } from "./views.js";
 import * as outbox from "./outbox.js";
 
 export const MORE_LABELS = { "episode.confirm": "Review: confirm", "episode.reject": "Review: reject", "model.quotas": "Learn card mix", "model.reset": "Reset learned preferences" };
-export const LINKS = [["review", "#/review", "Review queue"], ["privacy", "#/privacy", "Privacy ledger"], ["model", "#/model", "Learn preferences"]];
+export const LINKS = [["review", "#/review", "Review queue"], ["privacy", "#/privacy", "Privacy ledger"], ["model", "#/model", "Learn settings"]];
 let resetAsking = false;   // the two-tap Reset confirm survives the redraw a sync causes
 const WAITING = "Waiting for the laptop's first update. Open Needful on the laptop with the cloud switched on.";
 
@@ -87,7 +87,7 @@ export async function drawReview(out, ctx) {
   await store.set("more:review", pr.overlay);
   const v = reviewView(snap, pr.overlay, pr.refused);
   if (v.state === "waiting") { out.append(el("p", null, v.message)); return; }
-  note(el, out, `Updated ${ago(v.updated_at, Date.now())}. Episodes of the last 14 days the analysis was not sure about. Only confirmed episodes count; rejected ones never do.`);
+  note(el, out, `Updated ${ago(v.updated_at, Date.now())}. Episodes of the last 14 days the analysis was not sure about. Counted and confirmed episodes add to your time; rejected ones never do.`);
   if (!v.items.length) out.append(el("p", "empty", v.left ? `Nothing more on this phone; ${v.left} more wait on the laptop.` : "Nothing to review. When the analysis is unsure about an episode, it appears here."));
   const act = async (id, what, type, args) => { const cur = (await store.get("more:review")) || {}; cur[String(id)] = what; await store.set("more:review", cur); await queue(type, args); syncSoon(); render(); };
   v.items.forEach((i) => {
@@ -96,8 +96,8 @@ export async function drawReview(out, ctx) {
     const row = el("div", "review-actions");
     if (i.canConfirm) row.append(btn(`Confirm ${i.areaLabel}`, () => act(i.id, "confirm", "episode.confirm", { episode_id: i.id })));
     row.append(btn("Reject", () => act(i.id, "reject", "episode.reject", { episode_id: i.id }), "alt"));
-    const pick = el("div", "area-pick");
-    v.areas.forEach((a) => pick.append(btn(a.label, () => act(i.id, a.id, "episode.assign", { episode_id: i.id, area: a.id }), "alt")));
+    const pick = el("div", "chips");
+    v.areas.forEach((a) => pick.append(btn(a.label, () => act(i.id, a.id, "episode.assign", { episode_id: i.id, area: a.id }), "chip")));
     c.append(row, el("p", "area-label", "Or choose another area"), pick); out.append(c);
   });
   if (v.handled) note(el, out, `${v.handled} done on this phone, waiting for the laptop.`);
@@ -106,27 +106,33 @@ export async function drawReview(out, ctx) {
 
 const table = (head, rows, el) => listRows(head, rows, el);
 
+// The laptop names what it sent by its record ("snap-do", "result"): said in words here.
+export function plainKind(k) {
+  if (k === "result") return "Results of your actions";
+  const m = /^snap-([a-z]+)/.exec(k || ""); if (!m) return k;
+  return `${m[1].charAt(0).toUpperCase()}${m[1].slice(1)} page data`;
+}
+
 export async function drawPrivacy(out, ctx) {
   const { el, engine } = ctx, v = privacyView(await engine.snap("snap-privacy"));
   out.append(el("h1", null, "Privacy ledger"));
   if (v.state === "waiting") { out.append(el("p", null, v.message)); return; }
-  out.append(el("p", "lead", "Everything that left your laptop in the last 7 days."));   // the rules about what is and is not sent are behind the round "i" at the top
-  note(el, out, "What left the laptop in the last 7 days: counts, kinds, host names and sizes only. Up to the send before the newest.");
+  note(el, out, "Everything that left your laptop in the last 7 days: counts, kinds, host names and sizes only, up to the send before the newest.");
   if (!v.days.length) out.append(el("p", null, "Nothing was sent or fetched in this time."));
   v.days.forEach((d) => {
     out.append(el("h2", null, d.date));
-    if (d.sent.length) out.append(el("h3", null, "Sent"), table(["Sent to", "What", "Times", "Size"], d.sentRows, el));
+    if (d.sent.length) out.append(el("h3", null, "Sent"), table(["Sent to", "What", "Times", "Size"], d.sentRows.map(([h, what, ...rest]) => [h, plainKind(what), ...rest]), el));
     if (d.fetched.length) out.append(el("h3", null, "Fetched from public pages"), table(["Fetched from", "Requests"], d.fetchedRows, el));
   });
 }
 
 export async function drawModel(out, ctx) {
   const { el, btn, store, queue, engine, syncSoon, render } = ctx;
-  out.append(el("h1", null, "Learn preferences"));
+  out.append(el("h1", null, "Learn settings"));
   const local = { quotas: await store.get("more:quotas"), reset: await store.get("more:reset") }, v = modelView(await engine.snap("snap-model"), local);
   if (v.state === "waiting") { out.append(el("p", null, v.message)); return; }
-  out.append(el("h2", null, "How many Learn cards of each kind"));
-  note(el, out, `Out of a batch. The rule: each number 0 to ${v.limits.each_max}, together ${v.limits.total_min} to ${v.limits.total_max}, and at least ${v.limits.slot3_min} for "Outside your areas".${v.pendingQuotas ? " Your change is waiting for the laptop." : ""}`);
+  out.append(el("h2", null, "Where articles come from"));
+  note(el, out, `How many articles in each batch; videos and photos are not affected. The rule: each number 0 to ${v.limits.each_max}, together ${v.limits.total_min} to ${v.limits.total_max}, and at least ${v.limits.slot3_min} for "Outside your areas".${v.pendingQuotas ? " Your change is waiting for the laptop." : ""}`);
   const qbox = el("div", "fgroup"); out.append(qbox);
   const inputs = v.quotas.map((q) => {
     const row = el("div", "frow"), l = el("label", "ftext", q.name), i = el("input"); i.type = "number"; i.inputMode = "numeric"; i.min = "0"; i.max = String(v.limits.each_max); i.value = String(q.value); i.id = `q_${q.name.replace(/\W+/g, "_")}`; l.htmlFor = i.id;
@@ -161,9 +167,5 @@ export async function drawModel(out, ctx) {
     };
     (resetAsking ? ask : first)(); out.append(box);
   }
-  out.append(el("h2", null, "Source trust tiers (read-only)"));
-  const ul = el("ul"); v.tiers.forEach((x) => ul.append(el("li", null, x))); out.append(ul);
-  out.append(el("h2", null, "Do settings (read-only)"));
-  const d = el("ul"); v.doSettings.forEach((x) => d.append(el("li", null, x))); out.append(d);
-  note(el, out, "Do is quiet on low-mood days: that rule is built in and cannot be changed here.");
+  const det = el("details"), ul = el("ul"); v.tiers.forEach((x) => ul.append(el("li", null, x))); det.append(el("summary", null, "Trusted sources"), ul); out.append(det);
 }

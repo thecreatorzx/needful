@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% block title %}Learn preferences{% endblock %}
+{% block title %}Learn settings{% endblock %}
 {% block body %}
-<h1>Learn preferences</h1>
+<h1>Learn settings</h1>
 {% if message %}<p><strong>{{ message }}</strong></p>{% endif %}
-<h2>How many Learn cards of each kind</h2>
+<h2>Where articles come from</h2>
 <p class="hint">Out of a batch. The rule: each number 0 to {{ m.limits.each_max }}, together {{ m.limits.total_min }} to {{ m.limits.total_max }}, and at least {{ m.limits.slot3_min }} for "Outside your areas" (so the feed does not shrink to what you already do).</p>
 <form method="post" action="/model/quotas" class="rate">
   {% for q in m.quotas %}<p><label>{{ q.name }} <input type="number" name="q{{ q.slot }}" min="0" max="{{ m.limits.each_max }}" value="{{ q.value }}" required></label></p>{% endfor %}
@@ -36,7 +36,7 @@
   <label><input type="checkbox" name="confirm" value="yes"> Yes, forget everything learned so far ({{ m.learned_rows }} saved preferences)</label>
   <button class="danger">Reset learned preferences</button>
 </form>
-<h2>Source trust tiers (set in config.yaml, read-only here)</h2>
+<h2>Trusted sources (set in config.yaml, read-only here)</h2>
 <ul>{% for name, hosts in m.tiers.items() %}<li><strong>{{ name|capitalize }}:</strong> {{ hosts|join(', ') or 'none' }}</li>{% endfor %}</ul>
 <h2>Do settings (read-only)</h2>
 <ul>{% for k, v in m.do.items() %}<li>{{ k }}: {{ v }}</li>{% endfor %}</ul>

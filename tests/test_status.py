@@ -194,7 +194,7 @@ def test_navigation_has_three_main_items_and_a_more_menu_on_the_laptop_pages_and
         nav = re.search(r'<nav class="tabs">(.*?)</nav>', html, re.S).group(1)
         top = re.findall(r"<a [^>]*>([^<]+)</a>", nav.split("<details")[0])
         menu = re.findall(r"<a [^>]*>([^<]+)</a>", nav.split("<details")[1])
-        assert top == main and menu == ["Week", "Timeline", "Review queue", "Setup and About me", "Learn preferences", "Appearance", "Status", "Privacy ledger"], path
+        assert top == main and menu == ["Week", "Timeline", "Review queue", "Setup and About me", "Learn settings", "App settings", "Status", "Privacy ledger"], path
         assert ("data-active" in nav) is lit_more, path
     shell = Path("cloud/app/index.html").read_text(encoding="utf-8")
     nav = re.search(r'<nav class="tabs".*?</nav>', shell, re.S).group(0)

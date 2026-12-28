@@ -69,12 +69,12 @@ async function runSync(why = "action") {
   try { await store.set("kv:last_sync_result", { at: Date.now(), ok: !!r.ok, reason: r.ok ? "" : r.reason }); } catch {}   // what the Connections block on Status shows   // never stay "busy" after a failure
   if (!r.ok || r.sent || r.got) await plog.note(store, r.ok ? "sync ok" : "sync fail", `${why} ${r.ok ? `sent=${r.sent} got=${r.got}` : r.reason}`);   // idle timer rounds say nothing
   if (r.ok) await shipLog();
-  const waiting = (await outbox.states(store)).filter((c) => c.type !== "phone.log" && ["queued", "sent"].includes(c.state)).length;   // the log upload is housekeeping, not an action of yours
+  const mine = (await outbox.states(store)).filter((c) => c.type !== "phone.log" && ["queued", "sent"].includes(c.state)), waiting = mine.length, queued = mine.filter((c) => c.state === "queued").length;   // the log upload is housekeeping, not an action of yours
   let away = "";   // synced fine but the laptop has been silent: say so instead of leaving the actions to wait unexplained
   if (r.ok && waiting) { const cv = connectionsView({ status: await engine.snap("snap-status"), lastResult: null, now: Date.now() }); if (cv.laptopAgeMs !== null && !cv.laptopOnline) away = `Laptop not connected (last seen ${ago(Date.now() - cv.laptopAgeMs, Date.now())}). ${waiting} action(s) wait for it.`; }
-  setBanner(!r.ok && r.reason === "offline" ? `Offline: this phone has no internet. ${waiting ? waiting + " waiting to send." : "Showing what this phone has."}` : !r.ok && r.reason === "bad_token" ? "The token was refused. Open More, then Status, press Set up again and enter the owner token from Cloudflare." : !r.ok ? `The cloud could not be reached (${r.reason}). Nothing is lost; it retries.` : away); banner.toggleAttribute("data-away", !!r.ok);   // Learn leaves this one out (media.css)
+  setBanner(!r.ok && r.reason === "offline" ? `Offline: this phone has no internet. ${queued ? queued + " waiting to send." : "Showing what this phone has."}` : !r.ok && r.reason === "bad_token" ? "The token was refused. Open More, then Status, press Set up again and enter the owner token from Cloudflare." : !r.ok ? `The cloud could not be reached (${r.reason}). Nothing is lost; it retries.` : away); banner.toggleAttribute("data-away", !!r.ok);   // Learn leaves this one out (media.css)
   setChip(!r.ok ? (r.reason === "offline" ? "warn" : "bad") : away ? "warn" : "ok",
-    !r.ok ? (r.reason === "offline" ? "Offline" : r.reason === "bad_token" ? "Token refused" : "Cloud unreachable") : away ? `Laptop away, ${waiting} waiting` : waiting ? `${waiting} waiting to send` : "Synced");
+    !r.ok ? (r.reason === "offline" ? "Offline" : r.reason === "bad_token" ? "Token refused" : "Cloud unreachable") : away ? `Laptop away, ${waiting} waiting` : queued ? `${queued} waiting to send` : waiting ? `${waiting} waiting for the laptop` : "Synced");
   document.querySelector(".topbar").hidden = !banner.hidden;   // the banner already says it in words: do not show the chip above it as a second message
   const typing = main.contains(document.activeElement) && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName); // never take the keyboard away mid-typing
   if (r.ok && (r.got || r.sent) && !typing && !main.dataset.dirty) render();   // a half-filled form (a tapped choice, a changed number) is never rebuilt under you
@@ -229,13 +229,15 @@ async function viewDo(out) {
   });
 }
 
-async function viewAppearance(out) {   // theme, text size and vibration on a page of their own (also on Status)
-  out.append(el("h1", null, "Appearance"));
-  if (window.NeedfulTheme) out.append(btn("Play the opening", () => window.NeedfulTheme.playIntro(), "alt"));
-  const look = el("div", "appearance"); if (window.NeedfulTheme) window.NeedfulTheme.mountAppearance(look, { heading: false, start: true }); out.append(look);
-  const vids = el("div", "appearance"); mountMediaSettings(vids); out.append(vids);
-  { const note = el("p", "hint", "Word suggestions are learned only from your saved journal entries and kept only on this phone."), msg = el("p", "hint"); msg.setAttribute("role", "status");
-    out.append(note, btn("Clear learned suggestions", async () => { await clearPredict(); msg.textContent = "Cleared. Suggestions start again from your next saved entry."; }, "alt"), msg); }
+async function viewAppearance(out) {   // "App settings": everything about how this phone behaves, under headings
+  out.append(el("h1", null, "App settings"));
+  const look = el("div", "appearance");
+  if (window.NeedfulTheme) window.NeedfulTheme.mountAppearance(look, { heading: false, start: true,
+    opening: (box) => box.append(btn("Play the opening", () => window.NeedfulTheme.playIntro(), "alt")),
+    videos: (box) => mountMediaSettings(box),
+    typing: (box) => { const note = el("p", "hint", "Suggestions are learned only from your saved journal entries and kept only on this phone."), msg = el("p", "hint"); msg.setAttribute("role", "status");
+      box.append(note, btn("Clear learned suggestions", async () => { await clearPredict(); msg.textContent = "Cleared. Suggestions start again from your next saved entry."; }, "alt"), msg); } });
+  out.append(look);
 }
 
 async function viewJournal(out) {
@@ -372,10 +374,12 @@ async function viewTimeline(out) {
     strip.append(a);
   });
   out.append(strip);
+  out.mount = () => { const c = strip.querySelector("[aria-current]"); if (c) strip.scrollLeft = c.offsetLeft - (strip.clientWidth - c.offsetWidth) / 2; };   // the chosen day is in view
   const v = timelineView(await engine.snap(`snap-timeline-${day}`), day);
   if (v.state !== "ok") { out.append(el("p", null, v.message)); return; }
   out.append(el("p", "hint", `Updated ${ago(v.updated_at)}. Only the last few days are kept on the phone.`));
-  const head = ["Time", "Activity", "Area", "Min", "Source", "Status"], cells = (r) => [r.time, r.activity, r.area, r.minutes, r.source, r.status];
+  const STATUS = { auto: "Counted", confirmed: "Confirmed", needs_review: "Needs your check", rejected: "Rejected" };
+  const head = ["Time", "Activity", "Area", "Min", "Source", "Status"], cells = (r) => [r.time, r.activity, r.area, r.minutes, r.source, STATUS[r.status] || r.status];
   if (v.placed.length) out.append(table(head, v.placed.map(cells)));
   if (v.unplaced.length) { out.append(el("h2", null, "Without a clock time")); out.append(table(head, v.unplaced.map(cells))); }
 }
@@ -516,7 +520,7 @@ document.getElementById("tabs").addEventListener("click", (e) => {
   const a = e.target.closest && e.target.closest("a[data-tab]");
   if (!a || a.getAttribute("href") !== (location.hash || "#/do")) return;
   e.preventDefault();
-  window.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  window.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches || (window.NeedfulTheme && window.NeedfulTheme.getOpt("motion") === "reduce") ? "auto" : "smooth" });
   if (learn.mounted()) learn.top();
 });   // switching to another tab opens it at its top; Learn alone keeps the card you were reading
 addEventListener("hashchange", () => { learn.leave(); learn.unzoom(); if (!wide.matches) document.getElementById("more").open = false; visit(false); renderPage(); });   // a sync redraw must not shut the menu
