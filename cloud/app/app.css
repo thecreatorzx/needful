@@ -573,6 +573,9 @@ html[data-motion=reduce] *, html[data-motion=reduce] *::before, html[data-motion
 .sbar button, .appearance .row[role=group] > button, .seg button, button.chip, .more-link { white-space: nowrap; }
 .appearance .row[role=group] { flex-wrap: wrap; border-radius: 20px; }
 .appearance .row[role=group] > button { flex: 1 1 auto; min-width: 4.2rem; padding: 0 var(--s2); }
+.appearance .row[role=group] > button.sz { min-width: 0; padding: 0; }   /* five sizes stay on one line */
+.appearance .set-head { margin: var(--s5, 24px) 0 var(--s2); font-size: 1.05rem; }
+body.on-learn .web-spider { display: none; }   /* it crawls over the words of a card */
 .pagehead { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
 .pagehead h1 { margin-block: var(--s2); }
 .pagehead .info { margin-left: 0; }
@@ -716,7 +719,7 @@ button.fail { box-shadow: 0 0 0 3px var(--bad, #c62828); }
 :root[data-style=spidey] .verdict { border: 2.5px solid var(--edge); border-radius: 4px 14px 4px 14px; }
 
 /* buttons: a flat stamp with an offset backing; pressing moves the face onto it (transform only). Steppers, segments, chips and the round buttons stay flat. */
-:root[data-style=spidey] :is(main, dialog.sheet) button:not(.alt, .chip, .info, .tobottom, .option, .suggestbar *, [aria-pressed]):not(.stepper *, .seg *, .segments *, .sbar *) { --stamp: 3px 3px 0 var(--btn-shadow); box-shadow: var(--stamp); border: 2px solid var(--ink); }
+:root[data-style=spidey] :is(main, dialog.sheet) button:not(.alt, .chip, .info, .tobottom, .option, .suggestbar *, [aria-pressed]):not(.stepper *, .seg *, .segments *, .sbar *, .sprog *) { --stamp: 3px 3px 0 var(--btn-shadow); box-shadow: var(--stamp); border: 2px solid var(--ink); }
 :root[data-style=spidey] :is(main, dialog.sheet) button.alt:not(.chip, .info, .option, [aria-pressed]) { border: 2px solid var(--edge); color: var(--accent); --stamp: 2px 2px 0 var(--edge); box-shadow: var(--stamp); }
 :root[data-style=spidey] button:not(:disabled):active { transform: translate(3px, 3px); box-shadow: 0 0 0 transparent; filter: none; }
 :root[data-style=spidey] button.ok { box-shadow: 0 0 0 3px var(--ok), var(--stamp, 0 0 transparent); }

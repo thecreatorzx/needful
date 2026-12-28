@@ -330,7 +330,7 @@ export function createLearn({ el, btn, store, queue, engine, runSync, journalDay
     out.dataset.sig = "learn";
     out.swipe = (dir) => {   // a sideways swipe on an article's title turns its parts too, as on the text; only when there is no further part does it change the page
       const c = live && live.card, t = c && !c.matches(".mpost") && c.querySelector(".slides"); if (!t || !canScroll(t, dir)) return false;
-      t.scrollTo({ left: (Math.round(t.scrollLeft / t.clientWidth) + dir) * t.clientWidth, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); return true;
+      t.scrollTo({ left: (Math.round(t.scrollLeft / t.clientWidth) + dir) * t.clientWidth, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches || (window.NeedfulTheme && window.NeedfulTheme.getOpt("motion") === "reduce") ? "auto" : "smooth" }); return true;
     };
     out.mount = () => {   // on screen now: only then can cards be measured
       if (live) live.pager.destroy();   // the old pager's window listener goes with it

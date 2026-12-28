@@ -17,7 +17,7 @@ export function autoplayAllowed({ setting = "wifi", connection = null, saveData 
 function autoplayNow() {
   const c = navigator.connection || {}, T = window.NeedfulTheme;
   return autoplayAllowed({ setting: getOpt("autoplay"), connection: c.type || null, saveData: !!c.saveData, reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches,
-    appMotion: T ? T.getOpt("motion") : "system", calm: !!T && T.getOpt("fx") === "calm" });
+    appMotion: T ? T.getOpt("motion") : "system", calm: !!T && T.getOpt("style") === "spidey" && T.getOpt("fx") === "calm" });
 }
 
 // ---- What the review means, in words. An unknown value (a newer cloud than this app) reads as not reviewed.
@@ -155,7 +155,7 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
     s.append(el("p", "body", m.summary || "No summary: it would have to be a guess."), el("p", `mline${m.summary ? " mquiet" : ""}`, rv.long));
     const line = (k, v, href) => { const p = el("p", "mline"); p.append(el("strong", null, k + " ")); if (href && safeHref(href)) { const l = el("a", null, v); l.href = href; l.target = "_blank"; l.rel = "noopener noreferrer"; p.append(l); } else p.append(document.createTextNode(v)); return p; };
     s.append(line("Source:", [m.credit, m.published].filter(Boolean).join(", ")), line("Licence:", m.license || "not given", m.license_url));
-    if (m.media.type === "youtube") s.append(el("p", "mline mquiet", "Plays in YouTube's own player, so YouTube sees that you watch it. Switch YouTube off in Appearance."));
+    if (m.media.type === "youtube") s.append(el("p", "mline mquiet", "Plays in YouTube's own player, so YouTube sees that you watch it. Switch YouTube off in App settings."));
     const row = el("div", "mrow"), open = el("a", "mact"); open.append(icon("ext"), el("span", null, "Open source"));
     if (safeHref(m.url)) open.href = m.url; open.target = "_blank"; open.rel = "noopener noreferrer";
     row.append(open, tool("mact", "share", "Share", "Share", async () => {
@@ -346,9 +346,10 @@ export function viewer(m, alt, { out = () => {}, word = "", hint = true } = {}) 
 export function mountMediaSettings(box) {
   const group = (title, hint, key, opts) => {
     const row = el("div", "row"); row.setAttribute("role", "group"); row.setAttribute("aria-label", title);
+    box.append(el("h3", null, title));
     const draw = () => row.replaceChildren(...opts.map(([v, t]) => { const on = getOpt(key) === v, b = button(on ? "" : "alt", (on ? "\u2713 " : "") + t, () => { setOpt(key, v); draw(); row.querySelector('[aria-pressed="true"]').focus(); }); b.setAttribute("aria-pressed", String(on)); return b; }));
     draw(); box.append(el("p", "hint", hint), row);
   };
-  group("Video autoplay", "Play videos by themselves, without sound until you turn it on. If the phone does not say that it is on Wi-Fi, or saves data, or motion is reduced, you tap to play", "autoplay", [["wifi", "Wi-Fi only"], ["any", "Any network"], ["off", "Off"]]);
-  group("YouTube videos", "YouTube videos in Learn. They play in YouTube's own player, so YouTube sees what you watch there", "youtube", [["on", "On"], ["off", "Off"]]);
+  group("Video autoplay", "Videos start on their own, muted. You tap to play when data saver or reduced motion is on, or, with Wi-Fi only, when the phone does not say it is on Wi-Fi.", "autoplay", [["wifi", "Wi-Fi only"], ["any", "Any network"], ["off", "Off"]]);
+  group("YouTube videos", "They play in YouTube's own player, so YouTube sees what you watch there.", "youtube", [["on", "On"], ["off", "Off"]]);
 }

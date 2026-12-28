@@ -214,7 +214,7 @@ function postEl(post, posts, i, actions) {
   return a;
 }
 
-// Sets the text size of every part so it fits the card without scrolling: at the size you chose in Appearance, only smaller if the part would not fit. A part that still does not fit
+// Sets the text size of every part so it fits the card without scrolling: at the size you chose in App settings, only smaller if the part would not fit. A part that still does not fit
 // gets "Read more", which opens it in a sheet. Only for the phone pager (cards have a fixed height there).
 export function fitCards(root, cards = null, force = false, current = null) {
   const base = (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) * (document.documentElement.classList?.contains("reading") ? 1.15 : 1);   // full-screen reading: larger text
@@ -328,7 +328,7 @@ export function bindZoom(root, changed = () => {}) {
 }
 
 // Smooth card-to-card movement for the arrow keys, instant for people who asked for less motion.
-const calm = () => (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
+const calm = () => ((typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches) || (typeof document !== "undefined" && document.documentElement.getAttribute("data-motion") === "reduce") ? "auto" : "smooth");
 
 // Arrow keys move between cards and slides, "q" jumps to the first answer option.
 export function bindKeys(feed) {
@@ -346,7 +346,7 @@ export function bindKeys(feed) {
     else if (e.key === "ArrowUp" && posts[at - 1]) { posts[at - 1].scrollIntoView({ block: "start", behavior: calm() }); e.preventDefault(); }
     else if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
       const t = (cur || posts[0]) && (cur || posts[0]).querySelector(".slides");
-      if (t) { t.scrollBy({ left: (e.key === "ArrowRight" ? 1 : -1) * t.clientWidth, behavior: "smooth" }); e.preventDefault(); }
+      if (t) { t.scrollBy({ left: (e.key === "ArrowRight" ? 1 : -1) * t.clientWidth, behavior: calm() }); e.preventDefault(); }
     } else if (e.key.toLowerCase() === "q") {
       const o = (cur || posts[0]) && (cur || posts[0]).querySelector(".option"); if (o) { o.focus(); e.preventDefault(); }
     } else if (/^[1-4]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {   // 1 to 4 pick that answer on the card you are on

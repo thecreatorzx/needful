@@ -186,9 +186,11 @@
       return wrap;
     }
     function line(text) { var p = document.createElement("p"); p.className = "hint"; p.textContent = text; return p; }
+    function section(t) { var h3 = document.createElement("h2"); h3.className = "set-head"; h3.textContent = t; box.appendChild(h3); }
     function draw() {
       box.textContent = "";
-      if (heading) { var h = document.createElement("h2"); h.textContent = "Appearance"; box.appendChild(h); }
+      if (heading) { var h = document.createElement("h2"); h.textContent = "App settings"; box.appendChild(h); }
+      section("Look");
       box.appendChild(line("Theme"));
       box.appendChild(group("Theme", [["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]], read(), function (m) { set(m); say(m); }));
       box.appendChild(line("Style"));
@@ -196,7 +198,7 @@
       if (readOpt("style", STYLES) === "spidey") {
         var calmNote = readOpt("motion", MOTION) === "reduce" ? "Reduce motion is turned on in this app, so the Spider-Man animations are off. To see them, set Motion to Auto below." : (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches ? "Your device has Reduce motion (or Remove animations) turned on, so the Spider-Man animations are off. To see them, turn it off in your device's Accessibility settings." : "");
         if (calmNote) { var wn = document.createElement("p"); wn.className = "motion-warn"; wn.setAttribute("role", "status"); wn.textContent = calmNote; box.appendChild(wn); }
-        box.appendChild(line("Spider-Man effects: Lively adds page slides, comic callouts (THWIP!), a web that stretches as you swipe and a spider you can tap; Calm switches all of it off"));
+        box.appendChild(line("Spider-Man effects: Lively adds page slides, comic callouts (THWIP!), a web that stretches as you swipe and a spider you can tap; Calm switches all of it off, and videos then wait for your tap"));
         box.appendChild(group("Spider-Man effects", [["lively", "Lively"], ["calm", "Calm"]], readOpt("fx", FX), function (v) { setOpt("fx", FX, v); }));
         box.appendChild(line("Spider-Man sounds (a tick on every press, a thwip when you finish something)"));
         box.appendChild(group("Sounds", [["on", "On"], ["off", "Off"]], readOpt("sound", SOUND), function (v) { setOpt("sound", SOUND, v); if (v === "on") thwip(); }));
@@ -206,26 +208,32 @@
       var prev = document.createElement("p"); prev.className = "size-preview"; prev.textContent = "The quick brown fox jumps over the lazy dog. 0123456789"; box.appendChild(prev);
       box.appendChild(line("Spacing"));
       box.appendChild(group("Spacing", [["comfortable", "Comfortable"], ["compact", "Compact"]], readOpt("density", DENSITY), function (v) { setOpt("density", DENSITY, v); }));
+      section("Movement and touch");
       box.appendChild(line("Motion (Auto follows your device)"));
       box.appendChild(group("Motion", [["system", "Auto"], ["reduce", "Reduce"]], readOpt("motion", MOTION), function (v) { setOpt("motion", MOTION, v); }));
-      if (opts && opts.start) {
-        box.appendChild(line("Open the app on"));
-        box.appendChild(group("Start page", [["do", "Do"], ["learn", "Learn"], ["journal", "Journal"]], readOpt("start", START), function (v) { setOpt("start", START, v); }));
-      }
       if (opts && opts.start) {
         box.appendChild(line("Swipe left or right to change page"));
         box.appendChild(group("Swipe", [["on", "On"], ["off", "Off"]], readOpt("swipe", SWIPE), function (v) { setOpt("swipe", SWIPE, v); }));
       }
-      if (opts && opts.start) {
-        box.appendChild(line("Word suggestions above the keyboard"));
-        box.appendChild(group("Word suggestions", [["on", "On"], ["off", "Off"]], readOpt("predict", PREDICT), function (v) { setOpt("predict", PREDICT, v); }));
-      }
       if (navigator.vibrate) {
-        box.appendChild(line("Vibration when you mark something done"));
+        box.appendChild(line("Vibration on taps"));
         box.appendChild(group("Vibration", [["off", "Off"], ["light", "Light"], ["medium", "Medium"], ["strong", "Strong"]], readHaptics(), function (v) { setHaptics(v); if (v !== "off") buzz(v); }));
         var test = document.createElement("button"); test.type = "button"; test.className = "alt"; test.textContent = "Try the vibration";
         test.addEventListener("click", function () { buzz(readHaptics() === "off" ? "medium" : undefined); }); box.appendChild(test);
       }
+      if (opts && opts.start) section("Opening");
+      if (opts && opts.start) {
+        box.appendChild(line("Open the app on"));
+        box.appendChild(group("Start page", [["do", "Do"], ["learn", "Learn"], ["journal", "Journal"]], readOpt("start", START), function (v) { setOpt("start", START, v); }));
+      }
+      if (opts && opts.opening) opts.opening(box);
+      if (opts && opts.videos) { section("Videos in Learn"); opts.videos(box); }
+      if (opts && opts.start) section("Typing");
+      if (opts && opts.start) {
+        box.appendChild(line("Word suggestions above the keyboard"));
+        box.appendChild(group("Word suggestions", [["on", "On"], ["off", "Off"]], readOpt("predict", PREDICT), function (v) { setOpt("predict", PREDICT, v); }));
+      }
+      if (opts && opts.typing) opts.typing(box);
     }
     draw();
     redraws.push(function () { if (!document.body.contains(box)) return false; draw(); return true; });   // the top-bar theme button changes the pressed option here too

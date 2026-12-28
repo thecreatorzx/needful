@@ -3,14 +3,14 @@
 export const HELP = {
   do: { title: "About Do", text: [
     "Do suggests a few small actions for today. They come from the weekly targets you set in Setup and from how much time you have already spent on each area.",
-    "Tap Done when you did it, Not now to leave it for later, or Not relevant if it does not suit you. Your answers teach Needful what to suggest next.",
+    "Tap Done when you did it, Not now to leave it for later, or Not relevant if it does not suit you. Done and Not now hide that action for today; Not relevant hides it for a week.",
     "Do needs a weekly target for at least one area and a few days of journal entries before it can suggest anything."] },
   journal: { title: "About Journal", text: [
     "Write what you did today in your own words, with times if you remember them, for example: “9:00 to 10:30 practised graph problems”.",
     "Save and analyse sends it to your laptop, which turns it into a list of what you did and for how long. That list feeds Week, Timeline and Do.",
     "Your text stays on your devices. The copy in your cloud is locked with your passphrase and the cloud cannot read it.",
     "Use the day pills, or Other day, to write for an earlier day.",
-    "While you type, up to four word suggestions appear above the keyboard. Tap one to insert it. They are learned from your own saved entries and live only on this phone; turn them off or clear them in Appearance."] },
+    "While you type, up to four word suggestions appear above the keyboard. Tap one to insert it. They are learned from your own saved entries and live only on this phone; turn them off or clear them in App settings."] },
   week: { title: "About Week", text: [
     "A summary of the last seven days. For each area it compares the hours you spent with the weekly target you set.",
     "“Behind by 2 h” means you have done 2 hours less than planned so far. Time is counted only from days you journaled and days the tracker was on; days without either are not counted as zero.",
@@ -23,7 +23,7 @@ export const HELP = {
     "The sentence at the top says that everything works, or what to fix first. Sync now does everything in one go: it swaps data with your cloud, asks the laptop to import this phone\u2019s newest app-time data and to run its system check, then lists below which parts were done and which were not.",
     "The phone log records what happened on this phone (no journal text, no passwords). If something looks wrong, tap Copy log and send it."] },
   about: { title: "About Setup and About me", text: [
-    "What you enter here decides everything else: your areas of life, the hours each one needs per week, your daily routine, the topics you want to read about, and who you want to become.",
+    "Your areas of life, the hours each one needs per week and your daily routine drive Do and Week. Topics and your goal are saved for later and do not change Learn yet.",
     "Go through the six steps once. You can come back at any time and change anything.",
     "Save sends the step to your laptop, which applies it the next time it syncs with this phone. Back and Next save a changed step first."] },
   review: { title: "About Review queue", text: [
@@ -37,9 +37,9 @@ export const HELP = {
     "To fill Learn, the laptop visits public websites from a fixed list. Those requests never contain anything from your journal, tracker or profile.",
     "When this phone asks the cloud for new commands or library items, it sends only a position number, nothing about you.",
     "The word suggestions on the phone are learned from your saved journal entries and kept only in the phone's own storage. They are never sent, synced or written to the log."] },
-  model: { title: "About Learn preferences", text: [
-    "This page controls how Learn picks cards for you, and shows what Needful has learned from your taps."] },
-  appearance: { title: "About Appearance", text: [
-    "Change how the app looks and feels on this device: theme, style (Teal, Orange or Spider-Man), text size, spacing, motion, the page the app opens on, swiping between pages, word suggestions and vibration.",
+  model: { title: "About Learn settings", text: [
+    "This page controls where Learn’s articles come from, and shows what Needful has learned from your taps."] },
+  appearance: { title: "About App settings", text: [
+    "How the app looks and behaves on this device: look (theme, style, text size, spacing), movement and touch (motion, swiping, vibration), how it opens, videos in Learn, and typing suggestions.",
     "These choices stay on this device. They are not shared with your laptop or your other devices."] },
 };

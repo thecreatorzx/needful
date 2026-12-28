@@ -176,7 +176,7 @@ test("each step's fields carry exactly the names the laptop savers read", () => 
   assert.ok(["an_3", "at_3", "ar_3", "chip_anchor", "new_name_0", "new_time_2", "quiet_start", "quiet_end"].every((x) => names(3).includes(x)));
   assert.deepEqual(names(4), ["topics", "region"]);
   assert.deepEqual(names(5), ["goal"]);
-  assert.deepEqual(names(6), ["llm_mode", "phone_tracking"]);
+  assert.deepEqual(names(6), []);   // neither choice does anything yet, so the phone does not ask
   assert.equal(fieldsFor(3, PROFILE).find((f) => f.name === "chip_anchor").options.map((o) => o[0]).join(), "morning");   // lunch already exists
 });
 
