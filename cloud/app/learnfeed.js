@@ -4,7 +4,7 @@ import { MAX_CHUNKS, answerRecall, changeDirect, directAction, learnView, loadMo
 import { drawFeed, fitCards, openSheet, recallEl, settle } from "./lib/feed.js";
 import { createPager } from "./lib/pager.js";
 import { AHEAD, BLOCK, KINDS, addRecalls, append, feedOf, lately, newState, nextKeys, replaced, syncMedia, trim, usable } from "./lib/stream.js";
-import { createMedia, getOpt } from "./lib/media.js";
+import { createMedia, gestures, getOpt } from "./lib/media.js";
 import { canScroll } from "./lib/swipenav.js";
 import { arch, closeRate, createRate, icon, rating } from "./lib/rate.js";
 
@@ -15,7 +15,7 @@ const LOADING = "Loading more cards\u2026", NONE = { videos: "No videos yet. The
 export function createLearn({ el, btn, store, queue, engine, runSync, journalDay, plog }) {
   let S = null, live = null, known = new Map(), media = [], filling = null, failedAt = 0, tail = LOADING, refreshing = false, mediaAt = 0, later = 0, saver = 0, sayT = 0, doneSeen = null, loading = null, mediaDown = false;
   let kind = "mix"; try { const k = localStorage.getItem("needful.learnkind"); if (KINDS.some(([x]) => x === k)) kind = k; } catch { /* starts on Mix */ }
-  const player = createMedia({ save: (id, patch) => saveMedia(id, patch), onSkip: () => live && live.pager.go(1), onHide: () => { player.stop(); update(true); }, note: (what, text) => plog.note(store, what, text), zoom: { on: () => zoomed(), in: (keys) => zoomIn(keys) }, onSound: () => paint() });
+  const player = createMedia({ save: (id, patch) => saveMedia(id, patch), onSkip: () => live && live.pager.go(1), onHide: () => { player.stop(); update(true); }, note: (what, text) => plog.note(store, what, text), zoom: { on: () => zoomed(), in: (keys) => zoomIn(keys), flip: () => zoomFlip() }, onSound: () => paint() });
   const feed = () => feedOf(S, kind);
   const save = () => { clearTimeout(saver); saver = setTimeout(() => store.set("lfeed", S), 300); };
   let saving = Promise.resolve();
@@ -204,28 +204,30 @@ export function createLearn({ el, btn, store, queue, engine, runSync, journalDay
     say(text, false, 2500); await wait(2000); if (live && !refreshing) live.pager.release();
   }
 
-  // ---- Nothing on a card says that a tap makes it bigger: a small pill does, once per visit, on the first card that is ours to draw on, until you have zoomed once.
-  let zoomKnown = false, told = false, pill = null, pillT = 0; try { zoomKnown = !!localStorage.getItem("needful.zoomed"); } catch { /* kept in memory only */ }
+  // ---- Nothing on a card says that two quick taps make it bigger: a small pill does, once per visit, on the first card that is ours to draw on, until you have zoomed once.
+  // "zoomed2": whoever zoomed while one tap still did it is told once more.
+  let zoomKnown = false, told = false, pill = null, pillT = 0; try { zoomKnown = !!localStorage.getItem("needful.zoomed2"); } catch { /* kept in memory only */ }
   const unhint = () => { clearTimeout(pillT); if (pill) pill.remove(); pill = null; if (live) live.said.textContent = ""; };
   function hint() {
     const c = live.card, box = c && c !== live.end && +(c.dataset.slide || 0) === 0 && c.querySelector(".mstage, .slides > .slide:not(.mabout)"); if (pill && !c.contains(pill)) unhint();
     if (zoomKnown || told || zoomed() || !box || c.matches(".tube") || !live.shown()) return;   // never on YouTube's player
     if (document.documentElement.hasAttribute("data-intro")) { clearTimeout(pillT); pillT = setTimeout(() => { if (live && live.card) hint(); }, 500); return; }   // the opening still covers the page
-    told = true; const text = c.matches(".mpost") ? "Tap to zoom" : "Tap to read full screen";
-    pill = el("button", "alt zoomhint", text); pill.type = "button"; pill.tabIndex = -1; pill.setAttribute("aria-hidden", "true"); pill.addEventListener("click", (e) => { e.stopPropagation(); zoomIn(); });   // screen readers hear it below and use the Zoom button
-    box.append(pill); live.said.textContent = text; pillT = setTimeout(unhint, 4000);
+    told = true; const text = c.matches(".mpost") ? "Double-tap to zoom" : "Double-tap to read full screen";
+    pill = el("span", "zoomhint", text); pill.setAttribute("aria-hidden", "true");   // only words: taps go through it to the card. With a screen reader two taps mean "press", so it is told about the button instead
+    box.append(pill); live.said.textContent = "The Zoom button opens a bigger view"; pillT = setTimeout(unhint, 4000);
   }
 
   // ---- Two states: normal, and zoomed (larger, without the tabs). Cards, swipes and refreshing are the same in both. Only the arrow, Escape and the phone's Back leave it.
   const page = document.documentElement, zoomed = () => page.classList.contains("reading");
   function setZoom(on) {
     if (on === zoomed()) return;
-    if (on) { unhint(); if (!zoomKnown) { zoomKnown = true; try { localStorage.setItem("needful.zoomed", "1"); } catch { /* this visit only */ } } }
+    if (on) { unhint(); if (!zoomKnown) { zoomKnown = true; try { localStorage.setItem("needful.zoomed2", "1"); } catch { /* this visit only */ } } }
     closeRate(); page.classList.toggle("reading", on); const c = live && live.card; if (on && c && !c.classList.contains("mpost")) { c.classList.add("zoomed"); setTimeout(() => c.classList.remove("zoomed"), 300); }
     window.dispatchEvent(new Event("resize"));   // the cards are measured and fitted again
   }
   function zoomIn(keys = false) { if (zoomed() || !live) return; history.pushState({ reading: 1 }, ""); setZoom(true); if (keys) live.back.focus({ preventScroll: true }); }
   function zoomOut() { if (!zoomed()) return; if (history.state && history.state.reading) history.back(); else setZoom(false); }   // the step back does the closing, so Back and the arrow can never disagree
+  const zoomFlip = () => (zoomed() ? zoomOut() : zoomIn());
   addEventListener("popstate", (e) => setZoom(!!(e.state && e.state.reading) && !!live && live.box.isConnected));
   addEventListener("keydown", (e) => { if (e.key === "Escape" && zoomed() && !document.querySelector("dialog[open]")) zoomOut(); });
   if (history.state && history.state.reading) history.replaceState(null, "");   // the app was closed while zoomed
@@ -282,9 +284,7 @@ export function createLearn({ el, btn, store, queue, engine, runSync, journalDay
     const back = el("button", "alt mb fb-back"), mute = el("button", "alt mb fb-mute"); back.type = mute.type = "button"; back.append(icon("back")); back.setAttribute("aria-label", "Back: leave the bigger view"); back.addEventListener("click", zoomOut); mute.hidden = true; mute.addEventListener("click", () => player.sound.toggle());
     bar.append(back, chips, count, mute);
     track.addEventListener("scroll", () => setTimeout(paint), { capture: true, passive: true });   // on its second part (source and summary) a media card is an ordinary page
-    pager.addEventListener("click", (e) => {   // a tap on an article opens the bigger view; controls keep their own job
-      const t = e.target; if (zoomed() || !t.closest(".post") || t.closest("button, a, input, label, summary, dialog, .options, .rate, .mpost") || String(getSelection()).length) return; zoomIn();
-    });
+    gestures(pager, { twice: () => zoomFlip(), not: "button, a, input, label, summary, dialog, .options, .rate, .mpost, .feedend" });   // two quick taps on an article go in and out of the bigger view; controls keep their own job, pictures have their own (media.js)
     pull.setAttribute("role", "status"); pull.hidden = true;
     const end = el("div", "feedend"), skel = el("div", "skel"), note = el("p", "hint"), retry = btn("Try again", () => { newMedia(true); return topUp(true); }, "alt"); end.dataset.key = "end";   // only seen when nothing is left to show, or while a slow load runs
     skel.setAttribute("aria-hidden", "true"); for (let i = 0; i < 4; i++) skel.append(el("span"));

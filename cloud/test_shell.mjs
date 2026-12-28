@@ -52,7 +52,7 @@ test("colours match the laptop stylesheet", () => {
 test("nothing of ours covers the YouTube player: the More menu closes it, theme decorations hide, messages go below it", () => {
   assert.match(read("app.js"), /getElementById\("more"\)\.addEventListener\("toggle".*learn\.covered\(\)/);
   assert.match(read("media.css"), /body:has\(\.mtube iframe\) :is\(\.web-spider, \.impact\), body:has\(\.mtube iframe\) \.swipe-web \{ visibility: hidden; \}/);
-  assert.match(read("lib/media.js"), /if \(!yt\) flash\(stage, "Helped"\)/);
+  assert.doesNotMatch(read("lib/media.js").match(/function youtube[\s\S]*?\n  }\n/)[0], /gestures\(|flip/);   // no taps of ours around it either: YouTube zooms with its button only
 });
 
 test("Learn: a tap right after a swipe counts and zoom is named", () => {   // the browser checks are in scripts/ui_zoomhint.mjs
