@@ -97,6 +97,26 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
   }
   const loud = () => button("mloud", "Unmute", () => { const n = inView && inView.__m; if (n && n.quiet && n.quiet().muted) n.sound(); }, icon("muted"));
 
+  // A wide video can be turned sideways: the whole screen and the phone's landscape, where the browser allows it (not on iPhones: the button is not there). Back leaves it too.
+  let turned = false, zoomedByTurn = false;
+  const root = typeof document !== "undefined" ? document.documentElement : null;
+  if (root && root.requestFullscreen && typeof screen !== "undefined" && screen.orientation && screen.orientation.lock && typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches) root.classList.add("canturn");
+  function upright(keepZoom = false) {
+    if (!turned) return; turned = false; root.classList.remove("turned");
+    try { screen.orientation.unlock(); } catch { /* nothing was locked */ }
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    const out = zoomedByTurn && !keepZoom && zoom.on(); zoomedByTurn = false; if (out) zoom.flip();
+  }
+  async function turn() {
+    if (turned) return upright();
+    turned = true; root.classList.add("turned");
+    try { await root.requestFullscreen({ navigationUI: "hide" }); await screen.orientation.lock("landscape"); }
+    catch { upright(); note("This phone cannot rotate from here. Turn it sideways."); return; }
+    if (turned && !zoom.on()) { zoomedByTurn = true; zoom.flip(); }   // sideways there is only the picture
+  }
+  if (root) document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) upright(); });
+  const turnButton = () => { const b = button("mturn", "Rotate to landscape", turn, icon("turn")); b.append(el("span", "go", "Rotate"), el("span", "back", "Upright")); b.removeAttribute("aria-label"); b.removeAttribute("title"); return b; };
+
   // One card. `mine` = {helped} saved on this phone.
   function card(m, mine = {}) {
     const yt = m.media.type === "youtube", video = m.kind === "video", known = m.review === "transcript" || m.review === "image_caption";
@@ -119,6 +139,11 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
     a.__wake = (tools = false) => { clearTimeout(restT); if (yt) return; const was = a.classList.contains("calm"); a.classList.remove("calm"); if (tools) a.classList.add("tools"); if (was) onSound(); restT = setTimeout(calm, SHOWN); };
     const held = () => { a.__wake(); clearTimeout(restT); const up = () => { ["pointerup", "pointercancel"].forEach((t) => removeEventListener(t, up, true)); a.__wake(); }; ["pointerup", "pointercancel"].forEach((t) => addEventListener(t, up, true)); };
     [dock, rate.main].forEach((x) => { x.addEventListener("pointerdown", held); x.addEventListener("focusin", (e) => { if (e.target.matches(":focus-visible")) a.__wake(x === dock); }); });
+    if (video && !(yt && m.media.vertical)) a.append(turnButton());
+    if (video && !yt) {   // any touch shows the dot on the line for a moment, playing or paused
+      let dotT = 0; const dot = () => { clearTimeout(dotT); a.classList.add("dot"); dotT = setTimeout(() => a.classList.remove("dot"), SHOWN); };
+      ["pointerdown", "input"].forEach((t) => a.addEventListener(t, dot, true));
+    }
     a.__m = yt ? youtube(m, a, stage) : video ? player(m, a, stage, dock) : photo(m, a, stage);
     return a;
   }
@@ -271,13 +296,13 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
   }
 
   return { card,
-    enter: (a) => { const n = a && a.__m; inView = a; if (live && live !== n) live.stop(); if (n && !(+a.dataset.slide > 0)) { n.near(); if (live !== n) n.start(); a.__wake(); } if (n && !n.quiet) greet = false; sound(); },   // the card came into view
+    enter: (a) => { if (turned && a && !(a.querySelector(":scope > .mturn") && !a.classList.contains("tall"))) upright(); const n = a && a.__m; inView = a; if (live && live !== n) live.stop(); if (n && !(+a.dataset.slide > 0)) { n.near(); if (live !== n) n.start(); a.__wake(); } if (n && !n.quiet) greet = false; sound(); },   // the card came into view
     greet: () => { greet = true; greeted = null; },   // Videos was opened
     near: (a) => { if (a && a.__m) a.__m.near(); },
     covered: () => { if (live && live.covered) live.covered(); },   // something of ours opens over the card: YouTube closes, a file plays on
     hidden: () => { if (live) live.hide(); },   // the app went to the background: paused (YouTube: removed); you start it again yourself
     resting: () => !!inView && inView.classList.contains("calm") && !(+inView.dataset.slide > 0), sound: { muted: () => { const n = inView && inView.__m; return n && n.muted ? n.muted() : pref.muted; }, toggle: () => { const n = inView && inView.__m; if (n && n.sound) n.sound(); } },
-    stop: () => { if (live) live.stop(); if (inView) inView.classList.remove("asks"); live = inView = null; }, playing: () => !!live && live.busy() };
+    stop: () => { upright(true); if (live) live.stop(); if (inView) inView.classList.remove("asks"); live = inView = null; }, playing: () => !!live && live.busy() };
 }
 
 // One step back closes the photo and nothing else: full-screen reading behind it stays open. Listens from the start, so it hears the step before the reading view does.

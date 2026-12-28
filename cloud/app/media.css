@@ -219,8 +219,8 @@ body:not(.ratefull) #main .ratebtn.chosen .mi { box-sizing: border-box; width: 2
 #main .mseek::-moz-range-track { height: 2px; background: linear-gradient(90deg, var(--amber) calc(7px + (100% - 14px) * var(--p, 0)), var(--line-d) 0); }
 #main .mseek::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -6px; border: 0; border-radius: 50%; background: var(--amber); opacity: 0; }
 #main .mseek::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: var(--amber); opacity: 0; }
-#main :is(.paused, .tools) .mseek::-webkit-slider-thumb, #main .mseek:is(:active, :focus-visible)::-webkit-slider-thumb { opacity: 1; }
-#main :is(.paused, .tools) .mseek::-moz-range-thumb, #main .mseek:is(:active, :focus-visible)::-moz-range-thumb { opacity: 1; }
+#main .dot .mseek::-webkit-slider-thumb, #main .mseek:is(:active, :focus-visible)::-webkit-slider-thumb { opacity: 1; }
+#main .dot .mseek::-moz-range-thumb, #main .mseek:is(:active, :focus-visible)::-moz-range-thumb { opacity: 1; }
 /* its controls: only while it is paused or after a tap. They stay in the page (not display: none), so keys and a screen reader always reach them (lib/media.js shows them then) */
 #main .dk-ctl { position: absolute; left: max(var(--side), env(safe-area-inset-left, 0px)); right: max(6px, env(safe-area-inset-right, 0px)); bottom: calc(var(--ly) + 60px); height: 44px; display: flex; align-items: center; }
 #main .mtime { margin: 0 auto 0 0; font-size: 13px; font-weight: 700; color: var(--quiet); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -229,8 +229,8 @@ body:not(.ratefull) #main .ratebtn.chosen .mi { box-sizing: border-box; width: 2
 #main .dk-pp:not(:focus-visible) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }   /* a tap on the picture does this; the button is for keys and screen readers */
 /* after a moment only the picture, the line and the filter are left; a tap brings the rest back, and only the next one pauses */
 #main .full :is(.dk-foot, .dk-ctl, .ratebtn), #main .full .mstage::after { transition: opacity .3s; }
-#main .full.calm:not([data-slide="1"]) :is(.dk-foot, .ratebtn), #main .full.calm:not(.tall) .mstage::after, #main .m-video.full:not(.paused):not(.tools) .dk-ctl { opacity: 0; }
-#main .full.calm:not([data-slide="1"]) :is(.dk-foot *, .ratebtn), #main .m-video.full:not(.paused):not(.tools) .dk-ctl * { pointer-events: none; }
+#main .full.calm:not([data-slide="1"]) :is(.dk-foot, .ratebtn, .mturn), #main .full.calm:not(.tall) .mstage::after, #main .m-video.full:not(.paused):not(.tools) .dk-ctl { opacity: 0; }
+#main .full.calm:not([data-slide="1"]) :is(.dk-foot *, .ratebtn, .mturn), #main .m-video.full:not(.paused):not(.tools) .dk-ctl * { pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { #main .full :is(.dk-foot, .dk-ctl, .ratebtn), #main .full .mstage::after, #main .fb-mute { transition: none; } }
 
 /* Unmute, half the size of the play mark: for a moment when Videos opens, later only while a muted video is paused, above the play mark. YouTube: for as long as it is muted (its player may not say that it is paused), under the player, never on it */
@@ -319,6 +319,17 @@ body:has(.mtube iframe) :is(.web-spider, .impact), body:has(.mtube iframe) .swip
   #main .tube .mloud, #main .tube.tight .mloud { left: auto; right: calc(env(safe-area-inset-right, 0px) + 92px); top: auto; bottom: 12px; margin: 0; }
   #main .tube .ratebtn, body:not(.ratefull) #main .tube:not([data-slide="1"]) .ratebtn { bottom: 14px; }
 }
+/* Rotate: a named button in the dark under a wide picture, never on YouTube's player; sideways it brings you back */
+#main .mturn { display: none; position: absolute; z-index: 2; left: 50%; transform: translateX(-50%); bottom: calc(var(--ly) + 132px); width: auto; min-height: 44px; margin: 0; padding: 0 16px; gap: 8px; align-items: center; border: 1px solid rgba(255,255,255,.3); border-radius: 999px; box-shadow: none; background: none; color: #fff; font-size: 14px; font-weight: 700; transition: opacity .3s; }
+#main .mturn .mi { width: 18px; height: 18px; }
+#main .mturn .back, html.turned #main .mturn .go { display: none; }
+html.turned #main .mturn .back { display: inline; }
+html.canturn #main .mpost:not(.tall):not([data-slide="1"]) .mturn { display: inline-flex; }
+#main .post:has(> .rate.open) .mturn { visibility: hidden; }
+@media (orientation: landscape) { html:not(.turned) #main .mpost .mturn.mturn { display: none; } }
+html.turned #main .mturn { left: auto; transform: none; top: 8px; bottom: auto; right: calc(env(safe-area-inset-right, 0px) + 104px); background: rgba(12,20,19,.72); }
+html.turned #main .tube .mturn { top: auto; bottom: 64px; right: calc(env(safe-area-inset-right, 0px) + 8px); }
+
 /* from 720 px the tabs stand on top (app.css), from 1000 px at the side */
 @media (min-width: 720px) {
   body.on-learn main#main { padding: 0; }
