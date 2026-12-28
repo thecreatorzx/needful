@@ -1,6 +1,6 @@
 // Continuous Learn on the bench: more cards arrive before the end is reached; pushing to the end puts the first new card under you; there is no "Load more" button.
 import { createRequire } from "node:module"; const require = createRequire(import.meta.url);
-const { chromium } = require(process.env.PLAYWRIGHT_CORE || "/home/mohdsaad/.nvm/versions/node/v24.18.0/lib/node_modules/@playwright/cli/node_modules/playwright-core");
+const { chromium } = require(process.env.PLAYWRIGHT_CORE || process.env.PLAYWRIGHT || "/home/mohdsaad/.nvm/versions/node/v24.18.0/lib/node_modules/@playwright/cli/node_modules/playwright-core");
 const b = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined });
 const c = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }); const p = await c.newPage();
 await p.goto("http://127.0.0.1:8799"); await p.waitForSelector("form");

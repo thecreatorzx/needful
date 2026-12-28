@@ -15,7 +15,7 @@ const LOADING = "Loading more cards\u2026", NONE = { videos: "No videos yet. The
 export function createLearn({ el, btn, store, queue, engine, runSync, journalDay, plog }) {
   let S = null, live = null, known = new Map(), media = [], filling = null, failedAt = 0, tail = LOADING, refreshing = false, mediaAt = 0, later = 0, saver = 0, sayT = 0, doneSeen = null, loading = null, mediaDown = false;
   let kind = "mix"; try { const k = localStorage.getItem("needful.learnkind"); if (KINDS.some(([x]) => x === k)) kind = k; } catch { /* starts on Mix */ }
-  const player = createMedia({ save: (id, patch) => saveMedia(id, patch), onSkip: () => live && live.pager.go(1), onHide: () => { player.stop(); update(true); }, note: (what, text) => plog.note(store, what, text), zoom: { on: () => zoomed(), in: (keys) => zoomIn(keys), flip: () => zoomFlip() }, onSound: () => paint() });
+  const player = createMedia({ save: (id, patch) => saveMedia(id, patch), onSkip: () => live && live.pager.go(1), touching: () => !!live && live.pager.touching(), onHide: () => { player.stop(); update(true); }, note: (what, text) => plog.note(store, what, text), zoom: { on: () => zoomed(), in: (keys) => zoomIn(keys), flip: () => zoomFlip() }, onSound: () => paint() });
   const feed = () => feedOf(S, kind);
   const save = () => { clearTimeout(saver); saver = setTimeout(() => store.set("lfeed", S), 300); };
   let saving = Promise.resolve();
@@ -219,16 +219,19 @@ export function createLearn({ el, btn, store, queue, engine, runSync, journalDay
 
   // ---- Two states: normal, and zoomed (larger, without the tabs). Cards, swipes and refreshing are the same in both. Only the arrow, Escape and the phone's Back leave it.
   const page = document.documentElement, zoomed = () => page.classList.contains("reading");
-  function setZoom(on) {
+  let leaving = false, again = false;   // a step back is on its way; Videos or Photos was tapped before it arrived
+  function setZoom(on, auto = false) {
     if (on === zoomed()) return;
-    if (on) { unhint(); if (!zoomKnown) { zoomKnown = true; try { localStorage.setItem("needful.zoomed2", "1"); } catch { /* this visit only */ } } }
+    if (on && auto) { if (pill) told = false; unhint(); }   // you did not zoom by hand: the hint is still owed
+    else if (on) { unhint(); if (!zoomKnown) { zoomKnown = true; try { localStorage.setItem("needful.zoomed2", "1"); } catch { /* this visit only */ } } }
     closeRate(); page.classList.toggle("reading", on); const c = live && live.card; if (on && c && !c.classList.contains("mpost")) { c.classList.add("zoomed"); setTimeout(() => c.classList.remove("zoomed"), 300); }
     window.dispatchEvent(new Event("resize"));   // the cards are measured and fitted again
   }
-  function zoomIn(keys = false) { if (zoomed() || !live) return; history.pushState({ reading: 1 }, ""); setZoom(true); if (keys) live.back.focus({ preventScroll: true }); }
-  function zoomOut() { if (!zoomed()) return; if (history.state && history.state.reading) history.back(); else setZoom(false); }   // the step back does the closing, so Back and the arrow can never disagree
+  function zoomIn(keys = false, auto = false) { if (zoomed() || !live) return; history.pushState({ reading: 1, auto }, ""); setZoom(true, auto); if (keys) live.back.focus({ preventScroll: true }); }
+  // one step back at a time: a second tap must not leave Learn
+  function zoomOut() { if (!zoomed() || leaving) return; if (history.state && history.state.reading) { leaving = true; history.back(); } else setZoom(false); }   // the step back does the closing, so Back and the arrow can never disagree
   const zoomFlip = () => (zoomed() ? zoomOut() : zoomIn());
-  addEventListener("popstate", (e) => setZoom(!!(e.state && e.state.reading) && !!live && live.box.isConnected));
+  addEventListener("popstate", (e) => { leaving = false; setZoom(!!(e.state && e.state.reading) && !!live && live.box.isConnected, !!(e.state && e.state.auto)); if (again) { again = false; zoomIn(false, true); } });
   addEventListener("keydown", (e) => { if (e.key === "Escape" && zoomed() && !document.querySelector("dialog[open]")) zoomOut(); });
   if (history.state && history.state.reading) history.replaceState(null, "");   // the app was closed while zoomed
   const banner = document.getElementById("banner"); if (banner && window.ResizeObserver) new ResizeObserver(() => { document.body.style.setProperty("--ban", `${banner.offsetHeight}px`); if (live && live.box.isConnected) dress(live.pager.index(), true); }).observe(banner);   // the offline line sits under the filter: the cards start below it
@@ -265,6 +268,14 @@ export function createLearn({ el, btn, store, queue, engine, runSync, journalDay
     player.stop(); kind = k; try { localStorage.setItem("needful.learnkind", k); } catch { /* not remembered */ }
     failedAt = 0; live.pager.drop(); live.pager.release(); say(""); fill(); head();
   }
+  // Videos and Photos open in the bigger view; Mix and Articles leave it again only if it was opened this way. The arrow and Back leave it as always.
+  function pickKind(k) {
+    const want = k === "videos" ? "video" : k === "photos" ? "photo" : null;
+    setKind(k);
+    again = leaving && media.some((m) => m.kind === want);
+    if (want) { if (!leaving && media.some((m) => m.kind === want)) zoomIn(false, true); }
+    else if (zoomed() && history.state && history.state.auto) zoomOut();
+  }
   function fill() {   // the track of this filter, on the card it was left on
     const f = feed(); live.key = live.card = null;
     [...live.track.children].forEach((c) => { if (c !== live.end) c.remove(); });
@@ -280,7 +291,7 @@ export function createLearn({ el, btn, store, queue, engine, runSync, journalDay
     const track = el("div", "track feed"), pager = el("div", "pager"), bar = el("div", "feedbar"), chips = el("div", "mchips"), count = el("p", "hint"), pull = el("div", "pull");
     track.dataset.view = "pager";
     chips.setAttribute("role", "group"); chips.setAttribute("aria-label", "What to show");
-    KINDS.forEach(([k, name]) => { const b = el("button", "alt mchip", name); b.type = "button"; b.addEventListener("click", () => setKind(k)); b.dataset.kind = k; chips.append(b); });
+    KINDS.forEach(([k, name]) => { const b = el("button", "alt mchip", name); b.type = "button"; b.addEventListener("click", () => pickKind(k)); b.dataset.kind = k; chips.append(b); });
     const back = el("button", "alt mb fb-back"), mute = el("button", "alt mb fb-mute"); back.type = mute.type = "button"; back.append(icon("back")); back.setAttribute("aria-label", "Back: leave the bigger view"); back.addEventListener("click", zoomOut); mute.hidden = true; mute.addEventListener("click", () => player.sound.toggle());
     bar.append(back, chips, count, mute);
     track.addEventListener("scroll", () => setTimeout(paint), { capture: true, passive: true });   // on its second part (source and summary) a media card is an ordinary page

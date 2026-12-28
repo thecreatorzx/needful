@@ -1,7 +1,7 @@
 // Learn pager check on the bench: every card fits at three screen sizes and two text sizes (a part that cannot fit must offer "Read more"), and swipes move exactly one card.
 //   NEEDFUL_BENCH_TOKEN=... NEEDFUL_BENCH_PASS=... CHROME_PATH=... OUT=<dir for one screenshot per size> node scripts/ui_pager.mjs
 import { createRequire } from "node:module"; const require = createRequire(import.meta.url);
-const { chromium } = require(process.env.PLAYWRIGHT_CORE || "/home/mohdsaad/.nvm/versions/node/v24.18.0/lib/node_modules/@playwright/cli/node_modules/playwright-core");
+const { chromium } = require(process.env.PLAYWRIGHT_CORE || process.env.PLAYWRIGHT || "/home/mohdsaad/.nvm/versions/node/v24.18.0/lib/node_modules/@playwright/cli/node_modules/playwright-core");
 const b = await chromium.launch({ executablePath: process.env.CHROME_PATH });
 const sizes = [[390, 844], [360, 740], [320, 640]];
 for (const [w, h] of sizes) for (const size of ["xsmall", "small", "normal", "large", "larger"]) {

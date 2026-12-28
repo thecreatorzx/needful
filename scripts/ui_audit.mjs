@@ -1,7 +1,7 @@
 // Design audit: text contrast, tap-target size and tiny text on every screen, both themes. Dev check; bench values come from the environment.
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-const { chromium } = require(process.env.PLAYWRIGHT_CORE || "/home/mohdsaad/.nvm/versions/node/v24.18.0/lib/node_modules/@playwright/cli/node_modules/playwright-core");
+const { chromium } = require(process.env.PLAYWRIGHT_CORE || process.env.PLAYWRIGHT || "/home/mohdsaad/.nvm/versions/node/v24.18.0/lib/node_modules/@playwright/cli/node_modules/playwright-core");
 const [phone = "http://127.0.0.1:8799", laptop = "http://127.0.0.1:8790"] = process.argv.slice(2);
 const token = process.env.NEEDFUL_BENCH_TOKEN, pass = process.env.NEEDFUL_BENCH_PASS;
 const audit = () => {

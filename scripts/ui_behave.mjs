@@ -1,7 +1,7 @@
 // Behaviour checks on the bench phone app: a tapped rating stays pressed; the Journal day strip keeps its position after Do -> Journal -> Do -> Journal (page cache);
 // a sync redraw does not wipe an unsaved Setup choice; the page help sheet opens at the top; start-page option works.
 import { createRequire } from "node:module"; const require = createRequire(import.meta.url);
-const { chromium } = require(process.env.PLAYWRIGHT_CORE || "/home/mohdsaad/.nvm/versions/node/v24.18.0/lib/node_modules/@playwright/cli/node_modules/playwright-core");
+const { chromium } = require(process.env.PLAYWRIGHT_CORE || process.env.PLAYWRIGHT || "/home/mohdsaad/.nvm/versions/node/v24.18.0/lib/node_modules/@playwright/cli/node_modules/playwright-core");
 const b = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined });
 const p = await (await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })).newPage();
 const errs = [], fails = []; p.on("pageerror", (e) => errs.push(e.message));
