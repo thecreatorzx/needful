@@ -3,7 +3,7 @@
 // (`base`). If the laptop's data for that step changed meanwhile, the laptop refuses ("stale") and nothing is overwritten.
 // Pure functions first (tested in node), drawing last. All text goes in with textContent.
 
-export const STEP_NAMES = { 1: "Your areas", 2: "Targets and meaning", 3: "Your routine", 4: "Topics", 5: "Your goal", 6: "Devices" };
+export const STEP_NAMES = { 1: "Your areas", 2: "Targets and meaning", 3: "Your routine", 4: "Topics", 5: "Your goal", 6: "Finish" };   // the laptop calls step 6 "Devices"; the phone asks nothing there
 
 // One field: { name, label, kind: text|time|number|area|select|check|multi, value, options?, hint?, group? }
 export function fieldsFor(step, p) {

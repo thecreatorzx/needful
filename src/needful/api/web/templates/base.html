@@ -28,10 +28,10 @@
       <a href="/timeline{{ d }}" {% if p == '/timeline' %}aria-current="page"{% endif %}>Timeline</a>
       {% set rc = review_count() %}
       <a href="/review" {% if p == '/review' %}aria-current="page"{% endif %}>Review queue{% if rc %} ({{ rc }}){% endif %}</a>
-      <p class="menu-head">Preferences</p>
+      <p class="menu-head">Settings</p>
       <a href="/about" {% if p.startswith('/about') or p.startswith('/setup') %}aria-current="page"{% endif %}>Setup and About me</a>
-      <a href="/model" {% if p == '/model' %}aria-current="page"{% endif %}>Learn preferences</a>
-      <a href="/appearance" {% if p == '/appearance' %}aria-current="page"{% endif %}>Appearance</a>
+      <a href="/model" {% if p == '/model' %}aria-current="page"{% endif %}>Learn settings</a>
+      <a href="/appearance" {% if p == '/appearance' %}aria-current="page"{% endif %}>App settings</a>
       <p class="menu-head">System</p>
       <a href="/status" {% if p.startswith('/status') %}aria-current="page"{% endif %}>Status</a>
       <a href="/privacy" {% if p == '/privacy' %}aria-current="page"{% endif %}>Privacy ledger</a>

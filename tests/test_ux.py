@@ -126,7 +126,7 @@ def test_static_files_are_always_revalidated_so_new_pages_never_meet_an_old_styl
 
 def test_appearance_is_reachable_from_the_more_menu_on_both_devices(tmp_path):
     s, app, c = make(tmp_path)
-    assert 'href="/appearance" >Appearance</a>' in c.get("/").text
+    assert 'href="/appearance" >App settings</a>' in c.get("/").text
     assert 'data-tab="appearance"' in (ROOT / "cloud/app/index.html").read_text(encoding="utf-8")
     assert "viewAppearance" in (ROOT / "cloud/app/app.js").read_text(encoding="utf-8")
 
