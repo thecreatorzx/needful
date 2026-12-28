@@ -103,16 +103,30 @@ export function createLearn({ el, btn, store, queue, engine, runSync, journalDay
   };
   const recallActions = { recall: async (item, q, chosen) => { if (await answerRecall(store, queue, item, q, chosen)) runSync(); } };
   const entry = (u) => Object.values(S.feeds).flatMap((f) => f.order).find((o) => o.u === u);
+  // A question's answers stand in a new order every time it comes round, and stay put while you look at it. Each button carries its own answer, so only the order on screen changes.
+  const mixed = new Map(), lastMix = new Map();
+  try { for (const [q, o] of JSON.parse(localStorage.getItem("needful.mix") || "[]")) lastMix.set(q, o); } catch {}   // kept, so a reload does not bring the same order back
+  function mix(c, u) {
+    const list = c.querySelector(".options"); if (!list) return c;
+    const by = [...list.children].sort((a, b) => a.textContent.localeCompare(b.textContent)), q = by.map((b) => b.textContent).join("\n");
+    let order = mixed.get(u + "\n" + q);
+    if (!order) {
+      do { order = by.map((_, i) => i); for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; } } while (by.length > 1 && String(order) === lastMix.get(q));
+      mixed.set(u + "\n" + q, order); lastMix.delete(q); lastMix.set(q, String(order));
+      try { localStorage.setItem("needful.mix", JSON.stringify([...lastMix].slice(-200))); } catch {}
+    }
+    list.append(...order.map((i) => by[i])); return c;
+  }
   function draw(k, u) {
     const x = known.get(k); if (!x) return null;
     if (k.startsWith("m:")) return player.card(x, (media.state || {})[x.ext_id]);
-    if (k.startsWith("r:")) { const c = recallEl(x, recallActions); c.prepend(el("p", "post-slot", "Recall from earlier")); return dressRecall(c); }
+    if (k.startsWith("r:")) { const c = recallEl(x, recallActions); c.prepend(el("p", "post-slot", "Recall from earlier")); return dressRecall(mix(c, u)); }
     // A question answered on this card is over here: the card keeps the result until it is replaced. The same article in another place (a later batch) asks it again.
     const got = (entry(u) || {}).quiz, post = got ? { ...x, slides: x.slides.map((s) => (s.type === "quiz" ? { ...s, question: null, answered: true } : s)) } : x;
     const quiz = async (...a) => { const r = await actions.quiz(...a), o = entry(u); if (o) { o.quiz = { correct: r.correct, explanation: r.explanation || "" }; save(); } return r; };
     const box = el("div"); box.dataset.view = "pager"; drawFeed(box, [post], { ...actions, quiz });
     const line = got && box.querySelector(".quiz .body"); if (line) line.textContent = (got.correct ? "Correct. " : "Not quite. ") + got.explanation;
-    return dressArticle(box.firstElementChild, x);
+    return mix(dressArticle(box.firstElementChild, x), u);
   }
   function dressRecall(c) {   // a question that is higher than the screen (a phone turned sideways, very large text): its answers open in a sheet, because the card itself never scrolls
     const open = btn("See the answers", () => { const kids = [...c.children].filter((x) => !x.matches(".post-slot, .recall-open")); openSheet("Recall from earlier", kids, () => { open.before(...kids); c.__fit(); }); }, "alt recall-open");
@@ -317,13 +331,13 @@ export function createLearn({ el, btn, store, queue, engine, runSync, journalDay
     };
     out.mount = () => {   // on screen now: only then can cards be measured
       if (live) live.pager.destroy();   // the old pager's window listener goes with it
-      told = false; live = { bar, back, mute, said, track, end, pull, note, retry, skel, chips, count, v, key: null, card: null, shown: () => pager.isConnected && !document.hidden };
+      told = false; mixed.clear(); live = { bar, back, mute, said, track, end, pull, note, retry, skel, chips, count, v, key: null, card: null, shown: () => pager.isConnected && !document.hidden };
       live.pager = createPager(pager, track, { also: [bar], onMoving: (on) => bar.classList.toggle("moving", on), onChange: (i) => { dress(i); current(); }, onResize: () => { if (live && live.track === track && pager.isConnected) dress(live.pager.index()); }, onPull: refresh, onPastEnd: () => topUp(true), onLeave: () => say(""),
         onPullMove: (px, ready) => say(px && ready ? "Release to refresh" : ""), onGesture: (g) => plog.note(store, "learn swipe", `${g.from}>${g.to} ${g.ms}ms ${g.speed.toFixed(1)}px/ms`) });
       live.box = pager; setTail(tail, !!filling); fill(); head(); newMedia();
       if (document.fonts && document.fonts.status !== "loaded" && document.fonts.ready) document.fonts.ready.then(() => { if (live && live.track === track && pager.isConnected) dress(live.pager.index(), true); });   // the font arrives late on a cold start
     };
-    out.restore = () => { if (!live || live.track !== track) return; live.pager.release(); say(""); live.key = live.card = null; told = false;
+    out.restore = () => { if (!live || live.track !== track) return; live.pager.release(); say(""); live.key = live.card = null; told = false; mixed.clear();
       [...track.children].forEach((c) => { const t = +c.dataset.slide > 0 && c.querySelector(".slides"); if (t) t.scrollLeft = +c.dataset.slide * t.clientWidth; });   // a page taken off the screen forgets how far its parts were scrolled
       dress(live.pager.index()); current(); };   // shown again from the cache: the card you left, playing again if that is allowed
   }
