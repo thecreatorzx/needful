@@ -184,6 +184,9 @@ export function createMedia({ save, onHide, onSkip, note = () => {}, zoom = { on
   }
   const poster = (v, m) => { if (m.media.poster && !v.poster && !(navigator.connection && navigator.connection.saveData)) v.poster = m.media.poster; };
 
+  // The connection to YouTube's player is opened while its card is still coming up, so the player starts sooner. Once: the browser keeps it.
+  function early() { if (document.querySelector("link[data-yt]")) return; const l = el("link"); l.rel = "preconnect"; l.href = YT; l.dataset.yt = ""; document.head.append(l); }
+
   // ---- YouTube: a cover first, then its own player, never restyled. It has its own controls, so we draw none; what is ours stands outside it, except one invisible strip to swipe on (the owner's choice).
   function youtube(m, stage) {
     const box = el("div", `mtube${m.media.vertical ? " vertical" : ""}`), cover = button("mcover", `Play on YouTube: ${m.title}`, () => open(false), icon("play"));
@@ -213,8 +216,8 @@ export function createMedia({ save, onHide, onSkip, note = () => {}, zoom = { on
       listen(frame, auto && !muted); box.replaceChildren(frame, grip);
     }
     function shut() { clearTimeout(soon); deaf(); if (!frame) return; frame.remove(); frame = null; box.replaceChildren(cover); if (live === api) live = null; }
-    const api = { near: () => { if (getOpt("youtube") === "off" || cover.querySelector("img") || !YT_ID.test(m.media.id) || (navigator.connection && navigator.connection.saveData)) return; const i = el("img"); i.alt = ""; i.decoding = "async"; i.addEventListener("error", () => i.remove()); i.src = `https://i.ytimg.com/vi/${m.media.id}/hqdefault.jpg`; cover.prepend(i); },
-      start: () => { live = api; if (autoplayNow()) soon = setTimeout(() => { if (live === api) open(pref.muted, true); }, 900); },   // not at once: touches on the player never reach us, so quick swipes would get stuck on it
+    const api = { near: () => { if (getOpt("youtube") !== "off" && navigator.onLine !== false && !(navigator.connection && navigator.connection.saveData)) early(); if (getOpt("youtube") === "off" || cover.querySelector("img") || !YT_ID.test(m.media.id) || (navigator.connection && navigator.connection.saveData)) return; const i = el("img"); i.alt = ""; i.decoding = "async"; i.addEventListener("error", () => i.remove()); i.src = `https://i.ytimg.com/vi/${m.media.id}/hqdefault.jpg`; cover.prepend(i); },
+      start: () => { live = api; if (autoplayNow()) soon = setTimeout(() => { if (live === api) open(pref.muted, true); }, 400); },   // not at once: touches on the player never reach us, so quick swipes would get stuck on it
       hide: shut, covered: shut, stop: () => { shut(); if (live === api) live = null; }, busy: () => !!frame };
     return api;
   }
