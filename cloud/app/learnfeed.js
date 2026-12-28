@@ -204,34 +204,41 @@ export function createLearn({ el, btn, store, queue, engine, runSync, journalDay
     say(text, false, 2500); await wait(2000); if (live && !refreshing) live.pager.release();
   }
 
-  // ---- Nothing on a card says that two quick taps make it bigger: a small pill does, once per visit, on the first card that is ours to draw on, until you have zoomed once.
-  // "zoomed2": whoever zoomed while one tap still did it is told once more.
-  let zoomKnown = false, told = false, pill = null, pillT = 0; try { zoomKnown = !!localStorage.getItem("needful.zoomed2"); } catch { /* kept in memory only */ }
-  const unhint = () => { clearTimeout(pillT); if (pill) pill.remove(); pill = null; if (live) live.said.textContent = ""; };
+  // ---- Nothing on a card says that two quick taps zoom: a small pill says it for a moment, each time Learn opens (zoom in) and each time you zoom in (how to get out).
+  // Taps on YouTube's player are its own and nothing of ours lies on it: there the pill stands under the player and names the buttons.
+  let told = false, pill = null, pillT = 0, outT = 0;
+  const unhint = () => { clearTimeout(pillT); clearTimeout(outT); if (pill) pill.remove(); pill = null; if (live) live.said.textContent = ""; };
+  function show(c, words, drawing, spoken, ms) {
+    unhint();
+    const tube = c.matches(".tube"), box = (!tube && c.querySelector(".mstage, .slides > .slide:not(.mabout)")) || c;
+    pill = el("span", tube ? "zoomhint under" : "zoomhint"); pill.setAttribute("aria-hidden", "true"); pill.append(icon(drawing), el("span", null, words));   // taps go through it to the card
+    box.append(pill); live.said.textContent = spoken; pillT = setTimeout(unhint, ms);   // with a screen reader two taps mean "press", so it is told about the buttons instead
+  }
   function hint() {
-    const c = live.card, box = c && c !== live.end && +(c.dataset.slide || 0) === 0 && c.querySelector(".mstage, .slides > .slide:not(.mabout)"); if (pill && !c.contains(pill)) unhint();
-    if (zoomKnown || told || zoomed() || !box || c.matches(".tube") || !live.shown()) return;   // never on YouTube's player
+    const c = live.card; if (pill && !c.contains(pill)) unhint();
+    if (told || zoomed() || !c || c === live.end || !live.shown()) return;
     if (document.documentElement.hasAttribute("data-intro")) { clearTimeout(pillT); pillT = setTimeout(() => { if (live && live.card) hint(); }, 500); return; }   // the opening still covers the page
-    told = true; const text = c.matches(".mpost") ? "Double-tap to zoom" : "Double-tap to read full screen";
-    pill = el("span", "zoomhint", text); pill.setAttribute("aria-hidden", "true");   // only words: taps go through it to the card. With a screen reader two taps mean "press", so it is told about the button instead
-    box.append(pill); live.said.textContent = "The Zoom button opens a bigger view"; pillT = setTimeout(unhint, 4000);
+    told = true; show(c, c.matches(".tube") ? "Zoom button: bigger view" : "Double-tap to zoom in", "zoom", "The Zoom button opens a bigger view", 2500);
+  }
+  function outHint() {
+    const c = live && live.card; if (!c || c === live.end || !zoomed() || !live.shown()) return;
+    const tube = c.matches(".tube"); show(c, tube ? "Back arrow: zoom out" : "Double-tap to zoom out", tube ? "back" : "zoomout", "The Back button leaves the bigger view", 2000);
   }
 
   // ---- Two states: normal, and zoomed (larger, without the tabs). Cards, swipes and refreshing are the same in both. Only the arrow, Escape and the phone's Back leave it.
   const page = document.documentElement, zoomed = () => page.classList.contains("reading");
   let leaving = false, again = false;   // a step back is on its way; Videos or Photos was tapped before it arrived
-  function setZoom(on, auto = false) {
+  function setZoom(on) {
     if (on === zoomed()) return;
-    if (on && auto) { if (pill) told = false; unhint(); }   // you did not zoom by hand: the hint is still owed
-    else if (on) { unhint(); if (!zoomKnown) { zoomKnown = true; try { localStorage.setItem("needful.zoomed2", "1"); } catch { /* this visit only */ } } }
+    unhint(); if (on) outT = setTimeout(outHint, 350);   // once the cards are fitted to the bigger view
     closeRate(); page.classList.toggle("reading", on); const c = live && live.card; if (on && c && !c.classList.contains("mpost")) { c.classList.add("zoomed"); setTimeout(() => c.classList.remove("zoomed"), 300); }
     window.dispatchEvent(new Event("resize"));   // the cards are measured and fitted again
   }
-  function zoomIn(keys = false, auto = false) { if (zoomed() || !live) return; history.pushState({ reading: 1, auto }, ""); setZoom(true, auto); if (keys) live.back.focus({ preventScroll: true }); }
+  function zoomIn(keys = false, auto = false) { if (zoomed() || !live) return; history.pushState({ reading: 1, auto }, ""); setZoom(true); if (keys) live.back.focus({ preventScroll: true }); }
   // one step back at a time: a second tap must not leave Learn
   function zoomOut() { if (!zoomed() || leaving) return; if (history.state && history.state.reading) { leaving = true; history.back(); } else setZoom(false); }   // the step back does the closing, so Back and the arrow can never disagree
   const zoomFlip = () => (zoomed() ? zoomOut() : zoomIn());
-  addEventListener("popstate", (e) => { leaving = false; setZoom(!!(e.state && e.state.reading) && !!live && live.box.isConnected, !!(e.state && e.state.auto)); if (again) { again = false; zoomIn(false, true); } });
+  addEventListener("popstate", (e) => { leaving = false; setZoom(!!(e.state && e.state.reading) && !!live && live.box.isConnected); if (again) { again = false; zoomIn(false, true); } });
   addEventListener("keydown", (e) => { if (e.key === "Escape" && zoomed() && !document.querySelector("dialog[open]")) zoomOut(); });
   if (history.state && history.state.reading) history.replaceState(null, "");   // the app was closed while zoomed
   const banner = document.getElementById("banner"); if (banner && window.ResizeObserver) new ResizeObserver(() => { document.body.style.setProperty("--ban", `${banner.offsetHeight}px`); if (live && live.box.isConnected) dress(live.pager.index(), true); }).observe(banner);   // the offline line sits under the filter: the cards start below it

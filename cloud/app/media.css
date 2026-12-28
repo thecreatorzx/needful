@@ -115,7 +115,9 @@ html.reading #main .longtitle .post-title { font-size: min(1.5rem, 29px); }
 #main .dk-ctl .mb { flex: 0 1 39px; width: 39px; min-width: 30px; height: 40px; }
 #main .dk-ctl .dk-zoom { flex: none; width: auto; gap: 4px; padding: 0 8px; font-size: min(.81rem, 14px); font-weight: 700; }
 html.reading #main .dk-zoom { display: none; }
-#main .zoomhint { position: absolute; z-index: 2; display: flex; align-items: center; box-sizing: border-box; pointer-events: none; white-space: nowrap; left: 50%; top: calc(50% + 24px); transform: translateX(-50%); width: max-content; min-height: 44px; margin: 0; padding: 0 18px; border: 0; border-radius: 999px; box-shadow: 0 2px 14px rgba(0,0,0,.3); background: var(--amber); color: var(--ink); font-size: min(.94rem, 18px); font-weight: 800; animation: nf-hint .25s ease-out; }   /* under the big Play button */
+#main .zoomhint { position: absolute; z-index: 2; display: flex; align-items: center; box-sizing: border-box; pointer-events: none; gap: 8px; white-space: nowrap; left: 50%; top: calc(50% + 24px); transform: translateX(-50%); width: max-content; min-height: 44px; margin: 0; padding: 0 18px; border: 0; border-radius: 999px; box-shadow: 0 2px 14px rgba(0,0,0,.3); background: var(--amber); color: var(--ink); font-size: min(.94rem, 18px); font-weight: 800; animation: nf-hint .25s ease-out; }   /* under the big Play button */
+#main .zoomhint .mi { flex: none; width: 20px; height: 20px; }
+#main .zoomhint.under { top: auto; bottom: calc(var(--ly) + 24px); }   /* a YouTube card: under the player, over the title for a moment */
 #main .slide { position: relative; }
 #main .slide .zoomhint { top: 50%; margin-top: -22px; }
 @keyframes nf-hint { from { opacity: 0; } }
@@ -308,6 +310,7 @@ body:has(.mtube iframe) :is(.web-spider, .impact), body:has(.mtube iframe) .swip
   #main .fan-word { right: 236px; top: 64px !important; font-size: 28px; }   /* no room above the fan: beside it */
   #main .fan-hint { right: 236px; top: 100px !important; }
   /* YouTube: everything of ours in a column beside the player */
+  #main .zoomhint.under { left: auto; right: calc(env(safe-area-inset-right, 0px) + 6px); transform: none; width: calc(var(--rail) - 12px); padding: 4px 8px; white-space: normal; font-size: 13px; border-radius: 14px; bottom: 90px; }
   #main .tube .mstage, html.reading #main .tube .mstage { left: env(safe-area-inset-left, 0px); right: calc(var(--rail) + env(safe-area-inset-right, 0px)); top: var(--lt); bottom: 0; }
   html.reading #main .tube .mstage { top: 0; }
   html.reading body.on-learn[data-card="tube"] #main .pager .pull { left: auto; right: calc(env(safe-area-inset-right, 0px) + 4px); transform: none; max-width: calc(var(--rail) - 8px); max-height: none; border-radius: 14px; }
