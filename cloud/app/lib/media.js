@@ -92,7 +92,7 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
   function sound() {
     const a = inView, n = a && a.__m, q = n && n.quiet ? n.quiet() : null;
     if (q && q.muted && q.on && greet) { greet = false; greeted = a; clearTimeout(greetT); greetT = setTimeout(() => { greeted = null; sound(); }, SHOWN); }
-    if (q) a.classList.toggle("asks", q.muted && (q.still || (q.on && greeted === a)));
+    if (q) a.classList.toggle("asks", q.muted && (q.always || q.still || (q.on && greeted === a)));
     onSound();
   }
   const loud = () => button("mloud", "Unmute", () => { const n = inView && inView.__m; if (n && n.quiet && n.quiet().muted) n.sound(); }, icon("muted"));
@@ -214,7 +214,7 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
       const tell = (o) => { if (f.contentWindow) f.contentWindow.postMessage(JSON.stringify({ id: 1, channel: "widget", ...o }), YT); };
       const ears = ytEars({ sound: (muted) => { pref.muted = mute = muted; if (inView === card) sound(); }, refused: () => { if (auto && frame === f) { shut(); open(true); } } });
       const got = (e) => { if (e.source !== f.contentWindow || e.origin !== YT || typeof e.data !== "string") return; let d; try { d = JSON.parse(e.data); } catch { return; }
-        if (!heard) { heard = true; clearInterval(poll); tell({ event: "command", func: "addEventListener", args: ["onAutoplayBlocked"] }); if (auto) late = setTimeout(ears.late, 6000); }
+        if (!heard) { heard = true; clearInterval(poll); tell({ event: "command", func: "addEventListener", args: ["onAutoplayBlocked"] }); tell({ event: "command", func: "addEventListener", args: ["onStateChange"] }); if (auto) late = setTimeout(ears.late, 6000); }
         ears.hear(d); if (typeof ears.muted() === "boolean") mute = ears.muted(); const now = `${mute} ${ears.paused()} ${ears.playing()}`; if (now !== last) { last = now; if (inView === card) sound(); } };
       addEventListener("message", got); player = ears;
       ask = (off) => {   // your tap here is the permission for sound: the browser passes it on to the frame
@@ -239,7 +239,7 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
       listen(frame, auto && !muted); const pic = cover.querySelector("img"); box.replaceChildren(...(pic ? [pic.cloneNode()] : []), frame, grip); mute = muted; if (inView === card) sound();   // the picture stays under the player until it has drawn itself
     }
     function shut() { clearTimeout(soon); deaf(); if (!frame) return; frame.remove(); frame = null; box.replaceChildren(cover); if (live === api) live = null; if (inView === card) sound(); }
-    const api = { rests: () => false, quiet: () => ({ muted: frame ? mute : pref.muted, on: !!player && player.playing(), still: !!player && player.paused() }), muted: () => (frame ? mute : pref.muted),
+    const api = { rests: () => false, quiet: () => ({ always: !!frame, muted: frame ? mute : pref.muted, on: !!player && player.playing(), still: !!player && player.paused() }), muted: () => (frame ? mute : pref.muted),
       sound: () => { const off = !(frame ? mute : pref.muted); pref.muted = off; if (frame) { mute = off; ask(off); } sound(); },
       near: () => { if (getOpt("youtube") !== "off" && navigator.onLine !== false && !(navigator.connection && navigator.connection.saveData)) early(); if (getOpt("youtube") === "off" || cover.querySelector("img") || !YT_ID.test(m.media.id) || (navigator.connection && navigator.connection.saveData)) return; const i = el("img"); i.alt = ""; i.decoding = "async"; i.addEventListener("error", () => i.remove()); i.src = `https://i.ytimg.com/vi/${m.media.id}/hqdefault.jpg`; cover.prepend(i); },
       start: () => { live = api; clearTimeout(soon); const go = () => { if (live !== api) return; if (touching()) soon = setTimeout(go, 150); else open(pref.muted, true); }; if (autoplayNow()) soon = setTimeout(go, 400); },   // not at once: touches on the player never reach us, so quick swipes would get stuck on it
