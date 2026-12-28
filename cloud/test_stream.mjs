@@ -88,7 +88,7 @@ test("muted autoplay: Wi-Fi only by default; unknown connection, data saver, les
 });
 
 test("review words: each kind says what was done; an unknown one never claims a review", () => {
-  assert.equal(reviewOf({ review: "title_only" }).short, "Not reviewed: chosen by its title only");
+  assert.equal(reviewOf({ review: "title_only" }).short, "Not reviewed");
   assert.equal(reviewOf({ review: "transcript" }).short, "Transcript reviewed");
   for (const r of ["constructor", "something_new", undefined]) assert.equal(reviewOf({ review: r }), REVIEW.title_only);
 });

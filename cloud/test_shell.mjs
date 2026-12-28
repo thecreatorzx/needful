@@ -52,11 +52,17 @@ test("colours match the laptop stylesheet", () => {
 test("nothing of ours covers the YouTube player: the More menu closes it, theme decorations hide, messages go below it", () => {
   assert.match(read("app.js"), /getElementById\("more"\)\.addEventListener\("toggle".*learn\.covered\(\)/);
   assert.match(read("media.css"), /body:has\(\.mtube iframe\) :is\(\.web-spider, \.impact\), body:has\(\.mtube iframe\) \.swipe-web \{ visibility: hidden; \}/);
-  assert.doesNotMatch(read("lib/media.js").match(/function youtube[\s\S]*?\n  }\n/)[0], /gestures\(|flip/);   // no taps of ours around it either: YouTube zooms with its button only
+  const tube = read("lib/media.js").match(/function youtube[\s\S]*?\n  }\n/)[0]; assert.match(tube, /gestures\(card, \{ twice: \(\) => zoom\.flip\(\), not: "[^"]*\.mtube[^"]*" \}\)/);   // two taps count beside the player, never on it
+  assert.match(tube, /card\.append\(loud\(\)\)/); assert.doesNotMatch(tube, /(box|stage)\.append\([^)]*loud/);   // the Unmute button is not put on the player
 });
 
 test("Learn: a tap right after a swipe counts and zoom is named", () => {   // the browser checks are in scripts/ui_zoomhint.mjs
   assert.match(read("lib/pager.js"), /"touchmove", \(e\) => \{ if \(drag && drag\.on && e\.cancelable\) e\.preventDefault\(\); \}, \{ passive: false \}/);
-  for (const f of ["learnfeed.js", "lib/media.js"]) assert.match(read(f), /el\("span", null, "Zoom"\)/, f);
+  assert.match(read("learnfeed.js"), /zoomed\(\) \? "Zoom out" : "Zoom: a bigger view without the tabs"; live\.zoomer\.setAttribute\("aria-label", t\)/);   // one button, one place, both ways
   assert.match(read("learnfeed.js"), /c\.matches\("\.tube"\)/, "no hint over YouTube's player");
+});
+
+test("Learn leaves out only the message about the laptop being away", () => {
+  assert.match(read("app.js"), /banner\.toggleAttribute\("data-away", !!r\.ok\)/);   // r.ok: the cloud answered. No internet or a refused token is never marked
+  assert.match(read("media.css"), /body\.on-learn \.banner\[data-away\] \{ display: none; \}/);
 });

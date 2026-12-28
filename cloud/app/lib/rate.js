@@ -1,23 +1,16 @@
 // The Rate button of a Learn card, and the small drawings around it. Press it and drag onto an answer, or tap it and then tap an answer; keys work too.
 // The answers open as a fan over our own cards. On a YouTube card nothing may lie on the player, so there they open in the strip under it (or beside it when the phone is turned).
-const NS = "http://www.w3.org/2000/svg", OPEN = 58, CX = 56;   // CX: the button's middle, from the right edge
+const NS = "http://www.w3.org/2000/svg", OPEN = 58;
 const ICONS = {
   muted: "M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM16 9.5l5 5m0-5l-5 5", sound: "M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9.5a3.6 3.6 0 0 1 0 5M18 7a7.2 7.2 0 0 1 0 10",
   cc: "M6.5 5h11A3.5 3.5 0 0 1 21 8.500v7a3.5 3.5 0 0 1-3.500 3.500h-11A3.5 3.5 0 0 1 3 15.500v-7A3.5 3.5 0 0 1 6.500 5zM10.500 10.200a2.300 2.300 0 1 0 0 3.600M17 10.200a2.300 2.300 0 1 0 0 3.600",
   loop: "M17 3l3.500 3.500L17 10M20 6.500H8a4.500 4.500 0 0 0-4.500 4.500v.5M7 21l-3.500-3.500L7 14M4 17.500h12a4.500 4.500 0 0 0 4.500-4.500v-.5",
-  eye: "M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12zM14.800 12a2.800 2.800 0 1 1-5.600 0 2.800 2.800 0 0 1 5.600 0", noeye: "M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12zM4 20L20 4",
-  left: "M14.500 6l-6 6 6 6", back: "M15 5l-7 7 7 7", zoom: "M14 4h6v6M20 4l-6.500 6.500M10 20H4v-6M4 20l6.500-6.500", more: "M5.500 12h.01M12 12h.01M18.500 12h.01",
+  up: "M5.500 14.500L12 8.500l6.500 6", right: "M9.500 6l6 6-6 6", left: "M14.500 6l-6 6 6 6", zoom: "M14 4h6v6M20 4l-6.500 6.500M10 20H4v-6M4 20l6.500-6.500", zoomout: "M20 4l-6 6M14 5v5h5M4 20l6-6M5 14h5v5",
   helped: "M5 12.500l4.500 4.500L19 7.500", meh: "M4.500 13.500c2.500-4 5-4 7.500-1.500s5 2.500 7.500-1.500", no: "M6.500 6.500l11 11m0-11l-11 11", skip: "M5 6l7 6-7 6zM13 6l7 6-7 6z",
   play: "M8 5.500l11 6.500-11 6.500z", pause: "M8 5.500v13M16 5.500v13", ext: "M14 4h6v6M20 4l-9 9M18 14v5H5V6h5", share: "M12 15V4M8 7.500L12 3.500l4 4M5 12v8h14v-8", hide: "M4 4l16 16M9 6.500A9 9 0 0 1 12 6c6 0 9.500 6 9.500 6a17 17 0 0 1-3 3.500M6 8a16 16 0 0 0-3.500 4S6 18 12 18a9 9 0 0 0 3.500-.7" };
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const svg = (tag, at = {}) => { const e = document.createElementNS(NS, tag); Object.entries(at).forEach(([k, v]) => e.setAttribute(k, v)); return e; };
 export function icon(name) { const s = svg("svg", { viewBox: "0 0 24 24", "aria-hidden": "true", focusable: "false", class: `mi mi-${name}` }); s.append(svg("path", { d: ICONS[name] })); return s; }
-// The line runs over the button in an arch; the amber part of the arch shows while a video loads.
-export function arch() {
-  const s = svg("svg", { class: "arch", width: 122, height: 68, viewBox: "0 0 122 68", "aria-hidden": "true", focusable: "false" });
-  s.append(svg("path", { d: "M0 65C18 65 24 59 24 45A42 42 0 0 1 108 45C108 59 112 64 122 65" }), svg("path", { class: "arch-load", d: "M24 45A42 42 0 0 1 86 8" })); return s;
-}
-
 const NAMES = { helped: "Helped", meh: "Meh", no: "No", skip: "Skip", skipped: "Skipped" };
 const polar = (r, deg, cx, cy) => { const t = deg * Math.PI / 180; return [cx + r * Math.cos(t), cy - r * Math.sin(t)]; };
 const START = 82, STEP = 26;
@@ -25,7 +18,11 @@ const START = 82, STEP = 26;
 export function fanAt(dx, dy, n) { const r = Math.hypot(dx, dy); if (r < 42 || r > 320) return -1; const a = (Math.atan2(-dy, dx) * 180 / Math.PI + 360) % 360; return a < 58 || a > START + STEP * n + 16 ? -1 : Math.max(0, Math.min(n - 1, Math.floor((a - START) / STEP))); }
 export function bandAt(dx, room, n) { const s = (room - OPEN - 6) / 4, k = Math.floor((-dx - OPEN) / s); return -dx < 46 || k >= n ? -1 : Math.max(0, k); }
 
-let openNow = null;
+// Whole for a moment (body.ratefull), then only a small mark: an arrow, or the answer you gave. This belongs to the page, not to one card, so turning cards never brings the big button back.
+let restT = 0, openNow = null;
+const whole = () => document.body.classList.contains("ratefull"), rest = () => { clearTimeout(restT); if (!openNow) document.body.classList.remove("ratefull"); };
+export function showRate(ms) { clearTimeout(restT); document.body.classList.add("ratefull"); restT = setTimeout(rest, ms); }
+const AGAIN = 3000;   // how long it stays when you asked for it and then do nothing
 export const closeRate = () => { if (openNow) openNow(); };
 export const rating = () => !!openNow;
 
@@ -33,14 +30,14 @@ export const rating = () => !!openNow;
 export function createRate({ value = "", options = ["helped", "meh", "no", "skip"], pick }) {
   const box = el("div", "rate no-swipe"), layer = el("div", "fan"), main = el("button", "alt ratebtn"), word = el("p", "fan-word"), hint = el("p", "fan-hint"), thumb = el("i", "fan-thumb"), art = svg("svg", { class: "fan-art", "aria-hidden": "true" });
   main.type = "button"; layer.hidden = true; layer.setAttribute("role", "group"); layer.setAttribute("aria-label", "Your answer");
-  let now = value, start = null, moved = false, wasOpen = false, over = -1, G = null, shapes = [], line = null;
+  let now = value, start = null, moved = false, waking = false, wasOpen = false, over = -1, G = null, shapes = [], line = null;
   const btns = options.map((v) => { const b = el("button", "alt fopt"); b.type = "button"; b.dataset.v = v; b.append(icon(v), el("span", null, NAMES[v])); b.addEventListener("click", (e) => choose(v, e.detail === 0)); return b; });
   layer.append(art, word, hint, ...btns, thumb); box.append(layer, main);
   const isOpen = () => !layer.hidden;
   function face(mode) {   // "" closed, "tap" waiting for a second tap, "drag" the finger is on its way
     box.classList.toggle("open", !!mode); box.dataset.mode = mode;
     const got = NAMES[now]; main.classList.toggle("chosen", !mode && !!got); main.setAttribute("aria-expanded", String(!!mode));
-    main.replaceChildren(...(mode === "tap" ? [icon("no")] : mode ? [] : got ? [icon(now === "skipped" ? "skip" : now), el("span", null, got)] : [el("span", null, "Rate")]));
+    main.replaceChildren(...(mode === "tap" ? [icon("no")] : mode ? [] : got ? [icon(now === "skipped" ? "skip" : now), el("span", null, got)] : [icon("up"), el("span", null, "Rate")]));
     main.setAttribute("aria-label", mode ? "Close the answers" : got ? `${got}. Your answer. Change it` : "Rate this card: press and drag to an answer, or tap");
     btns.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === now)));
   }
@@ -83,20 +80,20 @@ export function createRate({ value = "", options = ["helped", "meh", "no", "skip
     if (box.contains(e.target)) return;
     close(); e.stopPropagation(); document.addEventListener("click", eat, { capture: true, once: true }); setTimeout(() => document.removeEventListener("click", eat, true), 600);
   };
-  function open(mode) { if (openNow && openNow !== close) openNow(); openNow = close; over = -1; measure(); layer.hidden = false; face(mode); draw(); say(); thumb.hidden = mode !== "drag"; document.addEventListener("pointerdown", outside, true); ["resize", "blur"].forEach((t) => addEventListener(t, close)); }   // blur: the finger went into the YouTube player, whose touches never reach us
-  function close() { if (openNow === close) openNow = null; start = null; layer.hidden = true; face(""); document.removeEventListener("pointerdown", outside, true); ["resize", "blur"].forEach((t) => removeEventListener(t, close)); }
-  function choose(v, keys = false) { close(); if (keys) main.focus({ preventScroll: true }); pick(v); }
+  function open(mode) { if (openNow && openNow !== close) openNow(); openNow = close; clearTimeout(restT); document.body.classList.add("ratefull"); over = -1; measure(); layer.hidden = false; face(mode); draw(); say(); thumb.hidden = mode !== "drag"; document.addEventListener("pointerdown", outside, true); ["resize", "blur"].forEach((t) => addEventListener(t, close)); }   // blur: the finger went into the YouTube player, whose touches never reach us
+  function close() { if (openNow === close) { openNow = null; showRate(AGAIN); } start = null; layer.hidden = true; face(""); document.removeEventListener("pointerdown", outside, true); ["resize", "blur"].forEach((t) => removeEventListener(t, close)); }
+  function choose(v, keys = false) { close(); rest(); if (keys) main.focus({ preventScroll: true }); pick(v); }
   ["pointerdown", "touchstart"].forEach((t) => box.addEventListener(t, (e) => e.stopPropagation(), { passive: true }));   // the card never turns under this finger
-  main.addEventListener("pointerdown", (e) => { if (e.pointerType === "mouse" && e.button) return; wasOpen = isOpen(); start = { id: e.pointerId, x: e.clientX, y: e.clientY }; moved = false; if (!wasOpen) open("tap"); try { main.setPointerCapture(e.pointerId); } catch { /* the drag still ends on release */ } });
+  main.addEventListener("pointerdown", (e) => { if (e.pointerType === "mouse" && e.button) return; wasOpen = isOpen(); start = { id: e.pointerId, x: e.clientX, y: e.clientY }; moved = false; waking = !whole(); if (!wasOpen && !waking) open("tap"); try { main.setPointerCapture(e.pointerId); } catch { /* the drag still ends on release */ } });
   main.addEventListener("pointermove", (e) => {
     if (!start || e.pointerId !== start.id) return;
-    if (!moved) { if (Math.hypot(e.clientX - start.x, e.clientY - start.y) < 10) return; moved = true; face("drag"); thumb.hidden = false; say(); }
+    if (!moved) { if (Math.hypot(e.clientX - start.x, e.clientY - start.y) < 10) return; moved = true; if (waking) open("tap"); face("drag");   thumb.hidden = false; say(); }
     const c = box.getBoundingClientRect(), x = e.clientX - c.x, y = e.clientY - c.y, dx = x - G.cx, dy = y - G.cy, n = options.length;
     thumb.style.transform = `translate(${x}px, ${G.mode === "band" ? Math.max(G.y0 + 25, Math.min(G.y1 - 25, y)) : y}px)`; if (line) line.setAttribute("d", `M${G.cx} ${G.cy}L${x} ${y}`);
     if (G.mode === "fan") point(fanAt(dx, dy, n)); else if (G.mode === "band") point(y < G.y0 - 60 ? -1 : bandAt(dx, G.cx, n)); else point(y > G.y1 || x < G.x0 - 50 ? -1 : Math.min(n - 1, Math.min(Math.ceil(n / G.cols) - 1, Math.floor((G.y1 - y) / G.row)) * G.cols + (G.cols > 1 && x < (G.x0 + G.w - 6) / 2 ? 1 : 0)));
   });
   main.addEventListener("touchmove", (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });   // as in pager.js: a tap right after the drag must count
-  main.addEventListener("pointerup", (e) => { if (!start || e.pointerId !== start.id) return; start = null; if (moved) { const v = options[over]; if (v) choose(v); else close(); } else if (wasOpen) close(); });
+  main.addEventListener("pointerup", (e) => { if (!start || e.pointerId !== start.id) return; start = null; if (moved) { const v = options[over]; if (v) choose(v); else close(); } else if (waking) showRate(AGAIN); else if (wasOpen) close(); });
   main.addEventListener("pointercancel", () => { if (start) close(); });
   main.addEventListener("click", (e) => { if (e.detail !== 0) return; if (isOpen()) close(); else { open("tap"); (btns.find((b) => b.dataset.v === now) || btns[0]).focus({ preventScroll: true }); } });   // keyboard and screen readers
   box.addEventListener("keydown", (e) => {
