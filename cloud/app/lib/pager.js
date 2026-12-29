@@ -28,7 +28,7 @@ export function createPager(viewport, track, opts = {}) {
   };
   const set = (i) => { index = clamp(i); settle(); place(false); };
   const down = (e) => {
-    if ((e.pointerType === "mouse" && e.button !== 0) || e.target.closest("input:not(.mseek), textarea, select")) return;   // the video's position bar moves sideways only: an up or down swipe that starts on it still turns the card
+    if ((e.pointerType === "mouse" && e.button !== 0) || e.target.closest("input, textarea, select, .mbar.grab")) return;   // the video's dot, once grabbed, keeps its finger: a drifting drag does not turn the card
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), on: false, h: viewport.clientHeight || 1 };
   };
   const move = (e) => {
