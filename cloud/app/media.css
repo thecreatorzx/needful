@@ -448,3 +448,8 @@ html.turned #main .mpost .mturn, html.turned #main .mpost.tube .mturn { top: aut
   body.ratefull #main .mpost.tube:not(.tall) > .mturn, html.canturn:not(.turned) body.ratefull #main .mpost.tube:not(.tall) > .mturn { bottom: min(calc(var(--ly) + 146px), calc(100% - var(--under, 0px) - 52px)); }
 }
 html.turned #main .mpost.full:has(.dk-ctl.more) .mturn { visibility: hidden; }   /* sideways too, speed and loop need the room */
+
+/* after a swipe changes the filter, its name shows for a moment */
+#main .filtername { position: absolute; z-index: 6; left: 50%; top: 42%; transform: translateX(-50%); margin: 0; padding: 10px 22px; border-radius: 999px; background: rgba(20,33,31,.88); color: #fff; font-size: 1rem; font-weight: 800; pointer-events: none; opacity: 0; transition: opacity .25s; }
+#main .filtername.show { opacity: 1; }
+html:not(.reading) #main .filtername { display: none; }

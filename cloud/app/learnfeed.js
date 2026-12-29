@@ -329,7 +329,9 @@ export function createLearn({ el, btn, store, queue, engine, runSync, journalDay
     said.setAttribute("role", "status"); pager.append(pull, track); out.append(el("h1", "sr-only", "Learn"), bar, nav, said, pager);
     out.dataset.sig = "learn";
     // In the bigger view a sideways swipe goes through the card's parts first, then on to the next filter; it stops at Mix and at Photos and never changes tab.
-    let from = null;
+    let from = null, nameT = 0;
+    const tag = el("p", "filtername"); tag.setAttribute("role", "status"); pager.append(tag);
+    const named = (name) => { tag.textContent = name; tag.classList.add("show"); clearTimeout(nameT); nameT = setTimeout(() => tag.classList.remove("show"), 1200); };   // where the swipe landed, for a moment
     const partsOf = () => live && live.card && live.card.querySelector(".slides");
     pager.addEventListener("touchstart", (e) => {
       const t = e.touches[0], el2 = e.target.closest ? e.target : null, parts = partsOf();
@@ -341,7 +343,7 @@ export function createLearn({ el, btn, store, queue, engine, runSync, journalDay
       const g = from; from = null; if (!g || !zoomed()) return;
       const t = e.changedTouches[0], dx = t.clientX - g.x, dy = t.clientY - g.y; if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
       const dir = dx < 0 ? 1 : -1; if (dir > 0 ? g.on : g.back) return;   // there was another part that way: the card turned to it
-      const next = KINDS[KINDS.findIndex(([k]) => k === kind) + dir]; if (next) setKind(next[0]);
+      const next = KINDS[KINDS.findIndex(([k]) => k === kind) + dir]; if (next) { setKind(next[0]); named(next[1]); }
     }, { passive: true });
     out.swipe = (dir) => {   // a sideways swipe on an article's title turns its parts too, as on the text; only when there is no further part does it change the page
       if (zoomed()) return true;

@@ -128,6 +128,7 @@ for (const [width, height] of [[390, 844], [320, 568], [412, 915]]) {
   const left = async () => { await p.drag([320, 330], [60, 330]); await p.wait(900); }, right = async () => { await p.drag([60, 330], [320, 330]); await p.wait(900); };
   await p.press(".fb-zoom"); await p.wait(600); const seen = [await see()];
   for (let i = 0; i < 24 && seen.at(-1).kind !== "photos"; i++) { await left(); seen.push(await see()); }
+  ok(await p.page.evaluate(() => document.querySelector(".filtername").textContent) === "Photos", "zoomed: the filter's name shows where the swipe landed");
   ok(seen.at(-1).kind === "photos" && seen.every((s) => s.zoomed && s.hash === "#/learn"), "zoomed: swiping on reaches Photos, zoomed all the way", seen);
   for (let i = 0; i < 4; i++) await left(); let r = await see(); ok(r.kind === "photos" && r.zoomed && r.hash === "#/learn", "zoomed: stops at Photos", r);
   for (let i = 0; i < 30 && (await see()).kind !== "mix"; i++) await right(); for (let i = 0; i < 4; i++) await right(); r = await see(); ok(r.kind === "mix" && r.zoomed && r.hash === "#/learn", "zoomed: swiping back stops at Mix, not Do", r); await p.done("zoomed swipe");
