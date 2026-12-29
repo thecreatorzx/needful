@@ -143,7 +143,6 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
     [dock, rate.main].forEach((x) => x.addEventListener("pointerdown", held));
     a.addEventListener("focusin", (e) => { if (e.target.matches(":focus-visible")) a.__wake(dock.contains(e.target)); });   // whatever keys reach is shown
     a.__arrive = () => { a.classList.remove("fresh"); void a.offsetWidth; a.classList.add("fresh"); a.__wake(); };   // "fresh": Rotate calls for attention
-    a.addEventListener("animationend", (e) => { if (e.animationName === "turn-call") a.classList.remove("fresh"); });
     if (video && !yt) {   // any touch shows the dot on the line for a moment, playing or paused
       let dotT = 0; const dot = () => { clearTimeout(dotT); a.classList.add("dot"); dotT = setTimeout(() => a.classList.remove("dot"), SHOWN); };
       ["pointerdown", "input"].forEach((t) => a.addEventListener(t, dot, true));
@@ -263,7 +262,7 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
       } }
     function pause() { userPaused = true; v.pause(); }
     v.addEventListener("loadedmetadata", () => size(v.videoWidth, v.videoHeight));
-    let came = false; v.addEventListener("playing", () => { if (came) return; came = true; card.__arrive(); }); v.addEventListener("emptied", () => { came = false; });
+    let came = false; v.addEventListener("playing", () => { if (came) return; came = true; card.__wake(); }); v.addEventListener("emptied", () => { came = false; });
     v.addEventListener("waiting", () => card.classList.add("stalled")); ["playing", "canplay", "seeked"].forEach((t) => v.addEventListener(t, () => card.classList.remove("loading", "stalled")));
     ["play", "playing", "pause", "ended"].forEach((t) => v.addEventListener(t, drawn)); ["timeupdate", "durationchange", "seeked"].forEach((t) => v.addEventListener(t, tick));
     v.addEventListener("error", () => { if (!loaded) return; loaded = false; v.removeAttribute("src"); drawn(); card.classList.add("failed"); note("media error", m.source); failed(view, navigator.onLine === false ? "No connection. This video needs the internet." : "This video could not be loaded.", () => play(true)); });
@@ -321,7 +320,7 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
       frame = document.createElement("iframe"); frame.title = `YouTube player: ${m.title}`;
       frame.referrerPolicy = "strict-origin-when-cross-origin";   // YouTube refuses to play without knowing which site embeds it; this frame alone sends the app's address (nothing else)
       frame.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture"; frame.allowFullscreen = true; frame.src = src;
-      listen(frame, auto && !muted); const pic = cover.querySelector("img"); box.replaceChildren(...(pic ? [pic.cloneNode()] : []), frame, grip); mute = muted; if (inView === card) sound(); card.__arrive();   // the picture stays under the player until it has drawn itself
+      listen(frame, auto && !muted); const pic = cover.querySelector("img"); box.replaceChildren(...(pic ? [pic.cloneNode()] : []), frame, grip); mute = muted; if (inView === card) sound(); card.__wake();   // the picture stays under the player until it has drawn itself
     }
     function shut() { clearTimeout(soon); deaf(); if (!frame) return; frame.remove(); frame = null; box.replaceChildren(cover); if (live === api) live = null; if (inView === card) sound(); card.__wake(); }
     const api = { rests: () => !!frame && !(player && player.stopped()), quiet: () => ({ always: !!frame, muted: frame ? mute : pref.muted, on: !!player && player.playing(), still: !!player && player.paused() }), muted: () => (frame ? mute : pref.muted),
@@ -356,7 +355,7 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
   }
 
   return { card,
-    enter: (a) => { if (inView && inView !== a && inView.__shut) inView.__shut(); if (turned && a && !(a.querySelector(".mturn") && !a.classList.contains("tall"))) upright(); const n = a && a.__m; inView = a; if (live && live !== n) live.stop(); if (n && !(+a.dataset.slide > 0)) { n.near(); if (live !== n) n.start(); a.__wake(); } sound(); },   // the card came into view
+    enter: (a) => { if (inView && inView !== a && inView.__shut) inView.__shut(); if (turned && a && !(a.querySelector(".mturn") && !a.classList.contains("tall"))) upright(); const n = a && a.__m; inView = a; if (live && live !== n) live.stop(); if (n && !(+a.dataset.slide > 0)) { n.near(); if (live !== n) n.start(); a.__arrive(); } sound(); },   // the card came into view
     near: (a) => { if (a && a.__m) a.__m.near(); },
     covered: () => { if (live && live.covered) live.covered(); },   // something of ours opens over the card: YouTube closes, a file plays on
     hidden: () => { if (live) live.hide(); },   // the app went to the background: paused (YouTube: removed); you start it again yourself

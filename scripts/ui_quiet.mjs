@@ -78,7 +78,9 @@ for (const [kind, list] of [["film", [0, 1, 2].map(film)], ["tube", [0, 1, 2].ma
   const size = (width, height) => p.cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: true });
   let r = await see(); ok(r.turn && r.text === "Rotate", `${n}: a named Rotate button under a wide video`, r); await p.shot(`${n.replace(" ", "-")}-portrait`);
   if (kind === "film") { await p.tap(120, 300); await p.wait(300); ok((await see()).dot, `${n}: a touch shows the dot`); await p.wait(3300); ok(!(await see()).dot, `${n}: and it goes again`); await p.tap(120, 300); await p.wait(500); }
-  await p.press(".mturn"); await p.wait(300); await size(844, 390); await p.wait(800); r = await see(); ok(r.turned && r.full && r.zoomed && r.turn && r.text === "Upright", `${n}: sideways, picture only, with a way back`, r); await p.shot(`${n.replace(" ", "-")}-turned`);
+  const anim = () => p.page.evaluate(() => getComputedStyle(document.querySelector(".pager").__pager.current().querySelector(".mturn .mi")).animationName);
+  ok(await anim() === "turn-call", `${n}: the icon turns to sideways`, await anim());
+  await p.press(".mturn"); await p.wait(300); await size(844, 390); await p.wait(800); r = await see(); ok(r.turned && r.full && r.zoomed && r.turn && r.text === "Upright", `${n}: sideways, picture only, with a way back`, r); ok(await anim() === "turn-home", `${n}: sideways the icon turns back to upright`, await anim()); await p.shot(`${n.replace(" ", "-")}-turned`);
   await p.press(".mturn"); await p.wait(300); await size(390, 844); await p.wait(800); r = await see(); ok(!r.turned && !r.full && !r.zoomed && r.text === "Rotate", `${n}: and back as it was`, r); await p.done(n);
 }
 for (const [width, height] of [[390, 844], [360, 640], [320, 568]]) {   // a wide YouTube video where the phone can rotate: two buttons, apart, off the player, and they leave

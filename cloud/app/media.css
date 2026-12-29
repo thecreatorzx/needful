@@ -329,11 +329,14 @@ body:has(.mtube iframe) :is(.web-spider, .impact), body:has(.mtube iframe) .swip
 #main .mchips { transition: opacity .3s; }
 body.on-learn:is([data-card="video"], [data-card="tube"]) #main .mchips.calm:not(:focus-within), body.on-learn:is([data-card="video"], [data-card="tube"]) #main .mchips.calm:not(:focus-within) *,
 html.reading body.on-learn[data-card="photo"] #main .mchips.calm:not(:focus-within), html.reading body.on-learn[data-card="photo"] #main .mchips.calm:not(:focus-within) * { opacity: 0; pointer-events: none; }
-/* a wide video has just arrived: Rotate shows itself once, slowly */
-html:not(.turned) #main .mpost.fresh .mturn { animation: turn-call 1.8s ease-in-out 1; }
-@keyframes turn-call { 50% { opacity: .1; } }
-@media (prefers-reduced-motion: reduce) { #main .mpost.fresh .mturn.mturn { animation: none; } #main .tube :is(.dk-foot, .ratebtn, .mloud), #main .full .mloud { transition: none; } }
-:root[data-motion="reduce"] #main .mpost.fresh .mturn.mturn { animation: none; }
+/* a wide video has just arrived, or the screen has turned: the phone on Rotate turns once, slowly */
+html:not(.turned) #main .mpost.fresh .mturn .mi { animation: turn-call 1.8s ease-in-out 1; }
+html.turned #main .mpost.fresh .mturn .mi { animation: turn-home 1.8s ease-in-out 1; }
+/* the icon is drawn tilted: +45deg is a phone held upright, -45deg one on its side. Upright it shows the way to sideways, sideways the way back */
+@keyframes turn-call { 0%, 20% { transform: rotate(45deg); } 60%, 80% { transform: rotate(-45deg); } }
+@keyframes turn-home { 0%, 20% { transform: rotate(-45deg); } 60%, 80% { transform: rotate(45deg); } }
+@media (prefers-reduced-motion: reduce) { #main .mpost.fresh .mturn.mturn .mi { animation: none; } #main .tube :is(.dk-foot, .ratebtn, .mloud), #main .full .mloud { transition: none; } }
+:root[data-motion="reduce"] #main .mpost.fresh .mturn.mturn .mi { animation: none; }
 #main .mturn .mi { width: 18px; height: 18px; }
 #main .mturn .back, html.turned #main .mturn .go { display: none; }
 html.turned #main .mturn .back { display: inline; }
