@@ -329,12 +329,6 @@ body:has(.mtube iframe) :is(.web-spider, .impact), body:has(.mtube iframe) .swip
 #main .mchips { transition: opacity .3s; }
 body.on-learn:is([data-card="video"], [data-card="tube"]) #main .mchips.calm:not(:focus-within), body.on-learn:is([data-card="video"], [data-card="tube"]) #main .mchips.calm:not(:focus-within) *,
 html.reading body.on-learn[data-card="photo"] #main .mchips.calm:not(:focus-within), html.reading body.on-learn[data-card="photo"] #main .mchips.calm:not(:focus-within) * { opacity: 0; pointer-events: none; }
-/* a wide YouTube video held upright: Rotate sits under the player, beside Unmute when both are there */
-@media (orientation: portrait) {
-  html.canturn:not(.turned) #main .tube:not(.headroom):not(.tall):not(.tight) .mturn { top: calc(var(--under, 100%) + 8px); bottom: auto; }
-  html.canturn:not(.turned) #main .tube:not(.headroom).asks:not(.tall):not(.tight) .mturn { left: calc(50% + 4px); transform: none; }
-  html.canturn:not(.turned) #main .tube:not(.headroom).asks:not(.tall):not(.tight):has(.mturn) .mloud { left: calc(50% - 28px); }
-}
 /* a wide video has just arrived: Rotate shows itself once, slowly */
 html:not(.turned) #main .mpost.fresh .mturn { animation: turn-call 1.8s ease-in-out 1; }
 @keyframes turn-call { 50% { opacity: .1; } }
@@ -399,7 +393,6 @@ html.turned #main .tube .mturn { top: auto; bottom: 64px; right: calc(env(safe-a
   #main .mpost.full .mcap, #main .m-video.full:is(.paused, .tools) .mcap { bottom: calc(var(--ly) + 64px); }
   #main .mpost.full .mrate { top: calc(var(--lt) + 92px); }
   html:not(.turned) #main .mpost.full .mview > .mturn { left: auto; right: 6px; transform: none; bottom: auto; top: max(calc(var(--lt) + 76px), calc(var(--vt) - 52px)); }
-  html:not(.turned) #main .tube.headroom > .mturn { left: auto; right: 6px; transform: none; bottom: auto; top: calc(var(--over) - 52px); }
 }
 
 /* light or dark: in the More menu, not on the bar */
@@ -442,3 +435,16 @@ html.reading #main .mpost.m-photo:has(.psheet) .mimg { height: calc(100% - var(-
 #main details.card.action > summary::-webkit-details-marker { display: none; }
 #main details.card.action > summary::after { content: "\25BE"; margin-left: auto; color: var(--muted); }
 #main details.card.action[open] > summary::after { content: "\25B4"; }
+
+/* Rotate, where the hand is. Upright (one hand): in the column on the right, above More. Sideways (two hands): bottom right, above the line, where players keep the way out. */
+@media (orientation: portrait) {
+  html:not(.turned) #main .mpost.full .mview > .mturn { top: auto; bottom: calc(var(--ly) + 118px); border: 0; }
+  body.ratefull html:not(.turned) #main .mpost.full .mview > .mturn, html:not(.turned) body.ratefull #main .mpost.full .mview > .mturn { bottom: calc(var(--ly) + 146px); }
+  html:not(.turned) #main .mpost.full:has(.dk-ctl.more) .mview > .mturn { visibility: hidden; }   /* captions, speed and loop need the column */
+}
+html.turned #main .mpost .mturn, html.turned #main .mpost.tube .mturn { top: auto; bottom: calc(var(--ly) + 64px); left: auto; right: calc(env(safe-area-inset-right, 0px) + 52px); transform: none; }
+@media (orientation: portrait) {   /* YouTube too: Rotate stands in the right column, under the player and never on it */
+  html.canturn:not(.turned) #main .mpost.tube:not(.tall) > .mturn { left: auto; right: 6px; top: auto; bottom: min(calc(var(--ly) + 118px), calc(100% - var(--under, 0px) - 52px)); transform: none; border: 0; }
+  body.ratefull #main .mpost.tube:not(.tall) > .mturn, html.canturn:not(.turned) body.ratefull #main .mpost.tube:not(.tall) > .mturn { bottom: min(calc(var(--ly) + 146px), calc(100% - var(--under, 0px) - 52px)); }
+}
+html.turned #main .mpost.full:has(.dk-ctl.more) .mturn { visibility: hidden; }   /* sideways too, speed and loop need the room */

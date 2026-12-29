@@ -84,7 +84,7 @@ for (const [kind, list] of [["film", [0, 1, 2].map(film)], ["tube", [0, 1, 2].ma
 for (const [width, height] of [[390, 844], [360, 640], [320, 568]]) {   // a wide YouTube video where the phone can rotate: two buttons, apart, off the player, and they leave
   const n = `rotate beside Unmute ${width}`, p = await phone({ width, height, media: [0, 1, 2].map((i) => tube(i)), kind: "videos" }); await p.page.evaluate(() => document.documentElement.classList.add("canturn")); await p.go(1); await p.page.waitForSelector("iframe"); await p.wait(800);
   const boxes = () => p.page.evaluate(() => { const c = document.querySelector(".pager").__pager.current(), R = (e) => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return { l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width, o: s.opacity, d: s.display }; }; return [R(c.querySelector(".mloud")), R(c.querySelector(".mturn")), R(c.querySelector("iframe")), c.querySelector(".zoomhint") && R(c.querySelector(".zoomhint"))]; });
-  const [u, t, y, z] = await boxes(), apart = (a, b) => a.r <= b.l + 1 || b.r <= a.l + 1 || a.b <= b.t + 1 || b.b <= a.t + 1; ok(u.w && t.w && apart(u, t) && apart(u, y) && apart(t, y) && t.r <= width && u.l >= 0, `${n}: apart and clear of the player`, [u, t, y]); await p.shot(`${width}-rotate-unmute`); ok(!z || (apart(z, t) && apart(z, u)), `${n}: clear of the zoom hint`, [z, u, t]);
+  await p.wait(1500); const [u, t, y, z] = await boxes(), apart = (a, b) => a.r <= b.l + 1 || b.r <= a.l + 1 || a.b <= b.t + 1 || b.b <= a.t + 1; ok(u.w && t.w && apart(u, t) && apart(u, y) && apart(t, y) && t.r <= width && u.l >= 0, `${n}: apart and clear of the player`, [u, t, y]); await p.shot(`${width}-rotate-unmute`); ok(!z || (apart(z, t) && apart(z, u)), `${n}: clear of the zoom hint`, [z, u, t]);
   await p.wait(3600); const [u2, t2] = await boxes(); ok(u2.o === "0" && t2.o === "0", `${n}: both leave`, [u2.o, t2.o]); await p.done(n);
 }
 {   // zoomed on a film: the filter names leave as well, and a touch on the empty bar brings them back
@@ -100,6 +100,7 @@ for (const [width, height] of [[390, 844], [320, 568], [412, 915]]) {
   let r = await see(); ok(!r.open && r.say === "hidden" && r.head.h >= 44 && r.bar - r.head.b >= 16 && r.bar - r.head.b <= 32 && r.head.t > r.pic.t, `${n}: closed: the lines and the arrow stand above the filter`, r); await p.shot(`${width}-details-closed`);
   await p.tap(r.head.x, r.head.y); await p.wait(600); r = await see(); ok(r.open && r.say === "visible" && Math.abs(r.pic.b - r.panel.t) < 14 && Math.abs(r.panel.h - r.pic.h) < 24 && r.panel.b <= r.bar + 1, `${n}: a tap opens it: photo and text share the height`, r); await p.shot(`${width}-details-open`);
   await p.wait(3600); ok((await see()).open, `${n}: it stays while open`);
+  await p.page.goBack(); await p.wait(500); r = await see(); ok(!r.open && await p.page.evaluate(() => location.hash) === "#/learn", `${n}: one step back closes it and stays in Learn`, r); await p.tap(r.head.x, r.head.y); await p.wait(600);
   await p.tap(r.head.x, r.head.y); await p.wait(600); r = await see(); ok(!r.open, `${n}: a tap on the arrow closes it`, r);
   await p.tap(r.head.x, r.head.y); await p.wait(600); r = await see(); await drag(r.head.x, r.head.y, 0, height * .3); r = await see(); ok(!r.open && r.i === 0, `${n}: a pull down on the arrow closes it`, r);
   await p.tap(r.head.x, r.head.y); await p.wait(600); r = await see(); await p.tap(width / 2, r.body.t + 30); await p.wait(600); r = await see(); ok(!r.open && r.i === 0, `${n}: a tap on the words closes it`, r);
@@ -119,6 +120,17 @@ for (const [width, height] of [[390, 844], [320, 568], [412, 915]]) {
   const p = await phone({ media: [0, 1, 2].map(film), kind: "videos" }); await p.wait(3800); await p.tap(120, 300); await p.wait(500);
   const k = await p.page.evaluate(() => { const c = document.querySelector(".pager").__pager.current(); return [".mturn", ".mmore", ".ratebtn"].map((q) => { const r = c.querySelector(q).getBoundingClientRect(); return r.left + r.width / 2; }); });
   ok(Math.max(...k) - Math.min(...k) <= 2, "right edge: Rotate, More and Rate are in line", k); await p.done("right edge");
+}
+// ---- zoomed: a sideways swipe goes through the card's parts, then the filters, and never leaves Learn
+{
+  const p = await phone({ media: [0, 1, 2].map(photo), articles: 3, kind: "mix" }); await p.wait(1500);
+  const see = () => p.page.evaluate(() => ({ kind: document.querySelector('.mchip[aria-pressed="true"], .mchip.on')?.dataset.kind, part: (() => { const t = document.querySelector(".pager").__pager.current().querySelector(".slides"); return t ? Math.round(t.scrollLeft / t.clientWidth) : 0; })(), zoomed: document.documentElement.classList.contains("reading"), hash: location.hash }));
+  const left = async () => { await p.drag([320, 330], [60, 330]); await p.wait(900); }, right = async () => { await p.drag([60, 330], [320, 330]); await p.wait(900); };
+  await p.press(".fb-zoom"); await p.wait(600); const seen = [await see()];
+  for (let i = 0; i < 24 && seen.at(-1).kind !== "photos"; i++) { await left(); seen.push(await see()); }
+  ok(seen.at(-1).kind === "photos" && seen.every((s) => s.zoomed && s.hash === "#/learn"), "zoomed: swiping on reaches Photos, zoomed all the way", seen);
+  for (let i = 0; i < 4; i++) await left(); let r = await see(); ok(r.kind === "photos" && r.zoomed && r.hash === "#/learn", "zoomed: stops at Photos", r);
+  for (let i = 0; i < 30 && (await see()).kind !== "mix"; i++) await right(); for (let i = 0; i < 4; i++) await right(); r = await see(); ok(r.kind === "mix" && r.zoomed && r.hash === "#/learn", "zoomed: swiping back stops at Mix, not Do", r); await p.done("zoomed swipe");
 }
 // ---- 3. YouTube: Unmute and the words lie under the player, two taps count beside it
 for (const [width, height, vertical] of [[390, 844, false], [360, 640, false], [360, 640, true], [320, 568, false], [844, 390, false], [844, 390, true]]) {

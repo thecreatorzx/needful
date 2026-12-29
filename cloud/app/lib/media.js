@@ -194,7 +194,9 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
       panel.style.height = `${half}px`; shut = Math.max(0, half - head.offsetHeight - 24); paint(open ? 1 : 0);
     };
     function set(on, still = false) {
-      const was = open; open = on; box.classList.toggle("anim", !still); a.classList.toggle("anim", !still); a.classList.toggle("reads", on); box.classList.toggle("open", on); head.setAttribute("aria-expanded", String(on)); body.inert = !on;
+      const was = open; open = on;
+      if (on && !was) { history.pushState({ ...history.state, sheet: 1 }, ""); sheetBack = () => set(false); }
+      else if (!on && was) { sheetBack = null; if (history.state && history.state.sheet) history.back(); } box.classList.toggle("anim", !still); a.classList.toggle("anim", !still); a.classList.toggle("reads", on); box.classList.toggle("open", on); head.setAttribute("aria-expanded", String(on)); head.setAttribute("aria-label", on ? "Close details" : "Photo details"); body.inert = !on;
       if (!on) body.scrollTop = 0; paint(on ? 1 : 0); if (was && !on) a.__wake();
     }
     panel.addEventListener("pointerdown", (e) => { if (e.isPrimary) { at = { id: e.pointerId, x: e.clientX, y: e.clientY, when: performance.now(), from: t, drag: false, inText: body.contains(e.target) }; swallow = false; } else at = null; });
@@ -290,7 +292,7 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
     const grip = el("div", "mgrip"); grip.setAttribute("aria-hidden", "true");   // an invisible place to swipe over the right edge of the player (media.css); the pager hears it like any other part of the card
     box.append(cover); stage.append(box); card.append(loud()); grip.addEventListener("click", () => card.__wake());
     gestures(card, { tap: () => card.__wake(), twice: () => zoom.flip(), not: "button, a, input, .mtube, .mabout, .rate, dialog" });   // in the dark space beside the player; taps on the player itself never reach us
-    card.__fit = () => { const c = card.getBoundingClientRect(), s = stage.getBoundingClientRect(), b = box.getBoundingClientRect(); if (!c.height) return; card.classList.toggle("tight", s.right > c.right - 40 && s.bottom - b.bottom < 104); card.style.setProperty("--under", `${b.bottom - c.top}px`); card.style.setProperty("--over", `${b.top - c.top}px`); card.classList.toggle("headroom", b.top - c.top >= 168); };   // is there room under the player for the hint and Unmute
+    card.__fit = () => { const c = card.getBoundingClientRect(), s = stage.getBoundingClientRect(), b = box.getBoundingClientRect(); if (!c.height) return; card.classList.toggle("tight", s.right > c.right - 40 && s.bottom - b.bottom < 104); card.style.setProperty("--under", `${b.bottom - c.top}px`); card.style.setProperty("--over", `${b.top - c.top}px`); { const foot = card.querySelector(".dk-foot"); card.classList.add("headroom"); if (!foot || foot.getBoundingClientRect().bottom > b.top - 4) card.classList.remove("headroom"); }   /* at the top only if it clears the player */ };   // is there room under the player for the hint and Unmute
     let frame = null, soon = 0, deaf = () => {}, mute = false, ask = () => {}, player = null, tryT = 0;   // mute: what this player does right now; pref.muted: what you want
     function listen(f, auto) {   // no script of YouTube: one question to the frame, and only answers from that frame at YouTube's address are read
       let last = "", still = false, came = false, heard = false, asks = 0, poll = 0, late = 0;
@@ -354,7 +356,7 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
   }
 
   return { card,
-    enter: (a) => { if (inView && inView !== a && inView.__shut) inView.__shut(); if (turned && a && !(a.querySelector(".mturn") && !a.classList.contains("tall"))) upright(); const n = a && a.__m; inView = a; if (live && live !== n) live.stop(); if (n && !(+a.dataset.slide > 0)) { n.near(); if (live !== n) n.start(); if (autoplayNow()) a.__wake(); else a.__arrive(); } sound(); },   // the card came into view
+    enter: (a) => { if (inView && inView !== a && inView.__shut) inView.__shut(); if (turned && a && !(a.querySelector(".mturn") && !a.classList.contains("tall"))) upright(); const n = a && a.__m; inView = a; if (live && live !== n) live.stop(); if (n && !(+a.dataset.slide > 0)) { n.near(); if (live !== n) n.start(); a.__wake(); } sound(); },   // the card came into view
     near: (a) => { if (a && a.__m) a.__m.near(); },
     covered: () => { if (live && live.covered) live.covered(); },   // something of ours opens over the card: YouTube closes, a file plays on
     hidden: () => { if (live) live.hide(); },   // the app went to the background: paused (YouTube: removed); you start it again yourself
@@ -363,7 +365,8 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
 }
 
 // One step back closes the photo and nothing else: full-screen reading behind it stays open. Listens from the start, so it hears the step before the reading view does.
-let photoBack = null;
+let photoBack = null, sheetBack = null;
+if (typeof addEventListener === "function") addEventListener("popstate", () => { if (sheetBack && !(history.state && history.state.sheet)) { const f = sheetBack; sheetBack = null; f(); } });   // a photo's pulled-up words: one step back puts them away
 if (typeof addEventListener === "function") addEventListener("popstate", (e) => { if (!photoBack) return; const f = photoBack; photoBack = null; e.stopImmediatePropagation(); f(); });
 
 // Two fingers, the wheel or the buttons enlarge; one finger moves the enlarged picture. Two quick taps mean "out" here as everywhere: they close the photo and leave the bigger view (`out`). Back, Escape or the cross close only the photo.
