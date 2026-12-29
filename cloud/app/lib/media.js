@@ -38,7 +38,7 @@ export function ytSrc(id, { muted = false, origin = "" } = {}) {   // null for a
 export function ytEars({ sound, refused }) {
   let state = -1, muted = null, over = false;
   const no = () => { if (!over && ![1, 2, 3].includes(state)) { over = true; refused(); } };
-  return { late: no, paused: () => state === 2, playing: () => state === 1 || state === 3, muted: () => muted, hear(d) {
+  return { late: no, paused: () => state === 2, stopped: () => [0, 2, 5].includes(state), playing: () => state === 1 || state === 3, muted: () => muted, hear(d) {
     if (!d || typeof d !== "object") return;
     if (d.event === "onAutoplayBlocked") return no();
     const i = d.event === "onStateChange" ? { playerState: d.info } : d.info && typeof d.info === "object" ? d.info : {};
@@ -86,13 +86,11 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
   const pref = { muted: true, captions: true, speed: 1, loop: false };   // kept while the app is open: once you turn the sound on, the next videos start with it, until you mute or close the app
   let live = null;        // what is playing or ready to play
   let inView = null;      // the card in view
-  let greet = false, greeted = null, greetT = 0;   // Videos was just opened: its first card shows the Unmute button for a moment
 
-  // Unmute in the middle: on the first card of Videos for 3 s, else only where a muted video stands still.
+  // Unmute: on every muted video, over our own and under YouTube's. It leaves with everything else after a moment (calm) and stays where a muted video stands still.
   function sound() {
     const a = inView, n = a && a.__m, q = n && n.quiet ? n.quiet() : null;
-    if (q && q.muted && q.on && greet) { greet = false; greeted = a; clearTimeout(greetT); greetT = setTimeout(() => { greeted = null; sound(); }, SHOWN); }
-    if (q) a.classList.toggle("asks", q.muted && (q.always || q.still || (q.on && greeted === a)));
+    if (q) a.classList.toggle("asks", q.muted && (q.always || q.still || q.on));
     onSound();
   }
   const loud = () => button("mloud", "Unmute", () => { const n = inView && inView.__m; if (n && n.quiet && n.quiet().muted) n.sound(); }, icon("muted"));
@@ -106,6 +104,7 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
     try { screen.orientation.unlock(); } catch { /* nothing was locked */ }
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     const out = zoomedByTurn && !keepZoom && zoom.on(); zoomedByTurn = false; if (out) zoom.flip();
+    if (inView && inView.__wake) inView.__wake();
   }
   async function turn() {
     if (turned) return upright();
@@ -113,6 +112,7 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
     try { await root.requestFullscreen({ navigationUI: "hide" }); await screen.orientation.lock("landscape"); }
     catch { upright(); note("This phone cannot rotate from here. Turn it sideways."); return; }
     if (turned && !zoom.on()) { zoomedByTurn = true; zoom.flip(); }   // sideways there is only the picture
+    if (inView && inView.__wake) inView.__wake();
   }
   if (root) document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) upright(); });
   const turnButton = () => { const b = button("mturn", "Rotate to landscape", turn, icon("turn")); b.append(el("span", "go", "Rotate"), el("span", "back", "Upright")); b.removeAttribute("aria-label"); b.removeAttribute("title"); return b; };
@@ -133,12 +133,15 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
       a.dataset.slide = String(idx); dock.inert = idx > 0; track.lastChild.inert = !idx; a.__wake();
       if (inView === a) idx ? a.__m.stop() : a.__m.start();   // reading the second part: the video waits
     }, { passive: true });
-    // Our own videos and photos: the title and the buttons leave after a moment, a tap brings them back. Not while the video stands still, a finger is on them, Rate is open or whole, or keys are used here.
+    // Videos and photos (ours and YouTube's): the title and the buttons leave after a moment, a tap brings them back. Not while the video stands still, a finger is on them, Rate is open or whole, or keys are used here.
     let restT = 0;
     const calm = () => { clearTimeout(restT); if (inView !== a || +a.dataset.slide > 0 || !a.__m.rests()) return; if (document.body.classList.contains("ratefull") || a.querySelector(":focus-visible")) { restT = setTimeout(calm, 500); return; } a.classList.add("calm"); a.classList.remove("tools"); onSound(); };
-    a.__wake = (tools = false) => { clearTimeout(restT); if (yt) return; const was = a.classList.contains("calm"); a.classList.remove("calm"); if (tools) a.classList.add("tools"); if (was) onSound(); restT = setTimeout(calm, SHOWN); };
+    a.__wake = (tools = false) => { clearTimeout(restT); const was = a.classList.contains("calm"); a.classList.remove("calm"); if (tools) a.classList.add("tools"); if (was) onSound(); restT = setTimeout(calm, SHOWN); };
     const held = () => { a.__wake(); clearTimeout(restT); const up = () => { ["pointerup", "pointercancel"].forEach((t) => removeEventListener(t, up, true)); a.__wake(); }; ["pointerup", "pointercancel"].forEach((t) => addEventListener(t, up, true)); };
-    [dock, rate.main].forEach((x) => { x.addEventListener("pointerdown", held); x.addEventListener("focusin", (e) => { if (e.target.matches(":focus-visible")) a.__wake(x === dock); }); });
+    [dock, rate.main].forEach((x) => x.addEventListener("pointerdown", held));
+    a.addEventListener("focusin", (e) => { if (e.target.matches(":focus-visible")) a.__wake(dock.contains(e.target)); });   // whatever keys reach is shown
+    a.__arrive = () => { a.classList.remove("fresh"); void a.offsetWidth; a.classList.add("fresh"); a.__wake(); };   // "fresh": Rotate calls for attention
+    a.addEventListener("animationend", (e) => { if (e.animationName === "turn-call") a.classList.remove("fresh"); });
     if (video && !(yt && m.media.vertical)) a.append(turnButton());
     if (video && !yt) {   // any touch shows the dot on the line for a moment, playing or paused
       let dotT = 0; const dot = () => { clearTimeout(dotT); a.classList.add("dot"); dotT = setTimeout(() => a.classList.remove("dot"), SHOWN); };
@@ -204,6 +207,7 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
       } }
     function pause() { userPaused = true; v.pause(); }
     v.addEventListener("loadedmetadata", () => size(v.videoWidth, v.videoHeight));
+    let came = false; v.addEventListener("playing", () => { if (came) return; came = true; card.__arrive(); }); v.addEventListener("emptied", () => { came = false; });
     v.addEventListener("waiting", () => card.classList.add("stalled")); ["playing", "canplay", "seeked"].forEach((t) => v.addEventListener(t, () => card.classList.remove("loading", "stalled")));
     ["play", "playing", "pause", "ended"].forEach((t) => v.addEventListener(t, drawn)); ["timeupdate", "durationchange", "seeked"].forEach((t) => v.addEventListener(t, tick));
     v.addEventListener("error", () => { if (!loaded) return; loaded = false; v.removeAttribute("src"); drawn(); card.classList.add("failed"); note("media error", m.source); failed(view, navigator.onLine === false ? "No connection. This video needs the internet." : "This video could not be loaded.", () => play(true)); });
@@ -213,7 +217,7 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
     seek.addEventListener("input", () => { if (grab && grab.off) return tick(); load(); const d = v.duration || m.media.duration || 0; seek.style.setProperty("--p", String(seek.value / 1000)); if (d) { v.currentTime = seek.value / 1000 * d; at.set(m.ext_id, seek.value / 1000 * d); } });
     gestures(view, { tap: () => { if (card.classList.contains("failed")) return; if (v.paused) play(true); else if (card.classList.contains("calm")) card.__wake(true); else pause(); }, twice: () => zoom.flip(), hold: (on) => { if (on && v.paused) return false; pressing = on; rate.hidden = !on; v.playbackRate = on ? 2 : pref.speed; } });
     apply(); tick();
-    const api = { near: () => poster(v, m), rests: () => !v.paused && !v.ended,
+    const api = { near: () => poster(v, m), rests: () => !v.paused && !v.ended && !card.classList.contains("loading"),
       quiet: () => ({ muted: pref.muted || forced, on: !v.paused && !v.ended && !card.classList.contains("loading"), still: !big.hidden && !card.classList.contains("failed") }),   // still: the play mark is there
       start: () => { live = api; if (!userPaused && autoplayNow()) play(false); },
       hide: () => { v.pause(); }, sound: () => { if (forced) forced = false; else pref.muted = !pref.muted; apply(); }, muted: () => pref.muted || forced,
@@ -230,17 +234,17 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
   function youtube(m, card, stage) {
     const box = el("div", `mtube${m.media.vertical ? " vertical" : ""}`), cover = button("mcover", `Play on YouTube: ${m.title}`, () => open(false), icon("play"));
     const grip = el("div", "mgrip"); grip.setAttribute("aria-hidden", "true");   // an invisible place to swipe over the right edge of the player (media.css); the pager hears it like any other part of the card
-    box.append(cover); stage.append(box); card.append(loud());
-    gestures(card, { twice: () => zoom.flip(), not: "button, a, input, .mtube, .mabout, .rate, dialog" });   // in the dark space beside the player; taps on the player itself never reach us
+    box.append(cover); stage.append(box); card.append(loud()); grip.addEventListener("click", () => card.__wake());
+    gestures(card, { tap: () => card.__wake(), twice: () => zoom.flip(), not: "button, a, input, .mtube, .mabout, .rate, dialog" });   // in the dark space beside the player; taps on the player itself never reach us
     card.__fit = () => { const c = card.getBoundingClientRect(), s = stage.getBoundingClientRect(), b = box.getBoundingClientRect(); if (!c.height) return; card.classList.toggle("tight", s.right > c.right - 40 && s.bottom - b.bottom < 104); card.style.setProperty("--under", `${b.bottom - c.top}px`); };   // is there room under the player for the hint and Unmute
     let frame = null, soon = 0, deaf = () => {}, mute = false, ask = () => {}, player = null, tryT = 0;   // mute: what this player does right now; pref.muted: what you want
     function listen(f, auto) {   // no script of YouTube: one question to the frame, and only answers from that frame at YouTube's address are read
-      let last = "", heard = false, asks = 0, poll = 0, late = 0;
+      let last = "", still = false, came = false, heard = false, asks = 0, poll = 0, late = 0;
       const tell = (o) => { if (f.contentWindow) f.contentWindow.postMessage(JSON.stringify({ id: 1, channel: "widget", ...o }), YT); };
       const ears = ytEars({ sound: (muted) => { pref.muted = mute = muted; if (inView === card) sound(); }, refused: () => { if (auto && frame === f) { shut(); open(true); } } });
       const got = (e) => { if (e.source !== f.contentWindow || e.origin !== YT || typeof e.data !== "string") return; let d; try { d = JSON.parse(e.data); } catch { return; }
         if (!heard) { heard = true; clearInterval(poll); tell({ event: "command", func: "addEventListener", args: ["onAutoplayBlocked"] }); tell({ event: "command", func: "addEventListener", args: ["onStateChange"] }); if (auto) late = setTimeout(ears.late, 6000); }
-        ears.hear(d); if (typeof ears.muted() === "boolean") mute = ears.muted(); const now = `${mute} ${ears.paused()} ${ears.playing()}`; if (now !== last) { last = now; if (inView === card) sound(); } };
+        ears.hear(d); if (typeof ears.muted() === "boolean") mute = ears.muted(); const now = `${mute} ${ears.paused()} ${ears.playing()}`; if (now !== last) { last = now; if (inView === card) sound(); } if (!came && ears.playing()) { came = true; card.__wake(); } if (ears.stopped() !== still) { still = ears.stopped(); card.__wake(); } };
       addEventListener("message", got); player = ears;
       ask = (off) => {   // your tap here is the permission for sound: the browser passes it on to the frame
         const was = ears.paused(), order = (func) => tell({ event: "command", func, args: [] });
@@ -261,10 +265,10 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
       frame = document.createElement("iframe"); frame.title = `YouTube player: ${m.title}`;
       frame.referrerPolicy = "strict-origin-when-cross-origin";   // YouTube refuses to play without knowing which site embeds it; this frame alone sends the app's address (nothing else)
       frame.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture"; frame.allowFullscreen = true; frame.src = src;
-      listen(frame, auto && !muted); const pic = cover.querySelector("img"); box.replaceChildren(...(pic ? [pic.cloneNode()] : []), frame, grip); mute = muted; if (inView === card) sound();   // the picture stays under the player until it has drawn itself
+      listen(frame, auto && !muted); const pic = cover.querySelector("img"); box.replaceChildren(...(pic ? [pic.cloneNode()] : []), frame, grip); mute = muted; if (inView === card) sound(); card.__arrive();   // the picture stays under the player until it has drawn itself
     }
-    function shut() { clearTimeout(soon); deaf(); if (!frame) return; frame.remove(); frame = null; box.replaceChildren(cover); if (live === api) live = null; if (inView === card) sound(); }
-    const api = { rests: () => false, quiet: () => ({ always: !!frame, muted: frame ? mute : pref.muted, on: !!player && player.playing(), still: !!player && player.paused() }), muted: () => (frame ? mute : pref.muted),
+    function shut() { clearTimeout(soon); deaf(); if (!frame) return; frame.remove(); frame = null; box.replaceChildren(cover); if (live === api) live = null; if (inView === card) sound(); card.__wake(); }
+    const api = { rests: () => !!frame && !(player && player.stopped()), quiet: () => ({ always: !!frame, muted: frame ? mute : pref.muted, on: !!player && player.playing(), still: !!player && player.paused() }), muted: () => (frame ? mute : pref.muted),
       sound: () => { const off = !(frame ? mute : pref.muted); pref.muted = off; if (frame) { mute = off; ask(off); } sound(); },
       near: () => { if (getOpt("youtube") !== "off" && navigator.onLine !== false && !(navigator.connection && navigator.connection.saveData)) early(); if (getOpt("youtube") === "off" || cover.querySelector("img") || !YT_ID.test(m.media.id) || (navigator.connection && navigator.connection.saveData)) return; const i = el("img"); i.alt = ""; i.decoding = "async"; i.addEventListener("error", () => i.remove()); i.src = `https://i.ytimg.com/vi/${m.media.id}/hqdefault.jpg`; cover.prepend(i); },
       start: () => { live = api; clearTimeout(soon); const go = () => { if (live !== api) return; if (touching()) soon = setTimeout(go, 150); else open(pref.muted, true); }; if (autoplayNow()) soon = setTimeout(go, 400); },   // not at once: touches on the player never reach us, so quick swipes would get stuck on it
@@ -296,8 +300,7 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
   }
 
   return { card,
-    enter: (a) => { if (turned && a && !(a.querySelector(":scope > .mturn") && !a.classList.contains("tall"))) upright(); const n = a && a.__m; inView = a; if (live && live !== n) live.stop(); if (n && !(+a.dataset.slide > 0)) { n.near(); if (live !== n) n.start(); a.__wake(); } if (n && !n.quiet) greet = false; sound(); },   // the card came into view
-    greet: () => { greet = true; greeted = null; },   // Videos was opened
+    enter: (a) => { if (turned && a && !(a.querySelector(":scope > .mturn") && !a.classList.contains("tall"))) upright(); const n = a && a.__m; inView = a; if (live && live !== n) live.stop(); if (n && !(+a.dataset.slide > 0)) { n.near(); if (live !== n) n.start(); if (autoplayNow()) a.__wake(); else a.__arrive(); } sound(); },   // the card came into view
     near: (a) => { if (a && a.__m) a.__m.near(); },
     covered: () => { if (live && live.covered) live.covered(); },   // something of ours opens over the card: YouTube closes, a file plays on
     hidden: () => { if (live) live.hide(); },   // the app went to the background: paused (YouTube: removed); you start it again yourself

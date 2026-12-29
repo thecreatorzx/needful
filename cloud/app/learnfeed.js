@@ -250,7 +250,7 @@ export function createLearn({ el, btn, store, queue, engine, runSync, journalDay
     window.dispatchEvent(new Event("resize"));   // the cards are measured and fitted again
   }
   const nameZoom = () => { if (!live) return; const t = zoomed() ? "Zoom out" : "Zoom: a bigger view without the tabs"; live.zoomer.setAttribute("aria-label", t); live.zoomer.title = t; };
-  const opened = () => { showRate(OPENED); if (kind === "videos") player.greet(); };   // Learn came on screen
+  const opened = () => { showRate(OPENED); };   // Learn came on screen
   function zoomIn(auto = false) { if (zoomed() || !live) return; history.pushState({ reading: 1, auto }, ""); setZoom(true); }
   // one step back at a time: a second tap must not leave Learn
   function zoomOut() { if (!zoomed() || leaving) return; if (history.state && history.state.reading) { leaving = true; history.back(); } else setZoom(false); }   // the step back does the closing, so Back and the button can never disagree
@@ -263,7 +263,7 @@ export function createLearn({ el, btn, store, queue, engine, runSync, journalDay
     if (!live) return;
     const c = live.card, m = c && c.classList.contains("mpost") && !(+c.dataset.slide > 0), look = !m ? "text" : c.classList.contains("tube") ? "tube" : c.classList.contains("m-photo") ? "photo" : "video";
     if (document.body.dataset.card !== look) document.body.dataset.card = look;
-    live.mute.hidden = look !== "video" && look !== "tube"; live.mute.classList.toggle("calm", player.resting()); const off = player.sound.muted(); if (live.mute.dataset.off !== String(off)) { live.mute.dataset.off = String(off); live.mute.replaceChildren(icon(off ? "muted" : "sound")); live.mute.setAttribute("aria-label", off ? "Turn sound on" : "Mute"); live.mute.title = off ? "Turn sound on" : "Mute"; }
+    live.mute.hidden = look !== "video" && look !== "tube"; live.mute.classList.toggle("calm", player.resting()); live.chips.classList.toggle("calm", player.resting()); const off = player.sound.muted(); if (live.mute.dataset.off !== String(off)) { live.mute.dataset.off = String(off); live.mute.replaceChildren(icon(off ? "muted" : "sound")); live.mute.setAttribute("aria-label", off ? "Turn sound on" : "Mute"); live.mute.title = off ? "Turn sound on" : "Mute"; }
   }
 
   // ---- The page
@@ -289,7 +289,7 @@ export function createLearn({ el, btn, store, queue, engine, runSync, journalDay
   }
   function setKind(k) {
     if (k === kind) return;
-    player.stop(); kind = k; showRate(OPENED); if (k === "videos") player.greet(); try { localStorage.setItem("needful.learnkind", k); } catch { /* not remembered */ }
+    player.stop(); kind = k; showRate(OPENED); try { localStorage.setItem("needful.learnkind", k); } catch { /* not remembered */ }
     failedAt = 0; live.pager.drop(); live.pager.release(); say(""); fill(); head();
   }
   // Videos and Photos open in the bigger view; Mix and Articles leave it again only if it was opened this way. The button and Back leave it as always.
@@ -335,6 +335,7 @@ export function createLearn({ el, btn, store, queue, engine, runSync, journalDay
     out.mount = () => {   // on screen now: only then can cards be measured
       if (live) live.pager.destroy();   // the old pager's window listener goes with it
       told = false; mixed.clear(); live = { bar, zoomer, mute, said, track, end, pull, note, retry, skel, chips, count, v, key: null, card: null, shown: () => pager.isConnected && !document.hidden };
+      bar.addEventListener("click", (e) => { const c = live && live.card; if (!e.target.closest("button") && c && c.__wake) c.__wake(); });   // a touch on the empty bar brings the card's words and buttons back
       live.pager = createPager(pager, track, { also: [bar], onMoving: (on) => bar.classList.toggle("moving", on), onChange: (i) => { dress(i); current(); }, onResize: () => { if (live && live.track === track && pager.isConnected) dress(live.pager.index()); }, onPull: refresh, onPastEnd: () => topUp(true), onLeave: () => say(""),
         onPullMove: (px, ready) => say(px && ready ? "Release to refresh" : ""), onGesture: (g) => plog.note(store, "learn swipe", `${g.from}>${g.to} ${g.ms}ms ${g.speed.toFixed(1)}px/ms`) });
       live.box = pager; nameZoom(); opened(); setTail(tail, !!filling); fill(); head(); newMedia();
