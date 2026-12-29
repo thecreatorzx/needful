@@ -123,6 +123,7 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
     const a = el("article", `post mpost m-${m.kind} ${yt ? "tube" : "full"}${known ? "" : " unrev"}`), rv = reviewOf(m);
     const track = el("div", "slides"), stagePart = el("section", "mpart"), stage = el("div", "mstage"), say = el("p", "sr-only"); say.setAttribute("role", "status");
     stagePart.append(stage); track.append(stagePart, aboutPart(m, a, rv, () => track.scrollTo({ left: 0, behavior: "auto" })));
+    gestures(track.lastChild, { twice: () => zoom.flip(), not: "button, a, input, label, summary" });   // two taps count on the second part too
     const more = button("alt more-link", "Read more", () => { const s = track.lastChild, kids = [...s.children].filter((x) => !x.matches(".mback, .mtitle2")); openSheet(m.title, kids, () => s.append(...kids)); }); more.hidden = true;
     const dock = el("div", "dock no-swipe"), foot = el("div", "dk-foot"), line = footLine(el("span", null, rv.short), "Source", `${rv.short}. Source, licence and summary`, () => track.scrollTo({ left: track.clientWidth, behavior: "auto" }));
     foot.append(el("h2", "mtitle", m.title), line); dock.append(foot);
@@ -135,19 +136,19 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
     }, { passive: true });
     // Videos and photos (ours and YouTube's): the title and the buttons leave after a moment, a tap brings them back. Not while the video stands still, a finger is on them, Rate is open or whole, or keys are used here.
     let restT = 0;
-    const calm = () => { clearTimeout(restT); if (inView !== a || +a.dataset.slide > 0 || !a.__m.rests()) return; if (document.body.classList.contains("ratefull") || a.querySelector(":focus-visible")) { restT = setTimeout(calm, 500); return; } a.classList.add("calm"); a.classList.remove("tools"); onSound(); };
+    const calm = () => { clearTimeout(restT); if (inView !== a || +a.dataset.slide > 0 || !a.__m.rests()) return; if (document.body.classList.contains("ratefull") || a.querySelector(":focus-visible")) { restT = setTimeout(calm, 500); return; } a.classList.add("calm"); a.classList.remove("tools"); const c = a.querySelector(".dk-ctl.more"); if (c) { c.classList.remove("more"); c.querySelector(".mmore").setAttribute("aria-expanded", "false"); } onSound(); };
     a.__wake = (tools = false) => { clearTimeout(restT); const was = a.classList.contains("calm"); a.classList.remove("calm"); if (tools) a.classList.add("tools"); if (was) onSound(); restT = setTimeout(calm, SHOWN); };
     const held = () => { a.__wake(); clearTimeout(restT); const up = () => { ["pointerup", "pointercancel"].forEach((t) => removeEventListener(t, up, true)); a.__wake(); }; ["pointerup", "pointercancel"].forEach((t) => addEventListener(t, up, true)); };
     [dock, rate.main].forEach((x) => x.addEventListener("pointerdown", held));
     a.addEventListener("focusin", (e) => { if (e.target.matches(":focus-visible")) a.__wake(dock.contains(e.target)); });   // whatever keys reach is shown
     a.__arrive = () => { a.classList.remove("fresh"); void a.offsetWidth; a.classList.add("fresh"); a.__wake(); };   // "fresh": Rotate calls for attention
     a.addEventListener("animationend", (e) => { if (e.animationName === "turn-call") a.classList.remove("fresh"); });
-    if (video && !(yt && m.media.vertical)) a.append(turnButton());
     if (video && !yt) {   // any touch shows the dot on the line for a moment, playing or paused
       let dotT = 0; const dot = () => { clearTimeout(dotT); a.classList.add("dot"); dotT = setTimeout(() => a.classList.remove("dot"), SHOWN); };
       ["pointerdown", "input"].forEach((t) => a.addEventListener(t, dot, true));
     }
     a.__m = yt ? youtube(m, a, stage) : video ? player(m, a, stage, dock) : photo(m, a, stage);
+    if (video && !(yt && m.media.vertical)) (yt ? a : stage.querySelector(".mview")).append(turnButton());   // ours: it stands just above the picture
     return a;
   }
   const tool = (cls, ic, text, label, fn) => { const b = button(cls, label, fn, icon(ic)); b.append(el("span", null, text)); return b; };
@@ -182,7 +183,9 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
     Object.assign(seek, { type: "range", min: "0", max: "1000", step: "1", value: "0" }); seek.setAttribute("aria-label", "Position in the video"); dock.append(ctl, seek);
     const pp = button("mb dk-pp", "Play", () => (v.paused ? play(true) : pause()), icon("play")), cc = button("mb", "Captions", () => { pref.captions = !pref.captions; apply(); }, icon("cc")), pace = el("b", "mpace", "1x"),
       speed = button("mb", "", () => { pref.speed = SPEEDS[(SPEEDS.indexOf(pref.speed) + 1) % SPEEDS.length]; apply(); }, pace), loop = button("mb", "Loop", () => { pref.loop = !pref.loop; apply(); }, icon("loop"));
-    ctl.append(pp, time, cc, speed, loop);
+    const opts = button("mb mmore", "Captions, speed and loop", () => { opts.setAttribute("aria-expanded", String(ctl.classList.toggle("more"))); }, el("b", "mpace", "\u22EF")); opts.setAttribute("aria-expanded", "false");
+    [cc, speed, loop].forEach((b) => b.classList.add("mopt"));
+    ctl.append(pp, time, cc, speed, loop, opts);
     let track = null, userPaused = false, loaded = false, pressing = false, forced = false;   // forced: you want sound, but the browser only lets this one start without it
     const words = () => { const c = track && pref.captions && track.activeCues, t = c ? [...c].map((x) => x.text).join("\n") : ""; said.textContent = t; cap.hidden = !t; };
     if (m.captions && Array.isArray(m.captions.cues) && window.VTTCue) {
@@ -236,7 +239,7 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
     const grip = el("div", "mgrip"); grip.setAttribute("aria-hidden", "true");   // an invisible place to swipe over the right edge of the player (media.css); the pager hears it like any other part of the card
     box.append(cover); stage.append(box); card.append(loud()); grip.addEventListener("click", () => card.__wake());
     gestures(card, { tap: () => card.__wake(), twice: () => zoom.flip(), not: "button, a, input, .mtube, .mabout, .rate, dialog" });   // in the dark space beside the player; taps on the player itself never reach us
-    card.__fit = () => { const c = card.getBoundingClientRect(), s = stage.getBoundingClientRect(), b = box.getBoundingClientRect(); if (!c.height) return; card.classList.toggle("tight", s.right > c.right - 40 && s.bottom - b.bottom < 104); card.style.setProperty("--under", `${b.bottom - c.top}px`); };   // is there room under the player for the hint and Unmute
+    card.__fit = () => { const c = card.getBoundingClientRect(), s = stage.getBoundingClientRect(), b = box.getBoundingClientRect(); if (!c.height) return; card.classList.toggle("tight", s.right > c.right - 40 && s.bottom - b.bottom < 104); card.style.setProperty("--under", `${b.bottom - c.top}px`); card.style.setProperty("--over", `${b.top - c.top}px`); card.classList.toggle("headroom", b.top - c.top >= 168); };   // is there room under the player for the hint and Unmute
     let frame = null, soon = 0, deaf = () => {}, mute = false, ask = () => {}, player = null, tryT = 0;   // mute: what this player does right now; pref.muted: what you want
     function listen(f, auto) {   // no script of YouTube: one question to the frame, and only answers from that frame at YouTube's address are read
       let last = "", still = false, came = false, heard = false, asks = 0, poll = 0, late = 0;
@@ -300,7 +303,7 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
   }
 
   return { card,
-    enter: (a) => { if (turned && a && !(a.querySelector(":scope > .mturn") && !a.classList.contains("tall"))) upright(); const n = a && a.__m; inView = a; if (live && live !== n) live.stop(); if (n && !(+a.dataset.slide > 0)) { n.near(); if (live !== n) n.start(); if (autoplayNow()) a.__wake(); else a.__arrive(); } sound(); },   // the card came into view
+    enter: (a) => { if (turned && a && !(a.querySelector(".mturn") && !a.classList.contains("tall"))) upright(); const n = a && a.__m; inView = a; if (live && live !== n) live.stop(); if (n && !(+a.dataset.slide > 0)) { n.near(); if (live !== n) n.start(); if (autoplayNow()) a.__wake(); else a.__arrive(); } sound(); },   // the card came into view
     near: (a) => { if (a && a.__m) a.__m.near(); },
     covered: () => { if (live && live.covered) live.covered(); },   // something of ours opens over the card: YouTube closes, a file plays on
     hidden: () => { if (live) live.hide(); },   // the app went to the background: paused (YouTube: removed); you start it again yourself
@@ -353,6 +356,6 @@ export function mountMediaSettings(box) {
     const draw = () => row.replaceChildren(...opts.map(([v, t]) => { const on = getOpt(key) === v, b = button(on ? "" : "alt", (on ? "\u2713 " : "") + t, () => { setOpt(key, v); draw(); row.querySelector('[aria-pressed="true"]').focus(); }); b.setAttribute("aria-pressed", String(on)); return b; }));
     draw(); box.append(el("p", "hint", hint), row);
   };
-  group("Video autoplay", "Videos start on their own, muted. You tap to play when data saver or reduced motion is on, or, with Wi-Fi only, when the phone does not say it is on Wi-Fi.", "autoplay", [["wifi", "Wi-Fi only"], ["any", "Any network"], ["off", "Off"]]);
+  group("Video autoplay", "Videos start on their own, muted. On uses mobile data too. Even then, you tap to play while data saver or reduced motion is on.", "autoplay", [["any", "On"], ["off", "Off"], ["wifi", "Wi-Fi only"]]);
   group("YouTube videos", "They play in YouTube's own player, so YouTube sees what you watch there.", "youtube", [["on", "On"], ["off", "Off"]]);
 }

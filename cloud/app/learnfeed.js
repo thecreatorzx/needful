@@ -263,7 +263,7 @@ export function createLearn({ el, btn, store, queue, engine, runSync, journalDay
     if (!live) return;
     const c = live.card, m = c && c.classList.contains("mpost") && !(+c.dataset.slide > 0), look = !m ? "text" : c.classList.contains("tube") ? "tube" : c.classList.contains("m-photo") ? "photo" : "video";
     if (document.body.dataset.card !== look) document.body.dataset.card = look;
-    live.mute.hidden = look !== "video" && look !== "tube"; live.mute.classList.toggle("calm", player.resting()); live.chips.classList.toggle("calm", player.resting()); const off = player.sound.muted(); if (live.mute.dataset.off !== String(off)) { live.mute.dataset.off = String(off); live.mute.replaceChildren(icon(off ? "muted" : "sound")); live.mute.setAttribute("aria-label", off ? "Turn sound on" : "Mute"); live.mute.title = off ? "Turn sound on" : "Mute"; }
+    live.mute.hidden = (look !== "video" && look !== "tube") || (c.classList.contains("asks") && !(+c.dataset.slide > 0));   /* one sound button at a time: Unmute on the card while muted */ live.mute.classList.toggle("calm", player.resting()); live.chips.classList.toggle("calm", player.resting()); const off = player.sound.muted(); if (live.mute.dataset.off !== String(off)) { live.mute.dataset.off = String(off); live.mute.replaceChildren(icon(off ? "muted" : "sound")); live.mute.setAttribute("aria-label", off ? "Turn sound on" : "Mute"); live.mute.title = off ? "Turn sound on" : "Mute"; }
   }
 
   // ---- The page

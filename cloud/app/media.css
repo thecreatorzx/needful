@@ -325,14 +325,15 @@ body:has(.mtube iframe) :is(.web-spider, .impact), body:has(.mtube iframe) .swip
 }
 /* Rotate: a named button in the dark under a wide picture, never on YouTube's player; sideways it brings you back */
 #main .mturn { display: none; position: absolute; z-index: 2; left: 50%; transform: translateX(-50%); bottom: calc(var(--ly) + 132px); width: auto; min-height: 44px; margin: 0; padding: 0 16px; gap: 8px; align-items: center; border: 1px solid rgba(255,255,255,.3); border-radius: 999px; box-shadow: none; background: none; color: #fff; font-size: 14px; font-weight: 700; transition: opacity .3s; }
-/* zoomed on a picture: the filter names leave too */
+/* while a video plays the filter names leave too; a photo keeps them unless zoomed. A touch on the bar brings them back */
 #main .mchips { transition: opacity .3s; }
-html.reading body.on-learn:not([data-card="text"]) #main .mchips.calm:not(:focus-within), html.reading body.on-learn:not([data-card="text"]) #main .mchips.calm:not(:focus-within) * { opacity: 0; pointer-events: none; }
+body.on-learn:is([data-card="video"], [data-card="tube"]) #main .mchips.calm:not(:focus-within), body.on-learn:is([data-card="video"], [data-card="tube"]) #main .mchips.calm:not(:focus-within) *,
+html.reading body.on-learn[data-card="photo"] #main .mchips.calm:not(:focus-within), html.reading body.on-learn[data-card="photo"] #main .mchips.calm:not(:focus-within) * { opacity: 0; pointer-events: none; }
 /* a wide YouTube video held upright: Rotate sits under the player, beside Unmute when both are there */
 @media (orientation: portrait) {
-  html.canturn:not(.turned) #main .tube:not(.tall):not(.tight) .mturn { top: calc(var(--under, 100%) + 8px); bottom: auto; }
-  html.canturn:not(.turned) #main .tube.asks:not(.tall):not(.tight) .mturn { left: calc(50% + 4px); transform: none; }
-  html.canturn:not(.turned) #main .tube.asks:not(.tall):not(.tight):has(.mturn) .mloud { left: calc(50% - 28px); }
+  html.canturn:not(.turned) #main .tube:not(.headroom):not(.tall):not(.tight) .mturn { top: calc(var(--under, 100%) + 8px); bottom: auto; }
+  html.canturn:not(.turned) #main .tube:not(.headroom).asks:not(.tall):not(.tight) .mturn { left: calc(50% + 4px); transform: none; }
+  html.canturn:not(.turned) #main .tube:not(.headroom).asks:not(.tall):not(.tight):has(.mturn) .mloud { left: calc(50% - 28px); }
 }
 /* a wide video has just arrived: Rotate shows itself three times */
 html:not(.turned) #main .mpost.fresh .mturn { animation: turn-call .9s ease-in-out 3; }
@@ -379,3 +380,23 @@ html.turned #main .tube .mturn { top: auto; bottom: 64px; right: calc(env(safe-a
 }
 @keyframes nf-more { from { opacity: 0; transform: translateY(14px) scale(.97); } }
 @media (prefers-reduced-motion: reduce) { .tabs .more[open] .menu { animation: none !important; } }
+
+/* captions, speed and loop wait behind one button */
+#main .dk-ctl .mopt { display: none; }
+#main .dk-ctl.more .mopt { display: flex; }
+
+/* held upright: the title and Source at the top, Rotate just above the picture, the time row where the title was */
+@media (orientation: portrait) {
+  #main .mpost.full .dk-foot, #main .tube.headroom .dk-foot { top: calc(var(--lt) + 4px); bottom: auto; right: 16px; padding-bottom: 0; justify-content: flex-start; }
+  #main#main .mpost.full .mtitle, #main#main .tube.headroom .mtitle { -webkit-line-clamp: 1; }
+  #main .mpost.full .mstage::before { content: ""; position: absolute; z-index: 1; left: 0; right: 0; top: 0; height: calc(var(--lt) + 90px); background: linear-gradient(rgba(6,16,18,.8), transparent); pointer-events: none; transition: opacity .3s; }
+  #main .mpost.full.calm .mstage::before { opacity: 0; }
+  #main .mpost.full .dk-ctl { bottom: calc(var(--ly) + 12px); right: 84px; }
+  #main .mpost.full .mcap, #main .m-video.full:is(.paused, .tools) .mcap { bottom: calc(var(--ly) + 64px); }
+  #main .mpost.full .mrate { top: calc(var(--lt) + 92px); }
+  html:not(.turned) #main .mpost.full .mview > .mturn { left: auto; right: 12px; transform: none; bottom: auto; top: max(calc(var(--lt) + 76px), calc(var(--vt) - 52px)); }
+  html:not(.turned) #main .tube.headroom > .mturn { left: auto; right: 12px; transform: none; bottom: auto; top: calc(var(--over) - 52px); }
+}
+
+/* light or dark: in the More menu, not on the bar */
+#tabs .menu .theme-btn { display: flex; flex: none; width: 100%; min-height: 48px; margin: 0; padding: 0 var(--s4); gap: var(--s3); justify-content: flex-start; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--fg); font-weight: inherit; }
