@@ -202,6 +202,9 @@ body:not(.ratefull) #main .ratebtn.chosen .mi { box-sizing: border-box; width: 2
 @keyframes nf-load { from { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { #main .mseek { animation: none !important; } }
 #main .mrate { position: absolute; z-index: 1; top: calc(var(--lt) + 12px); left: 50%; transform: translateX(-50%); padding: 2px var(--s3); border-radius: 999px; background: rgba(0,0,0,.7); font-weight: 700; font-size: var(--t-sm); }
+#main .mskip { position: absolute; z-index: 1; left: 12%; top: calc(var(--vt) + var(--vh) / 2 - 18px); padding: var(--s2) var(--s3); border-radius: 999px; background: rgba(0,0,0,.7); font-weight: 700; pointer-events: none; }   /* 10 seconds back or on: said for a moment, on its side */
+#main .mskip.on { left: auto; right: 12%; }
+#main .tall .mskip { top: 45%; }
 #main .mfail { position: absolute; z-index: 1; left: 44px; right: 44px; top: calc(50% - 90px); display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; font-size: min(1.19rem, 24px); font-weight: 700; line-height: 1.35; }
 #main .mfail p { margin: 0; }
 #main .mretry { min-height: 48px; padding: 0 var(--s4); border: 0; box-shadow: none; background: none; color: var(--amber); font-weight: 800; font-size: min(1.06rem, 22px); text-decoration: underline 3px; text-underline-offset: 7px; }

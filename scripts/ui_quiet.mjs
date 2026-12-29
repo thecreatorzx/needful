@@ -62,7 +62,7 @@ for (const [width, height] of [[390, 844], [320, 568], [844, 390]]) {
   const q = await p.at(".mloud"), play = await p.at(".mbig .mi"), cap = await p.at(".mcap"); ok(q.b <= play.t + 12 && Math.abs(q.x - play.x) < 2, `${n}: above the play mark`, [q, play]); ok(await p.page.evaluate(() => { const c = document.querySelector(".pager").__pager.current(), g = parseFloat(getComputedStyle(c.querySelector(".mloud"), "::before").width), k = c.querySelector(".mbig .mi").getBoundingClientRect().width; return Math.abs(g / k - .5) < .02; }), `${n}: its disc is half the play mark`); await p.shot(`${width}-film-paused`);
   await p.wait(3600); r = await p.st(); ok(r.title && r.ctl && r.loud, `${n}: paused: nothing leaves`, r); await p.press(".mloud"); await p.wait(500); r = await p.st(); ok(!r.muted && !r.on && !r.loud && !r.zoomed === !(await p.st()).zoomed, `${n}: Unmute only unmutes: still paused`, r); await p.tap(x, y); await p.wait(400); ok((await p.st()).on, `${n}: a tap plays on`); await p.go(1); await p.wait(300); r = await p.st(); ok(r.on && !r.muted && !r.loud, `${n}: the next film starts with sound, no Unmute`, r);
   await p.wait(3600); await p.tap(x, y); await p.wait(450); await p.press(".fb-mute"); await p.wait(200); r = await p.st(); ok(r.muted && r.on && r.loud, `${n}: muted below while it plays: the big button shows too`, r); await p.wait(3600); ok(!(await p.st()).loud, `${n}: and leaves with the rest`); await p.tap(x, y); await p.wait(450); await p.press(".mloud"); await p.wait(200);
-  await p.wait(3600); const z = (await p.st()).zoomed; await p.twice(x, y); r = await p.st(); ok(r.zoomed !== z && r.on && r.title, `${n}: two quick taps zoom, also when all is hidden; the title is back for a moment`, r);
+  await p.wait(3600); const z = (await p.st()).zoomed, top = await p.page.evaluate(() => document.querySelector(".pager").__pager.current().querySelector("video").getBoundingClientRect().top), skips = width > height; await p.twice(x, skips ? y : top - 40); r = await p.st(); ok((skips ? r.zoomed === z : r.zoomed !== z) && r.on && r.title, `${n}: two quick taps zoom (sideways: skip), also when all is hidden; the title is back for a moment`, r);
   await p.wait(3600); await p.page.evaluate(() => document.querySelector(".fb-zoom").focus()); await p.page.keyboard.press("Shift+Tab"); for (let i = 0; i < 12 && !await p.page.evaluate(() => document.activeElement.matches(".dk-pp")); i++) await p.page.keyboard.press("Tab"); await p.wait(400); r = await p.st(); ok(await p.page.evaluate(() => document.activeElement.matches(".dk-pp")) && r.ctl, `${n}: keys reach Pause while it is hidden, and it shows`, r); await p.page.keyboard.press("Enter"); await p.wait(300); ok(!(await p.st()).on, `${n}: and it pauses`); await p.done(n);
 }
 {   // Unmute on the first film while it plays: a tap on it is no tap on the film; and only Videos greets
@@ -167,6 +167,19 @@ for (const [kind, list] of [["videos", [0, 1, 2].map(film)], ["photos", [0, 1, 2
   const see = () => p.page.evaluate(() => { const c = document.querySelector(".pager"); return { hash: location.hash, open: !!c && c.__pager.current().classList.contains("reads"), i: c ? c.__pager.index() : -1 }; });
   await p.press(".ps-head"); await p.wait(900); let r = await see(); ok(r.open, `${n}: the words are up`, r);
   await p.page.goBack(); await p.wait(900); r = await see(); ok(!r.open && r.hash === "#/learn" && r.i === 0, `${n}: Back puts them down, same card`, r); await p.done(n);
+}
+// ---- Two quick taps on your own video's picture move 10 seconds; beside the picture they zoom; sideways they only skip
+{
+  const n = "skip", p = await phone({ media: [0, 1, 2].map(film), kind: "videos" }); await p.wait(3500);
+  const see = () => p.page.evaluate(() => { const c = document.querySelector(".pager").__pager.current(), r = c.querySelector("video").getBoundingClientRect(); return { l: r.left, w: r.width, t: r.top, h: r.height, at: c.querySelector("video").currentTime, zoomed: document.documentElement.classList.contains("reading"), said: (c.querySelector(".mskip:not([hidden])") || {}).textContent || "" }; });
+  const twice = async (x, y) => { await p.tap(x, y); await p.wait(60); await p.tap(x, y); await p.wait(250); };
+  let r = await see(); const y = r.t + r.h / 2;
+  await twice(r.l + r.w * .8, y); let k = await see(); ok(k.at - r.at > 8 && k.said === "+10s" && k.zoomed === r.zoomed, `${n}: right side goes on`, [r, k]);
+  await p.wait(900); r = await see(); await twice(r.l + r.w * .2, y); k = await see(); ok(r.at - k.at > 6 && k.said === "\u221210s" && k.zoomed === r.zoomed, `${n}: left side goes back`, [r, k]);
+  await p.wait(900); r = await see(); await twice(195, r.t - 60); await p.wait(700); k = await see(); ok(k.zoomed !== r.zoomed && !k.said, `${n}: beside the picture it still zooms`, [r, k]);
+  await p.page.evaluate(() => { document.documentElement.classList.add("canturn"); Object.defineProperty(screen.orientation, "lock", { configurable: true, value: async () => {} }); }); await p.press(".mturn"); await p.wait(500); await p.cdp.send("Emulation.setDeviceMetricsOverride", { width: 844, height: 390, deviceScaleFactor: 1, mobile: true }); await p.wait(3500); r = await see();
+  await twice(760, 180); k = await see(); ok(k.said === "+10s" && k.zoomed, `${n}: sideways it skips`, [r, k]);
+  await p.wait(900); await twice(80, 40); k = await see(); ok(k.said === "\u221210s" && k.zoomed, `${n}: sideways, anywhere: skip, never zoom`, k); await p.done(n);
 }
 // ---- 3. YouTube: Unmute and the words lie under the player, two taps count beside it
 for (const [width, height, vertical] of [[390, 844, false], [360, 640, false], [360, 640, true], [320, 568, false], [844, 390, false], [844, 390, true]]) {
