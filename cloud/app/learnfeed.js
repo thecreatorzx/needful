@@ -175,7 +175,7 @@ export function createLearn({ el, btn, store, queue, engine, runSync, journalDay
     if (live.key !== c.dataset.key) closeRate();
     if (c !== live.end) { feed().at = c.dataset.key; save(); }
     if (live.key !== c.dataset.key || live.card !== c) { live.key = c.dataset.key; live.card = c; if (live.shown()) player.enter(c === live.end ? null : c); }
-    paint(); hint();
+    paint(); hint(); syncPart();
     if (atEnd()) topUp();
   }
 
@@ -253,8 +253,22 @@ export function createLearn({ el, btn, store, queue, engine, runSync, journalDay
   const opened = () => { showRate(OPENED); };   // Learn came on screen
   function zoomIn(auto = false) { if (zoomed() || !live) return; history[history.state && history.state.sheet ? "replaceState" : "pushState"]({ reading: 1, auto }, ""); setZoom(true); }   /* pulled-up words: their step becomes the zoom's */
   // one step back at a time: a second tap must not leave Learn
-  function zoomOut() { if (!zoomed() || leaving) return; if (history.state && history.state.reading) { leaving = true; history.go(history.state.sheet ? -2 : -1); } else setZoom(false); }   // the step back does the closing, so Back and the button can never disagree
+  function zoomOut() { if (!zoomed() || leaving) return; if (history.state && history.state.reading) { leaving = true; keep = !!history.state.part; history.go(history.state.sheet || history.state.part ? -2 : -1); } else setZoom(false); }   // the step back does the closing, so Back and the button can never disagree
   const zoomFlip = () => (zoomed() ? zoomOut() : zoomIn());
+  // A card's second page is a step of its own: Back returns to the card, not out of Learn.
+  let backing = false, keep = false;   // our own step back is on its way; zooming out must keep the page you are on
+  const partNow = () => { const t = live && live.card && live.card.querySelector(".slides"); return t && t.clientWidth ? Math.round(t.scrollLeft / t.clientWidth) : 0; };
+  function syncPart() {
+    if (backing || !live || !live.box.isConnected) return; const on = partNow() > 0, s = history.state;
+    if (on && !(s && s.part)) history[s && s.sheet ? "replaceState" : "pushState"]({ ...s, sheet: undefined, part: 1 }, "");
+    else if (!on && s && s.part) { backing = true; history.back(); }
+  }
+  addEventListener("popstate", (e) => {
+    const ours = backing; backing = false;
+    if (keep) { keep = false; if (partNow() > 0) history.pushState({ ...e.state, part: 1 }, ""); return; }
+    if (ours || (e.state && e.state.part) || !live || !live.box.isConnected || !partNow()) return;
+    live.card.querySelector(".slides").scrollTo({ left: 0, behavior: "auto" });
+  });
   addEventListener("popstate", (e) => { leaving = false; setZoom(!!(e.state && e.state.reading) && !!live && live.box.isConnected); if (again) { again = false; zoomIn(true); } });
   addEventListener("keydown", (e) => { if (e.key === "Escape" && zoomed() && !document.querySelector("dialog[open]")) zoomOut(); });
   if (history.state && history.state.reading) history.replaceState(null, "");   // the app was closed while zoomed
@@ -318,7 +332,7 @@ export function createLearn({ el, btn, store, queue, engine, runSync, journalDay
     KINDS.forEach(([k, name]) => { const b = el("button", "alt mchip", name); b.type = "button"; b.addEventListener("click", () => pickKind(k)); b.dataset.kind = k; chips.append(b); });
     const zoomer = el("button", "alt mb fb-zoom"), mute = el("button", "alt mb fb-mute"); zoomer.type = mute.type = "button"; zoomer.append(icon("zoom"), icon("zoomout")); zoomer.addEventListener("click", zoomFlip); mute.hidden = true; mute.addEventListener("click", () => player.sound.toggle());
     bar.append(chips, count, mute, zoomer);
-    track.addEventListener("scroll", () => setTimeout(paint), { capture: true, passive: true });   // on its second part (source and summary) a media card is an ordinary page
+    track.addEventListener("scroll", (e) => { setTimeout(paint); if (e.target.classList && e.target.classList.contains("slides")) syncPart(); }, { capture: true, passive: true });   // on its second part (source and summary) a media card is an ordinary page
     gestures(pager, { twice: () => zoomFlip(), not: "button, a, input, label, summary, dialog, .options, .rate, .mpost, .feedend" });   // two quick taps on an article go in and out of the bigger view; controls keep their own job, pictures have their own (media.js)
     pull.setAttribute("role", "status"); pull.hidden = true;
     const end = el("div", "feedend"), skel = el("div", "skel"), note = el("p", "hint"), retry = btn("Try again", () => { newMedia(true); return topUp(true); }, "alt"); end.dataset.key = "end";   // only seen when nothing is left to show, or while a slow load runs

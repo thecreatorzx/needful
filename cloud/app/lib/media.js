@@ -143,9 +143,9 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
     [dock, rate.main].forEach((x) => x.addEventListener("pointerdown", held));
     a.addEventListener("focusin", (e) => { if (e.target.matches(":focus-visible")) a.__wake(dock.contains(e.target)); });   // whatever keys reach is shown
     a.__arrive = () => { a.classList.remove("fresh"); void a.offsetWidth; a.classList.add("fresh"); a.__wake(); };   // "fresh": Rotate calls for attention
-    if (video && !yt) {   // any touch shows the dot on the line for a moment, playing or paused
-      let dotT = 0; const dot = () => { clearTimeout(dotT); a.classList.add("dot"); dotT = setTimeout(() => a.classList.remove("dot"), SHOWN); };
-      ["pointerdown", "input"].forEach((t) => a.addEventListener(t, dot, true));
+    if (video && !yt) {   // a tap (never a scroll) shows the dot on the line for a moment, playing or paused
+      let dotT = 0; const dot = (hold) => { clearTimeout(dotT); a.classList.add("dot"); if (hold !== true) dotT = setTimeout(() => a.classList.remove("dot"), SHOWN); }; a.__dot = dot;
+      ["click", "input"].forEach((t) => a.addEventListener(t, () => dot(), true));
     }
     a.__m = yt ? youtube(m, a, stage) : video ? player(m, a, stage, dock) : photo(m, a, stage);
     if (!video && m.summary) { details(m, a, rv, dock, track); const i = a.querySelector(".mimg"); ["load", "error"].forEach((type) => i.addEventListener(type, () => a.__place())); }
@@ -266,10 +266,19 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
     v.addEventListener("waiting", () => card.classList.add("stalled")); ["playing", "canplay", "seeked"].forEach((t) => v.addEventListener(t, () => card.classList.remove("loading", "stalled")));
     ["play", "playing", "pause", "ended"].forEach((t) => v.addEventListener(t, drawn)); ["timeupdate", "durationchange", "seeked"].forEach((t) => v.addEventListener(t, tick));
     v.addEventListener("error", () => { if (!loaded) return; loaded = false; v.removeAttribute("src"); drawn(); card.classList.add("failed"); note("media error", m.source); failed(view, navigator.onLine === false ? "No connection. This video needs the internet." : "This video could not be loaded.", () => play(true)); });
-    let grab = null;   // a finger on the position bar: when it turns out to be an up or down swipe, the video stays where it was
-    seek.addEventListener("pointerdown", (e) => { grab = { x: e.clientX, y: e.clientY, t: loaded && v.readyState ? v.currentTime : at.get(m.ext_id) || 0, off: false }; });
-    seek.addEventListener("pointermove", (e) => { if (!grab || grab.off) return; const dy = Math.abs(e.clientY - grab.y); if (dy < 8 || dy < Math.abs(e.clientX - grab.x)) return; grab.off = true; if (loaded) v.currentTime = grab.t; at.set(m.ext_id, grab.t); seek.blur(); tick(); });
-    seek.addEventListener("input", () => { if (grab && grab.off) return tick(); load(); const d = v.duration || m.media.duration || 0; seek.style.setProperty("--p", String(seek.value / 1000)); if (d) { v.currentTime = seek.value / 1000 * d; at.set(m.ext_id, seek.value / 1000 * d); } });
+    // The line answers only while its dot shows (a moment after a tap): a tap on it jumps there, and the dot can be dragged. Otherwise a finger passes through, so scrolling moves nothing.
+    const bar = el("div", "mbar"); bar.setAttribute("aria-hidden", "true"); dock.append(bar);   // the range itself takes no touch: it stays for keys and screen readers
+    const where = (x) => { const r = seek.getBoundingClientRect(); return Math.max(0, Math.min(1, (x - r.left - 7) / (r.width - 14))); };
+    const to = (x) => { seek.value = String(Math.round(where(x) * 1000)); seek.dispatchEvent(new Event("input")); };
+    let held = null;
+    bar.addEventListener("pointerdown", (e) => {
+      if (!e.isPrimary) return; const r = seek.getBoundingClientRect(), dotX = r.left + 7 + (r.width - 14) * seek.value / 1000;
+      held = { id: e.pointerId, x: e.clientX, y: e.clientY, dot: Math.abs(e.clientX - dotX) <= 24, moved: false }; bar.classList.toggle("grab", held.dot);   // only a grabbed dot keeps the finger from the card swipe
+      if (held.dot) { try { bar.setPointerCapture(e.pointerId); } catch { /* works without */ } card.__dot(true); }
+    });
+    bar.addEventListener("pointermove", (e) => { if (!held || e.pointerId !== held.id) return; if (Math.hypot(e.clientX - held.x, e.clientY - held.y) > 8) held.moved = true; if (held.dot && held.moved) to(e.clientX); });
+    ["pointerup", "pointercancel"].forEach((t) => bar.addEventListener(t, (e) => { if (!held || e.pointerId !== held.id) return; if (t === "pointerup" && !held.moved) to(e.clientX); held = null; bar.classList.remove("grab"); card.__dot(); }));
+    seek.addEventListener("input", () => { load(); const d = v.duration || m.media.duration || 0; seek.style.setProperty("--p", String(seek.value / 1000)); if (d) { v.currentTime = seek.value / 1000 * d; at.set(m.ext_id, seek.value / 1000 * d); } });
     gestures(view, { tap: () => { if (card.classList.contains("failed")) return; if (v.paused) play(true); else if (card.classList.contains("calm")) card.__wake(true); else pause(); }, twice: () => zoom.flip(), hold: (on) => { if (on && v.paused) return false; pressing = on; rate.hidden = !on; v.playbackRate = on ? 2 : pref.speed; } });
     apply(); tick();
     const api = { near: () => poster(v, m), rests: () => !v.paused && !v.ended && !card.classList.contains("loading"),

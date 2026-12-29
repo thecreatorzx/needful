@@ -135,6 +135,39 @@ for (const [width, height] of [[390, 844], [320, 568], [412, 915]]) {
   for (let i = 0; i < 4; i++) await left(); let r = await see(); ok(r.kind === "photos" && r.zoomed && r.hash === "#/learn", "zoomed: stops at Photos", r);
   for (let i = 0; i < 30 && (await see()).kind !== "mix"; i++) await right(); for (let i = 0; i < 4; i++) await right(); r = await see(); ok(r.kind === "mix" && r.zoomed && r.hash === "#/learn", "zoomed: swiping back stops at Mix, not Do", r); await p.done("zoomed swipe");
 }
+// ---- Back from a card's second page returns to the card; the video's bar keeps a drifting finger and takes a tap
+for (const [kind, list] of [["videos", [0, 1, 2].map(film)], ["photos", [0, 1, 2].map(photo)]]) {
+  const n = `back ${kind}`, p = await phone({ media: list, articles: 2, kind: "mix" }); await p.wait(800);
+  await p.page.evaluate(() => { location.hash = "#/journal"; }); await p.wait(500); await p.page.evaluate(() => { location.hash = "#/learn"; }); await p.wait(900);
+  await p.press(`.mchip[data-kind="${kind}"]`); await p.wait(1200);
+  const see = () => p.page.evaluate(() => { const c = document.querySelector(".pager"), t = c && c.__pager.current().querySelector(".slides"); return { hash: location.hash, part: t ? Math.round(t.scrollLeft / t.clientWidth) : -1, zoomed: document.documentElement.classList.contains("reading") }; });
+  const turn = async (dir) => { await p.drag(dir > 0 ? [320, 330] : [60, 330], dir > 0 ? [60, 330] : [320, 330]); await p.wait(900); };
+  await turn(1); let r = await see(); ok(r.part === 1, `${n}: on the second page`, r);
+  await p.page.goBack(); await p.wait(700); r = await see(); ok(r.part === 0 && r.hash === "#/learn" && r.zoomed, `${n}: Back returns to the card, still zoomed`, r);
+  await turn(1); await turn(-1); r = await see(); ok(r.part === 0 && r.zoomed, `${n}: swiped back by hand`, r);
+  await p.page.goBack(); await p.wait(600); r = await see(); ok(!r.zoomed && r.hash === "#/learn", `${n}: then Back leaves the bigger view`, r);
+  await turn(1); await p.page.goBack(); await p.wait(700); r = await see(); ok(r.part === 0 && r.hash === "#/learn", `${n}: not zoomed: Back returns to the card`, r);
+  await p.page.goBack(); await p.wait(700); r = await see(); ok(r.hash === "#/journal", `${n}: and the next Back goes to where you came from`, r); await p.done(n);
+}
+{
+  const p = await phone({ media: [0, 1, 2].map(film), kind: "videos" }); await p.wait(1500); await p.tap(120, 300); await p.wait(500);
+  const see = () => p.page.evaluate(() => { const c = document.querySelector(".pager").__pager.current(), s = c.querySelector(".mseek"), r = s.getBoundingClientRect(); return { l: r.left, w: r.width, y: r.top + r.height / 2, h: r.height, v: +s.value, i: document.querySelector(".pager").__pager.index() }; });
+  const dot = () => p.page.evaluate(() => document.querySelector(".pager").__pager.current().classList.contains("dot"));
+  const dotAt = async () => { const k = await see(); return k.l + 7 + (k.w - 14) * k.v / 1000; };
+  const drag = async (x0, x1, dy) => { const k = await see(); await p.touch("touchStart", [[x0, k.y]]); for (let j = 1; j <= 8; j++) { await p.touch("touchMove", [[x0 + (x1 - x0) * j / 8, k.y + dy * j / 8]]); await p.wait(30); } await p.touch("touchEnd", []); await p.wait(700); };
+  await p.wait(3500); let r = await see(); ok(!(await dot()), "bar: no dot by itself", r);
+  await p.tap(r.l + r.w * .75, r.y); await p.wait(500); let k = await see(); ok(k.v < 300 && (await dot()), "bar: with no dot, a tap only brings it up", k);
+  await p.tap(k.l + k.w * .75, k.y - 15); await p.wait(500); k = await see(); ok(Math.abs(k.v - 750) < 40, "bar: with the dot, a tap goes to that point", k);
+  await p.tap(120, 300); await p.wait(400); k = await see(); await drag(await dotAt(), k.l + k.w * .4, -110); k = await see(); ok(Math.abs(k.v - 400) < 50 && k.i === 0, "bar: the dot drags, drifting, without turning the card", k);
+  await p.wait(3500); ok(!(await dot()), "bar: the dot leaves again"); k = await see(); await drag(await dotAt(), k.l + k.w * .9, -250); k = await see(); ok(k.i === 1 && !(await dot()), "bar: with no dot a swipe on the line turns the card", k);
+  await p.tap(120, 300); await p.wait(500); k = await see(); await drag(k.l + k.w * .8, k.l + k.w * .8, -250); k = await see(); ok(k.i === 2, "bar: with the dot, a swipe on the line away from it still turns the card", k); await p.done("bar");
+}
+{
+  const n = "back details", p = await phone({ media: [0, 1, 2].map(photo), kind: "photos" }); await p.wait(1500);
+  const see = () => p.page.evaluate(() => { const c = document.querySelector(".pager"); return { hash: location.hash, open: !!c && c.__pager.current().classList.contains("reads"), i: c ? c.__pager.index() : -1 }; });
+  await p.press(".ps-head"); await p.wait(900); let r = await see(); ok(r.open, `${n}: the words are up`, r);
+  await p.page.goBack(); await p.wait(900); r = await see(); ok(!r.open && r.hash === "#/learn" && r.i === 0, `${n}: Back puts them down, same card`, r); await p.done(n);
+}
 // ---- 3. YouTube: Unmute and the words lie under the player, two taps count beside it
 for (const [width, height, vertical] of [[390, 844, false], [360, 640, false], [360, 640, true], [320, 568, false], [844, 390, false], [844, 390, true]]) {
   const n = `YouTube ${width} ${vertical ? "upright" : "wide"}`, p = await phone({ width, height, media: [0, 1, 2, 3].map((i) => tube(i, vertical)), kind: "videos" }); const frame = async () => { await p.page.waitForSelector("iframe"); await p.wait(500); return p.page.frames().find((f) => f.url().includes("/embed/")); };
