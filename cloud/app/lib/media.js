@@ -175,7 +175,8 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
   // ---- A photo's details under it: two lines and an arrow; a tap or a pull brings the text up to half the height. The second part stays as it is.
   function details(m, a, rv, dock, track) {
     const box = el("div", "psheet"), panel = el("div", "ps-panel"), head = button("ps-head", "Photo details", () => { if (!swallow) set(!open); }, el("span", "ps-lines", m.summary)), body = el("div", "ps-body"), img = () => a.querySelector(".mimg");
-    head.firstChild.setAttribute("aria-hidden", "true"); head.append(icon("pull")); head.removeAttribute("title"); head.setAttribute("aria-expanded", "false");
+    head.firstChild.setAttribute("aria-hidden", "true"); head.append(icon("up")); head.removeAttribute("title");
+    body.addEventListener("click", (e) => { if (open && !swallow && !e.target.closest("a")) set(false); });   /* a second tap on the words puts them away */ head.setAttribute("aria-expanded", "false");
     body.tabIndex = 0; body.inert = true; body.setAttribute("role", "region"); body.setAttribute("aria-label", "Photo details");
     const link = el("a", null, "Open source"); if (safeHref(m.url)) link.href = m.url; link.target = "_blank"; link.rel = "noopener noreferrer";
     body.append(el("h2", "ps-title", m.title), el("p", null, m.summary), el("p", "ps-small", `Source: ${[m.credit, m.published].filter(Boolean).join(", ")}. Licence: ${m.license || "not given"}.`), el("p", "ps-small", rv.long), link);
@@ -187,7 +188,7 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
       a.style.setProperty("--back", part(0, .35)); a.style.setProperty("--say", part(.2, .6)); a.style.setProperty("--lines", String(1 - part(0, .25))); a.style.setProperty("--away", String(1 - part(0, .3)));
       a.classList.toggle("reading-photo", t > 0); const i = img(); if (i) i.style.height = t ? `${Math.round(full + (half - 8 - full) * t)}px` : "";
     };
-    const place = () => {   // closed, the lines rest a little above the filters: the same place for every photo, and in reach of a thumb
+    const place = () => {   // closed, the lines rest at the foot, just above the filters: a swipe anywhere higher turns the card
       const i = img(), H = box.clientHeight; if (!i || !H) return; const kept = i.style.height; i.style.height = "";
       const V = H - i.offsetTop; full = i.offsetHeight; i.style.height = kept; half = Math.round(V / 2);
       panel.style.height = `${half}px`; shut = Math.max(0, half - head.offsetHeight - 24); paint(open ? 1 : 0);
@@ -202,7 +203,7 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
       if (open) e.stopPropagation();   // open: nothing done on the panel turns the card
       if (!at.drag) {
         if (Math.abs(dy) < 8 || Math.abs(dy) < Math.abs(dx)) return;
-        if (!open && dy > 0) { at = null; return; }   // pulled down while closed: the card before, as anywhere
+        if (!open) { swallow = true; at = null; return; }   // closed: a swipe here turns the card like anywhere else; a tap brings the text up
         if (open && at.inText && (dy < 0 || body.scrollTop > 0)) { at = null; return; }   // the text scrolls
         at.drag = swallow = true; box.classList.remove("anim"); a.classList.remove("anim"); try { panel.setPointerCapture(e.pointerId); } catch { /* works without */ }
       }

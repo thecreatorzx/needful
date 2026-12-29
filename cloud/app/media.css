@@ -335,8 +335,8 @@ html.reading body.on-learn[data-card="photo"] #main .mchips.calm:not(:focus-with
   html.canturn:not(.turned) #main .tube:not(.headroom).asks:not(.tall):not(.tight) .mturn { left: calc(50% + 4px); transform: none; }
   html.canturn:not(.turned) #main .tube:not(.headroom).asks:not(.tall):not(.tight):has(.mturn) .mloud { left: calc(50% - 28px); }
 }
-/* a wide video has just arrived: Rotate shows itself three times */
-html:not(.turned) #main .mpost.fresh .mturn { animation: turn-call .9s ease-in-out 3; }
+/* a wide video has just arrived: Rotate shows itself once, slowly */
+html:not(.turned) #main .mpost.fresh .mturn { animation: turn-call 1.8s ease-in-out 1; }
 @keyframes turn-call { 50% { opacity: .1; } }
 @media (prefers-reduced-motion: reduce) { #main .mpost.fresh .mturn.mturn { animation: none; } #main .tube :is(.dk-foot, .ratebtn, .mloud), #main .full .mloud { transition: none; } }
 :root[data-motion="reduce"] #main .mpost.fresh .mturn.mturn { animation: none; }
@@ -388,7 +388,7 @@ html.turned #main .tube .mturn { top: auto; bottom: 64px; right: calc(env(safe-a
 
 /* held upright: the title and Source at the top, Rotate just above the picture, the time row where the title was */
 @media (orientation: portrait) {
-  #main .mpost.full .dk-foot, #main .tube.headroom .dk-foot { top: calc(var(--lt) + 4px); bottom: auto; right: 16px; padding-bottom: 0; justify-content: flex-start; }
+  #main .mpost.full .dk-foot, #main .tube.headroom .dk-foot { top: calc(var(--lt) + 16px); bottom: auto; right: 16px; padding-bottom: 0; justify-content: flex-start; }
   #main#main .mpost.full .mtitle, #main#main .tube.headroom .mtitle { -webkit-line-clamp: 1; }
   #main .mpost.full .mstage::before { content: ""; position: absolute; z-index: 1; left: 0; right: 0; top: 0; height: calc(var(--lt) + 90px); background: linear-gradient(rgba(6,16,18,.8), transparent); pointer-events: none; transition: opacity .3s; }
   #main .mpost.full.calm .mstage::before { opacity: 0; }

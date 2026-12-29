@@ -101,11 +101,12 @@ for (const [width, height] of [[390, 844], [320, 568], [412, 915]]) {
   await p.tap(r.head.x, r.head.y); await p.wait(600); r = await see(); ok(r.open && r.say === "visible" && Math.abs(r.pic.b - r.panel.t) < 14 && Math.abs(r.panel.h - r.pic.h) < 24 && r.panel.b <= r.bar + 1, `${n}: a tap opens it: photo and text share the height`, r); await p.shot(`${width}-details-open`);
   await p.wait(3600); ok((await see()).open, `${n}: it stays while open`);
   await p.tap(r.head.x, r.head.y); await p.wait(600); r = await see(); ok(!r.open, `${n}: a tap on the arrow closes it`, r);
-  await drag(r.head.x, r.head.y, 0, -height * .3); r = await see(); ok(r.open && r.i === 0, `${n}: a pull up on the lines opens it and the card does not turn`, r);
-  await drag(r.head.x, r.head.y, 0, height * .3); r = await see(); ok(!r.open && r.i === 0, `${n}: a pull down closes it`, r);
-  await drag(r.head.x, r.head.y, 0, -height * .3); r = await see(); await drag(width / 2, r.body.t + 30, 0, height * .3); r = await see(); ok(!r.open && r.i === 0, `${n}: a pull down on the text closes it too`, r);
+  await p.tap(r.head.x, r.head.y); await p.wait(600); r = await see(); await drag(r.head.x, r.head.y, 0, height * .3); r = await see(); ok(!r.open && r.i === 0, `${n}: a pull down on the arrow closes it`, r);
+  await p.tap(r.head.x, r.head.y); await p.wait(600); r = await see(); await p.tap(width / 2, r.body.t + 30); await p.wait(600); r = await see(); ok(!r.open && r.i === 0, `${n}: a tap on the words closes it`, r);
+  await p.tap(r.head.x, r.head.y); await p.wait(600); r = await see(); await drag(width / 2, r.body.t + 30, 0, height * .3); r = await see(); ok(!r.open && r.i === 0, `${n}: a pull down on the words closes it`, r);
+  await drag(r.head.x, r.head.y, 0, -height * .3); await p.wait(500); r = await see(); ok(r.i === 1 && !r.open, `${n}: a swipe up on the closed lines turns the card`, r); await drag(width / 2, height * .25, 0, height * .45); await p.wait(500);
   await drag(width / 2, height * .25, 0, -height * .45); await p.wait(500); ok((await see()).i === 1, `${n}: a swipe on the photo still turns the card`, await see());
-  r = await see(); await drag(r.head.x, r.head.y, 0, -height * .3); await drag(width * .8, height * .25, 0, -height * .45); await p.wait(500); r = await see(); ok(r.i === 2 && !r.open, `${n}: with the text open, the photo still turns the card, and the next one is closed`, r); await p.done(n);
+  r = await see(); await p.tap(r.head.x, r.head.y); await p.wait(600); await drag(width * .8, height * .25, 0, -height * .45); await p.wait(500); r = await see(); ok(r.i === 2 && !r.open, `${n}: with the text open, the photo still turns the card, and the next one is closed`, r); await p.done(n);
 }
 {
   const p = await phone({ media: [0, 1, 2].map(film), kind: "videos" }); await p.wait(3800); await p.tap(120, 300); await p.wait(500);
