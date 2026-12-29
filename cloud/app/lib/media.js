@@ -93,6 +93,7 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
     if (q) a.classList.toggle("asks", q.muted && (q.always || q.still || q.on));
     onSound();
   }
+  if (typeof addEventListener === "function" && typeof document !== "undefined") addEventListener("keydown", (e) => { if (e.key === "Escape" && inView && inView.classList.contains("reads") && !document.querySelector("dialog[open]")) { e.stopPropagation(); inView.__shut(); } }, true);   // closes the details only
   const loud = () => button("mloud", "Unmute", () => { const n = inView && inView.__m; if (n && n.quiet && n.quiet().muted) n.sound(); }, icon("muted"));
 
   // A wide video can be turned sideways: the whole screen and the phone's landscape, where the browser allows it (not on iPhones: the button is not there). Back leaves it too.
@@ -115,7 +116,7 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
     if (inView && inView.__wake) inView.__wake();
   }
   if (root) document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) upright(); });
-  const turnButton = () => { const b = button("mturn", "Rotate to landscape", turn, icon("turn")); b.append(el("span", "go", "Rotate"), el("span", "back", "Upright")); b.removeAttribute("aria-label"); b.removeAttribute("title"); return b; };
+  const turnButton = () => { const b = button("mturn", "Rotate to landscape", turn, icon("turn")); b.append(el("span", "go sr-only", "Rotate"), el("span", "back sr-only", "Upright"));   /* the symbol alone; the name is for a screen reader */ b.removeAttribute("aria-label"); b.removeAttribute("title"); return b; };
 
   // One card. `mine` = {helped} saved on this phone.
   function card(m, mine = {}) {
@@ -131,12 +132,12 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
     a.append(track, dock, more, rate.el, say);
     track.addEventListener("scroll", () => {
       const idx = Math.round(track.scrollLeft / (track.clientWidth || 1)); if (!track.clientWidth || a.dataset.slide === String(idx)) return;
-      a.dataset.slide = String(idx); dock.inert = idx > 0; track.lastChild.inert = !idx; a.__wake();
+      a.dataset.slide = String(idx); if (idx && a.__shut) a.__shut(); dock.inert = idx > 0; track.lastChild.inert = !idx; a.__wake();
       if (inView === a) idx ? a.__m.stop() : a.__m.start();   // reading the second part: the video waits
     }, { passive: true });
     // Videos and photos (ours and YouTube's): the title and the buttons leave after a moment, a tap brings them back. Not while the video stands still, a finger is on them, Rate is open or whole, or keys are used here.
     let restT = 0;
-    const calm = () => { clearTimeout(restT); if (inView !== a || +a.dataset.slide > 0 || !a.__m.rests()) return; if (document.body.classList.contains("ratefull") || a.querySelector(":focus-visible")) { restT = setTimeout(calm, 500); return; } a.classList.add("calm"); a.classList.remove("tools"); const c = a.querySelector(".dk-ctl.more"); if (c) { c.classList.remove("more"); c.querySelector(".mmore").setAttribute("aria-expanded", "false"); } onSound(); };
+    const calm = () => { clearTimeout(restT); if (inView !== a || +a.dataset.slide > 0 || !a.__m.rests() || a.classList.contains("reads")) return; if (document.body.classList.contains("ratefull") || a.querySelector(":focus-visible")) { restT = setTimeout(calm, 500); return; } a.classList.add("calm"); a.classList.remove("tools"); const c = a.querySelector(".dk-ctl.more"); if (c) { c.classList.remove("more"); c.querySelector(".mmore").setAttribute("aria-expanded", "false"); } onSound(); };
     a.__wake = (tools = false) => { clearTimeout(restT); const was = a.classList.contains("calm"); a.classList.remove("calm"); if (tools) a.classList.add("tools"); if (was) onSound(); restT = setTimeout(calm, SHOWN); };
     const held = () => { a.__wake(); clearTimeout(restT); const up = () => { ["pointerup", "pointercancel"].forEach((t) => removeEventListener(t, up, true)); a.__wake(); }; ["pointerup", "pointercancel"].forEach((t) => addEventListener(t, up, true)); };
     [dock, rate.main].forEach((x) => x.addEventListener("pointerdown", held));
@@ -148,6 +149,7 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
       ["pointerdown", "input"].forEach((t) => a.addEventListener(t, dot, true));
     }
     a.__m = yt ? youtube(m, a, stage) : video ? player(m, a, stage, dock) : photo(m, a, stage);
+    if (!video && m.summary) { details(m, a, rv, dock, track); const i = a.querySelector(".mimg"); ["load", "error"].forEach((type) => i.addEventListener(type, () => a.__place())); }
     if (video && !(yt && m.media.vertical)) (yt ? a : stage.querySelector(".mview")).append(turnButton());   // ours: it stands just above the picture
     return a;
   }
@@ -170,6 +172,54 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
     return s;
   }
 
+  // ---- A photo's details under it: two lines and an arrow; a tap or a pull brings the text up to half the height. The second part stays as it is.
+  function details(m, a, rv, dock, track) {
+    const box = el("div", "psheet"), panel = el("div", "ps-panel"), head = button("ps-head", "Photo details", () => { if (!swallow) set(!open); }, el("span", "ps-lines", m.summary)), body = el("div", "ps-body"), img = () => a.querySelector(".mimg");
+    head.firstChild.setAttribute("aria-hidden", "true"); head.append(icon("pull")); head.removeAttribute("title"); head.setAttribute("aria-expanded", "false");
+    body.tabIndex = 0; body.inert = true; body.setAttribute("role", "region"); body.setAttribute("aria-label", "Photo details");
+    const link = el("a", null, "Open source"); if (safeHref(m.url)) link.href = m.url; link.target = "_blank"; link.rel = "noopener noreferrer";
+    body.append(el("h2", "ps-title", m.title), el("p", null, m.summary), el("p", "ps-small", `Source: ${[m.credit, m.published].filter(Boolean).join(", ")}. Licence: ${m.license || "not given"}.`), el("p", "ps-small", rv.long), link);
+    panel.append(head, body); box.append(panel); dock.append(box);
+    let open = false, t = 0, shut = 0, full = 0, half = 0, at = null, swallow = false;
+    const paint = (v) => {   // 0 closed, 1 open
+      t = Math.max(0, Math.min(1, v)); panel.style.transform = `translateY(${Math.round(shut * (1 - t))}px)`;
+      const part = (from, to) => String(Math.max(0, Math.min(1, (t - from) / (to - from))));
+      a.style.setProperty("--back", part(0, .35)); a.style.setProperty("--say", part(.2, .6)); a.style.setProperty("--lines", String(1 - part(0, .25))); a.style.setProperty("--away", String(1 - part(0, .3)));
+      a.classList.toggle("reading-photo", t > 0); const i = img(); if (i) i.style.height = t ? `${Math.round(full + (half - 8 - full) * t)}px` : "";
+    };
+    const place = () => {   // closed, the lines rest a little above the filters: the same place for every photo, and in reach of a thumb
+      const i = img(), H = box.clientHeight; if (!i || !H) return; const kept = i.style.height; i.style.height = "";
+      const V = H - i.offsetTop; full = i.offsetHeight; i.style.height = kept; half = Math.round(V / 2);
+      panel.style.height = `${half}px`; shut = Math.max(0, half - head.offsetHeight - 24); paint(open ? 1 : 0);
+    };
+    function set(on, still = false) {
+      const was = open; open = on; box.classList.toggle("anim", !still); a.classList.toggle("anim", !still); a.classList.toggle("reads", on); box.classList.toggle("open", on); head.setAttribute("aria-expanded", String(on)); body.inert = !on;
+      if (!on) body.scrollTop = 0; paint(on ? 1 : 0); if (was && !on) a.__wake();
+    }
+    panel.addEventListener("pointerdown", (e) => { if (e.isPrimary) { at = { id: e.pointerId, x: e.clientX, y: e.clientY, when: performance.now(), from: t, drag: false, inText: body.contains(e.target) }; swallow = false; } else at = null; });
+    panel.addEventListener("pointermove", (e) => {
+      if (!at || e.pointerId !== at.id) return; const dy = e.clientY - at.y, dx = e.clientX - at.x;
+      if (open) e.stopPropagation();   // open: nothing done on the panel turns the card
+      if (!at.drag) {
+        if (Math.abs(dy) < 8 || Math.abs(dy) < Math.abs(dx)) return;
+        if (!open && dy > 0) { at = null; return; }   // pulled down while closed: the card before, as anywhere
+        if (open && at.inText && (dy < 0 || body.scrollTop > 0)) { at = null; return; }   // the text scrolls
+        at.drag = swallow = true; box.classList.remove("anim"); a.classList.remove("anim"); try { panel.setPointerCapture(e.pointerId); } catch { /* works without */ }
+      }
+      e.stopPropagation(); paint(at.from - dy / (shut || 1));
+    });
+    ["pointerup", "pointercancel"].forEach((type) => panel.addEventListener(type, (e) => {
+      if (!at || e.pointerId !== at.id) return; const g = at, dy = e.clientY - g.y, dx = e.clientX - g.x; at = null;
+      if (!g.drag) { if (type === "pointerup" && dx < -40 && Math.abs(dx) > Math.abs(dy)) { swallow = true; set(false, true); track.scrollTo({ left: track.clientWidth, behavior: "auto" }); } return; }
+      const fast = Math.abs(dy) / Math.max(1, performance.now() - g.when) > .4; set(fast ? dy < 0 : g.from ? t > .65 : t >= .35); setTimeout(() => { swallow = false; }, 60);
+    }));
+    body.addEventListener("touchstart", (e) => { body.dataset.y = String(e.touches[0].clientY); }, { passive: true });
+    body.addEventListener("touchmove", (e) => { if (e.cancelable && body.scrollTop <= 0 && e.touches[0].clientY > +body.dataset.y) e.preventDefault(); }, { passive: false });   // at the top, a pull down closes
+    panel.addEventListener("wheel", (e) => { if (open) e.stopPropagation(); }, { passive: true });
+    if (typeof ResizeObserver === "function") new ResizeObserver(place).observe(box);
+    a.__shut = () => { if (open || t) set(false, true); }; a.__place = place;
+  }
+
   function failed(stage, text, again) { stage.querySelectorAll(".mfail").forEach((x) => x.remove()); const b = el("div", "mfail"); b.append(el("p", null, text), button("mretry", "Try again", () => { b.remove(); again(); })); stage.append(b); }
 
   // ---- A video file with our own controls
@@ -185,7 +235,7 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
       speed = button("mb", "", () => { pref.speed = SPEEDS[(SPEEDS.indexOf(pref.speed) + 1) % SPEEDS.length]; apply(); }, pace), loop = button("mb", "Loop", () => { pref.loop = !pref.loop; apply(); }, icon("loop"));
     const opts = button("mb mmore", "Captions, speed and loop", () => { opts.setAttribute("aria-expanded", String(ctl.classList.toggle("more"))); }, el("b", "mpace", "\u22EF")); opts.setAttribute("aria-expanded", "false");
     [cc, speed, loop].forEach((b) => b.classList.add("mopt"));
-    ctl.append(pp, time, cc, speed, loop, opts);
+    const col = el("div", "mcol"); col.append(cc, speed, loop, opts); ctl.append(pp, time, col);
     let track = null, userPaused = false, loaded = false, pressing = false, forced = false;   // forced: you want sound, but the browser only lets this one start without it
     const words = () => { const c = track && pref.captions && track.activeCues, t = c ? [...c].map((x) => x.text).join("\n") : ""; said.textContent = t; cap.hidden = !t; };
     if (m.captions && Array.isArray(m.captions.cues) && window.VTTCue) {
@@ -303,7 +353,7 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
   }
 
   return { card,
-    enter: (a) => { if (turned && a && !(a.querySelector(".mturn") && !a.classList.contains("tall"))) upright(); const n = a && a.__m; inView = a; if (live && live !== n) live.stop(); if (n && !(+a.dataset.slide > 0)) { n.near(); if (live !== n) n.start(); if (autoplayNow()) a.__wake(); else a.__arrive(); } sound(); },   // the card came into view
+    enter: (a) => { if (inView && inView !== a && inView.__shut) inView.__shut(); if (turned && a && !(a.querySelector(".mturn") && !a.classList.contains("tall"))) upright(); const n = a && a.__m; inView = a; if (live && live !== n) live.stop(); if (n && !(+a.dataset.slide > 0)) { n.near(); if (live !== n) n.start(); if (autoplayNow()) a.__wake(); else a.__arrive(); } sound(); },   // the card came into view
     near: (a) => { if (a && a.__m) a.__m.near(); },
     covered: () => { if (live && live.covered) live.covered(); },   // something of ours opens over the card: YouTube closes, a file plays on
     hidden: () => { if (live) live.hide(); },   // the app went to the background: paused (YouTube: removed); you start it again yourself

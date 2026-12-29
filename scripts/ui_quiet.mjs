@@ -43,7 +43,7 @@ async function phone({ width = 390, height = 844, media = [], articles = 0, kind
 // ---- 1. Rate: whole for 2 s when Learn or a filter opens, then a mark; a tap brings it back for 3 s; a drag from the mark works; afterwards your answer
 for (const [width, height] of [[390, 844], [320, 568]]) {
   const n = `Rate ${width}`, p = await phone({ width, height, articles: 5, kind: "articles" }); let r = await p.st(); ok(r.whole && r.rate === 60 && r.word, `${n}: whole when Learn opens`, r);
-  await p.wait(2300); r = await p.st(); ok(!r.whole && r.icon === "up" && !r.word && r.rate === 44, `${n}: then a small arrow, 44 px for the finger`, r); await p.go(1); ok(!(await p.st()).whole, `${n}: turning cards leaves it small`);
+  await p.wait(2300); r = await p.st(); ok(!r.whole && r.icon === "star" && !r.word && r.rate === 44, `${n}: then a small arrow, 44 px for the finger`, r); await p.go(1); ok(!(await p.st()).whole, `${n}: turning cards leaves it small`);
   await p.press(".ratebtn"); await p.wait(200); r = await p.st(); ok(r.whole && !r.fan && r.word, `${n}: a tap on the arrow brings it back, nothing else`, r); await p.wait(2300); ok((await p.st()).whole, `${n}: still there after 2.5 s`); await p.wait(1000); ok(!(await p.st()).whole, `${n}: gone after 3 s unused`);
   await p.press(".ratebtn"); await p.wait(200); await p.press(".ratebtn"); await p.wait(4000); r = await p.st(); ok(r.fan && r.whole, `${n}: open answers are never taken away`, r); await p.tap(40, 200); await p.wait(300); r = await p.st(); ok(!r.fan && r.whole && !r.zoomed, `${n}: a tap elsewhere closes them`, r); await p.wait(3200); ok(!(await p.st()).whole, `${n}: and it shrinks 3 s later`);
   const m = await p.at(".ratebtn"); await p.touch("touchStart", [[m.x, m.y]]); await p.touch("touchMove", [[m.x - 6, m.y - 30]]); await p.touch("touchMove", [[m.x - 14, m.y - 130]]); await p.wait(3400); r = await p.st(); ok(r.fan && r.i === 1, `${n}: a drag from the arrow opens the answers, and holding on keeps them`, r); await p.touch("touchEnd", []); await p.wait(1200); r = await p.st(); ok(!r.whole && r.icon === "helped" && r.rate === 44, `${n}: let go: Helped, small, with its sign`, r); await p.shot(`rated-${width}`);
@@ -90,6 +90,34 @@ for (const [width, height] of [[390, 844], [360, 640], [320, 568]]) {   // a wid
 {   // zoomed on a film: the filter names leave as well, and a touch on the empty bar brings them back
   const p = await phone({ media: [0, 1, 2].map(film), kind: "videos" }); await p.wait(600); await p.press(".fb-zoom"); await p.wait(4500); const chips = () => p.page.evaluate(() => getComputedStyle(document.querySelector(".mchips")).opacity);
   ok((await p.st()).zoomed && await chips() === "0", "zoomed film: filter names leave", await chips()); const bar = await p.at(".feedbar"); await p.tap(bar.l + 8, bar.y); await p.wait(700); ok(await chips() === "1", "zoomed film: a touch on the bar brings them back", await chips()); await p.done("chips");
+}
+// ---- The photo's details under it, and the column of buttons on a film
+for (const [width, height] of [[390, 844], [320, 568], [412, 915]]) {
+  const n = `details ${width}`, p = await phone({ width, height, media: [0, 1, 2, 3].map(photo), kind: "mix" }); await p.wait(3800);
+  const see = () => p.page.evaluate(() => { const c = document.querySelector(".pager").__pager.current(), R = (s) => { const e = c.querySelector(s), r = e.getBoundingClientRect(); return { t: r.top, b: r.bottom, l: r.left, r: r.right, h: r.height, x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, i = c.querySelector(".mimg"), ib = i.getBoundingClientRect(); const bar = document.querySelector(".feedbar").getBoundingClientRect();
+    return { i: document.querySelector(".pager").__pager.index(), open: c.classList.contains("reads"), head: R(".ps-head"), panel: R(".ps-panel"), body: R(".ps-body"), pic: { t: ib.top, b: ib.bottom, h: ib.height }, bar: bar.top, slide: c.dataset.slide || "0", say: getComputedStyle(c.querySelector(".ps-body")).visibility }; });
+  const drag = async (x, y, dx, dy) => { await p.touch("touchStart", [[x, y]]); for (let k = 1; k <= 8; k++) { await p.touch("touchMove", [[x + dx * k / 8, y + dy * k / 8]]); await p.wait(30); } await p.touch("touchEnd", []); await p.wait(600); };
+  let r = await see(); ok(!r.open && r.say === "hidden" && r.head.h >= 44 && r.bar - r.head.b >= 16 && r.bar - r.head.b <= 32 && r.head.t > r.pic.t, `${n}: closed: the lines and the arrow stand above the filter`, r); await p.shot(`${width}-details-closed`);
+  await p.tap(r.head.x, r.head.y); await p.wait(600); r = await see(); ok(r.open && r.say === "visible" && Math.abs(r.pic.b - r.panel.t) < 14 && Math.abs(r.panel.h - r.pic.h) < 24 && r.panel.b <= r.bar + 1, `${n}: a tap opens it: photo and text share the height`, r); await p.shot(`${width}-details-open`);
+  await p.wait(3600); ok((await see()).open, `${n}: it stays while open`);
+  await p.tap(r.head.x, r.head.y); await p.wait(600); r = await see(); ok(!r.open, `${n}: a tap on the arrow closes it`, r);
+  await drag(r.head.x, r.head.y, 0, -height * .3); r = await see(); ok(r.open && r.i === 0, `${n}: a pull up on the lines opens it and the card does not turn`, r);
+  await drag(r.head.x, r.head.y, 0, height * .3); r = await see(); ok(!r.open && r.i === 0, `${n}: a pull down closes it`, r);
+  await drag(r.head.x, r.head.y, 0, -height * .3); r = await see(); await drag(width / 2, r.body.t + 30, 0, height * .3); r = await see(); ok(!r.open && r.i === 0, `${n}: a pull down on the text closes it too`, r);
+  await drag(width / 2, height * .25, 0, -height * .45); await p.wait(500); ok((await see()).i === 1, `${n}: a swipe on the photo still turns the card`, await see());
+  r = await see(); await drag(r.head.x, r.head.y, 0, -height * .3); await drag(width * .8, height * .25, 0, -height * .45); await p.wait(500); r = await see(); ok(r.i === 2 && !r.open, `${n}: with the text open, the photo still turns the card, and the next one is closed`, r); await p.done(n);
+}
+{
+  const p = await phone({ media: [0, 1, 2].map(film), kind: "videos" }); await p.wait(3800); await p.tap(120, 300); await p.wait(500);
+  const col = () => p.page.evaluate(() => { const c = document.querySelector(".pager").__pager.current(), R = (s) => { const r = c.querySelector(s).getBoundingClientRect(); return { x: r.left + r.width / 2, t: r.top, b: r.bottom }; }; return { more: R(".mmore"), rate: R(".ratebtn"), time: R(".mtime") }; });
+  let k = await col(); ok(Math.abs(k.more.x - k.rate.x) <= 2 && k.more.b <= k.rate.t + 1, "column: More stands above Rate, in line with it", k); await p.press(".mmore"); await p.wait(300);
+  ok(await p.page.evaluate(() => { const r = [...document.querySelector(".pager").__pager.current().querySelectorAll(".mcol .mb")].map((e) => e.getBoundingClientRect()); return r.length === 4 && r.every((x, i) => !i || x.top >= r[i - 1].bottom - 1) && r.every((x) => x.width >= 40); }), "column: captions, speed and loop open upwards"); await p.shot("column-open"); await p.done("column");
+}
+// ---- the right edge: Rotate, More and Rate stand on one line
+{
+  const p = await phone({ media: [0, 1, 2].map(film), kind: "videos" }); await p.wait(3800); await p.tap(120, 300); await p.wait(500);
+  const k = await p.page.evaluate(() => { const c = document.querySelector(".pager").__pager.current(); return [".mturn", ".mmore", ".ratebtn"].map((q) => { const r = c.querySelector(q).getBoundingClientRect(); return r.left + r.width / 2; }); });
+  ok(Math.max(...k) - Math.min(...k) <= 2, "right edge: Rotate, More and Rate are in line", k); await p.done("right edge");
 }
 // ---- 3. YouTube: Unmute and the words lie under the player, two taps count beside it
 for (const [width, height, vertical] of [[390, 844, false], [360, 640, false], [360, 640, true], [320, 568, false], [844, 390, false], [844, 390, true]]) {
