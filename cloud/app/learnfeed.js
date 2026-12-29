@@ -228,7 +228,7 @@ export function createLearn({ el, btn, store, queue, engine, runSync, journalDay
     pill = el("span", tube ? "zoomhint under" : "zoomhint"); pill.setAttribute("aria-hidden", "true"); pill.append(icon(drawing), el("span", null, words));   // taps go through it to the card
     box.append(pill); live.said.textContent = spoken; pillT = setTimeout(unhint, ms);   // with a screen reader two taps mean "press", so it is told about the buttons instead
   }
-  const twice = (c, way) => `Double-tap ${c.matches(".tube") ? "outside the video " : ""}to zoom ${way}`;
+  const twice = (c, way) => (c.matches(".m-video.tall:not(.tube)") ? `The Zoom ${way === "out" ? "out " : ""}button ${way === "out" ? "leaves" : "opens"} the bigger view` : `Double-tap ${c.matches(".tube, .m-video") ? "outside the video " : ""}to zoom ${way}`);   // on your own video two taps skip
   function hint() {
     const c = live.card; if (pill && !c.contains(pill)) unhint();
     if (told || zoomed() || !c || c === live.end || !live.shown()) return;
@@ -236,7 +236,7 @@ export function createLearn({ el, btn, store, queue, engine, runSync, journalDay
     told = true; show(c, twice(c, "in"), "zoom", "The Zoom button opens a bigger view", 2500);
   }
   function outHint() {
-    const c = live && live.card; if (!c || c === live.end || !zoomed() || !live.shown()) return;
+    const c = live && live.card; if (!c || c === live.end || !zoomed() || !live.shown() || (c.matches(".m-video:not(.tube)") && matchMedia("(orientation: landscape) and (pointer: coarse)").matches) || page.classList.contains("turned")) return;
     show(c, twice(c, "out"), "zoomout", "The Zoom out button leaves the bigger view", 2000);
   }
 

@@ -74,7 +74,7 @@ export function gestures(area, { tap = null, twice, hold, not = "button, input" 
     const now = performance.now(); if (skip) return;
     if (e.target.closest(not)) { quiet = now; clearTimeout(tapT); tapT = 0; return; }
     if (now - quiet < 300) return;
-    if (tapT) { clearTimeout(tapT); tapT = 0; quiet = now; twice(); return; }
+    if (tapT) { clearTimeout(tapT); tapT = 0; quiet = now; twice(e); return; }
     tapT = setTimeout(() => { tapT = 0; if (tap) tap(); }, 280);
   });
 }
@@ -266,6 +266,15 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
     v.addEventListener("waiting", () => card.classList.add("stalled")); ["playing", "canplay", "seeked"].forEach((t) => v.addEventListener(t, () => card.classList.remove("loading", "stalled")));
     ["play", "playing", "pause", "ended"].forEach((t) => v.addEventListener(t, drawn)); ["timeupdate", "durationchange", "seeked"].forEach((t) => v.addEventListener(t, tick));
     v.addEventListener("error", () => { if (!loaded) return; loaded = false; v.removeAttribute("src"); drawn(); card.classList.add("failed"); note("media error", m.source); failed(view, navigator.onLine === false ? "No connection. This video needs the internet." : "This video could not be loaded.", () => play(true)); });
+    // Two quick taps on the picture move 10 seconds, back on the left and on on the right; beside the picture they still zoom. Sideways there is only skipping.
+    const sideways = () => turned || zoom.on() && matchMedia("(orientation: landscape) and (pointer: coarse)").matches;
+    const jump = el("span", "mskip"); jump.hidden = true; view.append(jump); let jumpT = 0;
+    const skip = (by) => {
+      if (card.classList.contains("failed")) return;
+      const d = v.duration || m.media.duration || 0, t = loaded && v.readyState ? v.currentTime : at.get(m.ext_id) || 0, next = Math.max(0, d ? Math.min(d, t + by) : t + by);
+      at.set(m.ext_id, next); load(); v.currentTime = next; tick(); card.__wake();   /* the line shows where you landed */
+      jump.textContent = by < 0 ? "\u221210s" : "+10s"; jump.classList.toggle("on", by > 0); jump.hidden = false; clearTimeout(jumpT); jumpT = setTimeout(() => { jump.hidden = true; }, 700);
+    };
     // The line answers only while its dot shows (a moment after a tap): a tap on it jumps there, and the dot can be dragged. Otherwise a finger passes through, so scrolling moves nothing.
     const bar = el("div", "mbar"); bar.setAttribute("aria-hidden", "true"); dock.append(bar);   // the range itself takes no touch: it stays for keys and screen readers
     const where = (x) => { const r = seek.getBoundingClientRect(); return Math.max(0, Math.min(1, (x - r.left - 7) / (r.width - 14))); };
@@ -279,7 +288,7 @@ export function createMedia({ save, onHide, onSkip, touching = () => false, note
     bar.addEventListener("pointermove", (e) => { if (!held || e.pointerId !== held.id) return; if (Math.hypot(e.clientX - held.x, e.clientY - held.y) > 8) held.moved = true; if (held.dot && held.moved) to(e.clientX); });
     ["pointerup", "pointercancel"].forEach((t) => bar.addEventListener(t, (e) => { if (!held || e.pointerId !== held.id) return; if (t === "pointerup" && !held.moved) to(e.clientX); held = null; bar.classList.remove("grab"); card.__dot(); }));
     seek.addEventListener("input", () => { load(); const d = v.duration || m.media.duration || 0; seek.style.setProperty("--p", String(seek.value / 1000)); if (d) { v.currentTime = seek.value / 1000 * d; at.set(m.ext_id, seek.value / 1000 * d); } });
-    gestures(view, { tap: () => { if (card.classList.contains("failed")) return; if (v.paused) play(true); else if (card.classList.contains("calm")) card.__wake(true); else pause(); }, twice: () => zoom.flip(), hold: (on) => { if (on && v.paused) return false; pressing = on; rate.hidden = !on; v.playbackRate = on ? 2 : pref.speed; } });
+    gestures(view, { tap: () => { if (card.classList.contains("failed")) return; if (v.paused) play(true); else if (card.classList.contains("calm")) card.__wake(true); else pause(); }, twice: (e) => { const r = v.getBoundingClientRect(); if (sideways()) skip(e.clientX < innerWidth / 2 ? -10 : 10); else if (e.clientY >= r.top && e.clientY <= r.bottom && e.clientX >= r.left && e.clientX <= r.right) skip(e.clientX < r.left + r.width / 2 ? -10 : 10); else zoom.flip(); }, hold: (on) => { if (on && v.paused) return false; pressing = on; rate.hidden = !on; v.playbackRate = on ? 2 : pref.speed; } });
     apply(); tick();
     const api = { near: () => poster(v, m), rests: () => !v.paused && !v.ended && !card.classList.contains("loading"),
       quiet: () => ({ muted: pref.muted || forced, on: !v.paused && !v.ended && !card.classList.contains("loading"), still: !big.hidden && !card.classList.contains("failed") }),   // still: the play mark is there
