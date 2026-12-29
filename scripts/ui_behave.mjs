@@ -8,8 +8,9 @@ const errs = [], fails = []; p.on("pageerror", (e) => errs.push(e.message));
 const ok = (c, m) => { if (!c) fails.push(m); console.log((c ? "ok   " : "FAIL ") + m); };
 await p.goto(process.argv[2] || "http://127.0.0.1:8799"); await p.waitForSelector("form");
 await p.fill("input[name=token]", process.env.NEEDFUL_BENCH_TOKEN); await p.fill("input[name=pass]", process.env.NEEDFUL_BENCH_PASS); await p.click("button[type=submit]"); await p.waitForTimeout(14000);
-const go = async (h) => { await p.evaluate((x) => { location.hash = x; }, h); await p.waitForTimeout(900); };
+const go = async (h) => { await p.evaluate((x) => { location.hash = x; }, h); await p.waitForTimeout(900); await p.evaluate(() => document.querySelector("#main .tip button")?.click()); };   // the first-visit line is dismissed, as its reader would
 await go("#/week");
+await p.evaluate(() => document.querySelectorAll("#main details.fold").forEach((d) => { d.open = true; }));
 const rate = p.locator(".seg button[aria-label^='4:']").first();
 if (await rate.count()) { await rate.click(); await p.waitForTimeout(700); ok(await p.locator(".seg button[aria-label^='4:']").first().getAttribute("aria-pressed") === "true", "Week: tapped rating 4 stays pressed"); } else ok(true, "Week: no rating rows on this bench (skipped)");
 await go("#/journal"); const strip = () => p.evaluate(() => { const s = document.querySelector(".daystrip"); return s ? Math.round(s.scrollLeft) : -1; });

@@ -141,14 +141,14 @@ html.reading #main .longtitle .post-title { font-size: min(1.5rem, 29px); }
 #main .rate { position: absolute; z-index: 6; inset: 0; padding: 0; border: 0; display: block; pointer-events: none; }   /* app.css has a .rate for the Journal */
 #main .ratebtn { position: absolute; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(var(--ly) + 8px); width: 60px; height: 60px; min-height: 0; padding: 0; border: 0; border-radius: 50%; box-shadow: none; background: var(--amber); color: var(--ink); font-size: 15px; font-weight: 800; line-height: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: auto; touch-action: none; -webkit-touch-callout: none; }
 #main .ratebtn::after { content: none; }
-#main .ratebtn .mi-up { display: none; }
+#main .ratebtn .mi-star { display: none; }
 #main .ratebtn.chosen { font-size: 12px; }
 #main .ratebtn.chosen .mi { stroke-width: 3.2; }
 #main .ratebtn.chosen .mi-skip { stroke-width: 2.4; }
 /* whole for a moment (body.ratefull, lib/rate.js), then only a small mark: an arrow, or your answer */
 body:not(.ratefull) #main .ratebtn { right: max(6px, env(safe-area-inset-right, 0px)); width: 44px; height: 44px; background: none; color: var(--amber); }
 body:not(.ratefull) #main :is(.post:not(.mpost), .mpost[data-slide="1"]) .ratebtn { bottom: var(--ly); color: var(--amber-deep); }
-body:not(.ratefull) #main .ratebtn .mi-up { display: block; width: 26px; height: 26px; stroke-width: 2.6; }
+body:not(.ratefull) #main .ratebtn .mi-star { display: block; width: 26px; height: 26px; stroke-width: 2.6; }
 body:not(.ratefull) #main .ratebtn > span { display: none; }
 body:not(.ratefull) #main .ratebtn.chosen .mi { box-sizing: border-box; width: 28px; height: 28px; padding: 5px; border-radius: 50%; background: var(--amber); color: var(--ink); stroke-width: 3.4; }
 #main .rate.open .ratebtn { background: none; border: 3px solid var(--amber); color: var(--fan-ink); }
@@ -324,15 +324,16 @@ body:has(.mtube iframe) :is(.web-spider, .impact), body:has(.mtube iframe) .swip
   #main .tube .ratebtn, body:not(.ratefull) #main .tube:not([data-slide="1"]) .ratebtn { bottom: 14px; }
 }
 /* Rotate: a named button in the dark under a wide picture, never on YouTube's player; sideways it brings you back */
-#main .mturn { display: none; position: absolute; z-index: 2; left: 50%; transform: translateX(-50%); bottom: calc(var(--ly) + 132px); width: auto; min-height: 44px; margin: 0; padding: 0 16px; gap: 8px; align-items: center; border: 1px solid rgba(255,255,255,.3); border-radius: 999px; box-shadow: none; background: none; color: #fff; font-size: 14px; font-weight: 700; transition: opacity .3s; }
-/* zoomed on a picture: the filter names leave too */
+#main .mturn { display: none; position: absolute; z-index: 2; left: 50%; transform: translateX(-50%); bottom: calc(var(--ly) + 132px); width: 44px; height: 44px; min-height: 44px; margin: 0; padding: 0; justify-content: center; align-items: center; border: 1px solid rgba(255,255,255,.3); border-radius: 999px; box-shadow: none; background: none; color: #fff; font-size: 14px; font-weight: 700; transition: opacity .3s; }
+/* while a video plays the filter names leave too; a photo keeps them unless zoomed. A touch on the bar brings them back */
 #main .mchips { transition: opacity .3s; }
-html.reading body.on-learn:not([data-card="text"]) #main .mchips.calm:not(:focus-within), html.reading body.on-learn:not([data-card="text"]) #main .mchips.calm:not(:focus-within) * { opacity: 0; pointer-events: none; }
+body.on-learn:is([data-card="video"], [data-card="tube"]) #main .mchips.calm:not(:focus-within), body.on-learn:is([data-card="video"], [data-card="tube"]) #main .mchips.calm:not(:focus-within) *,
+html.reading body.on-learn[data-card="photo"] #main .mchips.calm:not(:focus-within), html.reading body.on-learn[data-card="photo"] #main .mchips.calm:not(:focus-within) * { opacity: 0; pointer-events: none; }
 /* a wide YouTube video held upright: Rotate sits under the player, beside Unmute when both are there */
 @media (orientation: portrait) {
-  html.canturn:not(.turned) #main .tube:not(.tall):not(.tight) .mturn { top: calc(var(--under, 100%) + 8px); bottom: auto; }
-  html.canturn:not(.turned) #main .tube.asks:not(.tall):not(.tight) .mturn { left: calc(50% + 4px); transform: none; }
-  html.canturn:not(.turned) #main .tube.asks:not(.tall):not(.tight):has(.mturn) .mloud { left: calc(50% - 28px); }
+  html.canturn:not(.turned) #main .tube:not(.headroom):not(.tall):not(.tight) .mturn { top: calc(var(--under, 100%) + 8px); bottom: auto; }
+  html.canturn:not(.turned) #main .tube:not(.headroom).asks:not(.tall):not(.tight) .mturn { left: calc(50% + 4px); transform: none; }
+  html.canturn:not(.turned) #main .tube:not(.headroom).asks:not(.tall):not(.tight):has(.mturn) .mloud { left: calc(50% - 28px); }
 }
 /* a wide video has just arrived: Rotate shows itself three times */
 html:not(.turned) #main .mpost.fresh .mturn { animation: turn-call .9s ease-in-out 3; }
@@ -348,7 +349,7 @@ html.canturn #main .mpost:not(.tall):not([data-slide="1"]) .mturn { display: inl
 html.turned #main .mturn { left: auto; transform: none; top: 8px; bottom: auto; right: calc(env(safe-area-inset-right, 0px) + 104px); background: rgba(12,20,19,.72); }
 html.turned #main .feedbar { pointer-events: none; }   /* the bar spans the top and would take the taps meant for Upright */
 html.turned #main .feedbar button { pointer-events: auto; }
-html.turned #main .tube .mturn { top: auto; bottom: 64px; right: calc(env(safe-area-inset-right, 0px) + 8px); }
+html.turned #main .tube .mturn { top: auto; bottom: 64px; right: calc(env(safe-area-inset-right, 0px) + 52px); }
 
 /* from 720 px the tabs stand on top (app.css), from 1000 px at the side */
 @media (min-width: 720px) {
@@ -379,3 +380,65 @@ html.turned #main .tube .mturn { top: auto; bottom: 64px; right: calc(env(safe-a
 }
 @keyframes nf-more { from { opacity: 0; transform: translateY(14px) scale(.97); } }
 @media (prefers-reduced-motion: reduce) { .tabs .more[open] .menu { animation: none !important; } }
+
+/* captions, speed and loop wait behind one button */
+#main .mcol { display: flex; align-items: center; }
+#main .dk-ctl .mopt { display: none; }
+#main .dk-ctl.more .mopt { display: flex; }
+
+/* held upright: the title and Source at the top, Rotate just above the picture, the time row where the title was */
+@media (orientation: portrait) {
+  #main .mpost.full .dk-foot, #main .tube.headroom .dk-foot { top: calc(var(--lt) + 4px); bottom: auto; right: 16px; padding-bottom: 0; justify-content: flex-start; }
+  #main#main .mpost.full .mtitle, #main#main .tube.headroom .mtitle { -webkit-line-clamp: 1; }
+  #main .mpost.full .mstage::before { content: ""; position: absolute; z-index: 1; left: 0; right: 0; top: 0; height: calc(var(--lt) + 90px); background: linear-gradient(rgba(6,16,18,.8), transparent); pointer-events: none; transition: opacity .3s; }
+  #main .mpost.full.calm .mstage::before { opacity: 0; }
+  #main .mpost.full .dk-ctl { bottom: calc(var(--ly) + 12px); }
+  /* the buttons stand in a column on the right, in line with Rate under them; captions, speed and loop open upwards */
+  #main .mpost.full .mcol { position: absolute; right: 0; bottom: 44px; width: 44px; flex-direction: column; }
+  body.ratefull #main .mpost.full .mcol { bottom: 72px; }   /* Rate is whole for a moment: above it */
+  #main .mpost.full .mcap, #main .m-video.full:is(.paused, .tools) .mcap { bottom: calc(var(--ly) + 64px); }
+  #main .mpost.full .mrate { top: calc(var(--lt) + 92px); }
+  html:not(.turned) #main .mpost.full .mview > .mturn { left: auto; right: 6px; transform: none; bottom: auto; top: max(calc(var(--lt) + 76px), calc(var(--vt) - 52px)); }
+  html:not(.turned) #main .tube.headroom > .mturn { left: auto; right: 6px; transform: none; bottom: auto; top: calc(var(--over) - 52px); }
+}
+
+/* light or dark: in the More menu, not on the bar */
+#tabs .menu .theme-btn { display: flex; flex: none; width: 100%; min-height: 48px; margin: 0; padding: 0 var(--s4); gap: var(--s3); justify-content: flex-start; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--fg); font-weight: inherit; }
+
+/* a photo's details: two lines and an arrow under it; pulled up, photo and text have half the height each (lib/media.js moves it and sets --back, --say, --lines, --away) */
+#main .psheet { position: absolute; left: 0; right: 0; top: 0; bottom: var(--ly); overflow: hidden; pointer-events: none; z-index: 3; }
+#main .ps-panel { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; border-radius: 16px 16px 0 0; }
+#main .ps-panel::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: #14211f; opacity: var(--back, 0); pointer-events: none; }
+#main .reading-photo .ps-panel { pointer-events: auto; }
+#main .psheet .ps-head { position: relative; flex: none; align-self: stretch; display: flex; flex-direction: column; align-items: center; gap: 8px; min-height: 44px; margin: 0 56px; padding: 6px 0 8px; border: 0; border-radius: 0; box-shadow: none; background: none; color: #fff; font: inherit; touch-action: none; pointer-events: auto; }
+#main .psheet .ps-head::before { content: none; }
+#main .ps-lines { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: .875rem; line-height: 1.43; font-weight: 400; text-align: center; color: rgba(255,255,255,.85); opacity: var(--lines, 1); }
+#main .ps-head .mi { width: 24px; height: 24px; stroke-width: 2.4; }
+#main .psheet.open .ps-head { padding: 10px 0; justify-content: center; }
+#main .psheet.open .ps-lines { display: none; }
+#main .psheet.open .ps-head .mi { transform: rotate(180deg); }
+body.ratefull #main .psheet:not(.open) .ps-lines { visibility: hidden; }
+#main .ps-body { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; padding: 0 20px 24px; font-size: 1rem; line-height: 1.5; opacity: var(--say, 0); visibility: hidden; }
+#main .reading-photo .ps-body { visibility: visible; }
+#main .ps-body p { margin: 0 0 12px; }
+#main .ps-body .ps-title { display: block; margin: 0 0 8px; padding: 0; border: 0; background: none; clip-path: none; max-width: none; width: auto; color: #fff; text-transform: none; letter-spacing: 0; font-size: 1rem; font-weight: 800; line-height: 1.35; }
+#main .ps-small { font-size: .875rem; color: rgba(255,255,255,.72); }
+#main .ps-body a { color: var(--amber); font-weight: 700; display: inline-block; padding: 8px 0; }
+#main .reading-photo :is(.dk-foot, .ratebtn), #main .reading-photo .mstage::before { opacity: var(--away, 1); }
+#main .reads :is(.dk-foot, .dk-foot *, .ratebtn) { pointer-events: none; }
+#main .reads .zoomhint { display: none; }
+html.reading #main .mpost.m-photo:has(.psheet) .mimg { height: calc(100% - var(--lt) - var(--ly) - 84px); }
+#main .psheet.anim .ps-panel { transition: transform .24s cubic-bezier(.2,.8,.2,1); }
+#main .mpost.anim .mimg { transition: height .24s cubic-bezier(.2,.8,.2,1); }
+@media (prefers-reduced-motion: reduce) { #main .psheet.anim .ps-panel, #main .mpost.anim .mimg { transition: none; } }
+:root[data-motion="reduce"] #main .psheet.anim .ps-panel, :root[data-motion="reduce"] #main .mpost.anim .mimg { transition: none; }
+@media (orientation: landscape) { #main .psheet { display: none; } }   /* sideways there is no room for it: the second part has the same words */
+
+/* less on the other pages: the first-visit line, and Do's later actions as one line each */
+#main .card.tip { display: flex; gap: var(--s3); align-items: center; }
+#main .card.tip p { flex: 1; margin: 0; }
+#main .card.tip button { flex: none; width: auto; margin: 0; }
+#main details.card.action > summary { display: flex; align-items: center; gap: var(--s2); min-height: 44px; font-weight: 700; cursor: pointer; list-style: none; }
+#main details.card.action > summary::-webkit-details-marker { display: none; }
+#main details.card.action > summary::after { content: "\25BE"; margin-left: auto; color: var(--muted); }
+#main details.card.action[open] > summary::after { content: "\25B4"; }

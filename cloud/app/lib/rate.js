@@ -6,7 +6,7 @@ const ICONS = {
   muted: "M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM16 9.5l5 5m0-5l-5 5", sound: "M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9.5a3.6 3.6 0 0 1 0 5M18 7a7.2 7.2 0 0 1 0 10",
   cc: "M6.5 5h11A3.5 3.5 0 0 1 21 8.500v7a3.5 3.5 0 0 1-3.500 3.500h-11A3.5 3.5 0 0 1 3 15.500v-7A3.5 3.5 0 0 1 6.500 5zM10.500 10.200a2.300 2.300 0 1 0 0 3.600M17 10.200a2.300 2.300 0 1 0 0 3.600",
   loop: "M17 3l3.500 3.500L17 10M20 6.500H8a4.500 4.500 0 0 0-4.500 4.500v.5M7 21l-3.500-3.500L7 14M4 17.500h12a4.500 4.500 0 0 0 4.500-4.500v-.5",
-  up: "M5.500 14.500L12 8.500l6.500 6", right: "M9.500 6l6 6-6 6", left: "M14.500 6l-6 6 6 6", zoom: "M14 4h6v6M20 4l-6.500 6.500M10 20H4v-6M4 20l6.500-6.500", zoomout: "M20 4l-6 6M14 5v5h5M4 20l6-6M5 14h5v5",
+  up: "M5.500 14.500L12 8.500l6.500 6", pull: "M6 12.500l6-6 6 6M6 18.500l6-6 6 6", star: "M12 3.500l2.600 5.300 5.900.9-4.250 4.150 1 5.850L12 16.900l-5.250 2.800 1-5.850L3.500 9.700l5.900-.9z", right: "M9.500 6l6 6-6 6", left: "M14.500 6l-6 6 6 6", zoom: "M14 4h6v6M20 4l-6.500 6.500M10 20H4v-6M4 20l6.500-6.500", zoomout: "M20 4l-6 6M14 5v5h5M4 20l6-6M5 14h5v5",
   helped: "M5 12.500l4.500 4.500L19 7.500", meh: "M4.500 13.500c2.500-4 5-4 7.500-1.500s5 2.500 7.500-1.500", no: "M6.500 6.500l11 11m0-11l-11 11", skip: "M5 6l7 6-7 6zM13 6l7 6-7 6z",
   play: "M8 5.500l11 6.500-11 6.500z", pause: "M8 5.500v13M16 5.500v13", ext: "M14 4h6v6M20 4l-9 9M18 14v5H5V6h5", share: "M12 15V4M8 7.500L12 3.500l4 4M5 12v8h14v-8", hide: "M4 4l16 16M9 6.500A9 9 0 0 1 12 6c6 0 9.500 6 9.500 6a17 17 0 0 1-3 3.500M6 8a16 16 0 0 0-3.500 4S6 18 12 18a9 9 0 0 0 3.500-.7" };
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -38,7 +38,7 @@ export function createRate({ value = "", options = ["helped", "meh", "no", "skip
   function face(mode) {   // "" closed, "tap" waiting for a second tap, "drag" the finger is on its way
     box.classList.toggle("open", !!mode); box.dataset.mode = mode;
     const got = NAMES[now]; main.classList.toggle("chosen", !mode && !!got); main.setAttribute("aria-expanded", String(!!mode));
-    main.replaceChildren(...(mode === "tap" ? [icon("no")] : mode ? [] : got ? [icon(now === "skipped" ? "skip" : now), el("span", null, got)] : [icon("up"), el("span", null, "Rate")]));
+    main.replaceChildren(...(mode === "tap" ? [icon("no")] : mode ? [] : got ? [icon(now === "skipped" ? "skip" : now), el("span", null, got)] : [icon("star"), el("span", null, "Rate")]));
     main.setAttribute("aria-label", mode ? "Close the answers" : got ? `${got}. Your answer. Change it` : "Rate this card: press and drag to an answer, or tap");
     btns.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === now)));
   }

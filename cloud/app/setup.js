@@ -22,11 +22,11 @@ export function fieldsFor(step, p) {
       f.push({ name: `hours_${a.id}`, label: "Hours per week", kind: "number", value: a.hours, group: g });
       f.push({ name: `class_${a.id}`, label: "What it is for", kind: "select", value: a.class, group: g,
         options: [["", "not set"], ...p.classes.map((c) => [c, `${c}: ${p.class_help[c] || ""}`])] });
-      f.push({ name: `desc_${a.id}`, label: "What counts as this (optional)", kind: "text", ph: "e.g. paid tasks, meetings, code review", value: a.description, group: g });
-      f.push({ name: `kw_${a.id}`, label: "Words that show up when you do it (optional)", kind: "text", value: a.keywords, group: g });
-      f.push({ name: `better_3m_${a.id}`, label: "Better in 3 months (optional)", kind: "text", ph: "e.g. solve medium problems in 25 minutes", value: a.better_3m, group: g });
-      f.push({ name: `short_run_${a.id}`, label: "What it does for you this week (optional)", kind: "text", value: a.short_run, group: g });
-      f.push({ name: `long_run_${a.id}`, label: "What it does for you in a year (optional)", kind: "text", value: a.long_run, group: g });
+      f.push({ fold: true, name: `desc_${a.id}`, label: "What counts as this (optional)", kind: "text", ph: "e.g. paid tasks, meetings, code review", value: a.description, group: g });
+      f.push({ fold: true, name: `kw_${a.id}`, label: "Words that show up when you do it (optional)", kind: "text", value: a.keywords, group: g });
+      f.push({ fold: true, name: `better_3m_${a.id}`, label: "Better in 3 months (optional)", kind: "text", ph: "e.g. solve medium problems in 25 minutes", value: a.better_3m, group: g });
+      f.push({ fold: true, name: `short_run_${a.id}`, label: "What it does for you this week (optional)", kind: "text", value: a.short_run, group: g });
+      f.push({ fold: true, name: `long_run_${a.id}`, label: "What it does for you in a year (optional)", kind: "text", value: a.long_run, group: g });
     });
   } else if (step === 3) {
     p.anchors.forEach((a) => {
@@ -105,7 +105,7 @@ export async function drawAbout(out, p, h) {
   const draft = await h.draft(stepNow);
   const vals = startValues(fields, draft, p.rev[String(stepNow)]);
   const form = el("form"), inputs = {};
-  let group = null, box = null;
+  let group = null, box = null, extra = null;
   const segment = (options, current, onPick, note, label) => {   // one pressed button at a time; the meaning of the pressed one shows underneath
     const seg = el("div", "seg"), all = [];
     seg.setAttribute("role", "group"); if (label) seg.setAttribute("aria-label", label);
@@ -115,7 +115,14 @@ export async function drawAbout(out, p, h) {
   };
   fields.forEach((fd) => {
     if (fd.group !== group) { group = fd.group; box = el("div", "fgroup"); if (group) form.append(el("h3", "fhead", group)); form.append(box); }
-    const id = `f_${fd.name}`;
+    const id = `f_${fd.name}`, main = box;
+    if (fd.fold) {   // the optional fields of an area sit behind one line; they are read and saved all the same
+      if (!extra || extra.of !== main) {
+        const filled = fields.filter((x) => x.group === fd.group && x.fold && String(vals[x.name] || "").trim()).length;
+        extra = h.fold(main, `setup:${fd.group}`, `Optional details · ${filled} filled`); extra.of = main;
+      }
+      box = extra.body;
+    }
     if (fd.kind === "multi") {
       const row = el("div", "fcell"), chosen = new Set(vals[fd.name]);
       inputs[fd.name] = () => [...chosen];
@@ -157,6 +164,7 @@ export async function drawAbout(out, p, h) {
       if (fd.hint) cell.append(el("span", "hint", fd.hint));
       box.append(cell);
     }
+    box = main;
   });
   if (stepNow === 3) {   // one empty "Your own moment" is enough to start; more appear when asked for
     const rows = [1, 2].map((i) => ["name", "time"].map((k) => { const f = form.querySelector(`#f_new_${k}_${i}`); return f && f.closest(".fcell, .frow"); }).filter(Boolean));

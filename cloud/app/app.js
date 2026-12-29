@@ -141,6 +141,10 @@ async function render() {
       info.type = "button"; info.setAttribute("aria-label", `About this page: ${h.title.replace(/^About /, "")}`);
       info.addEventListener("click", () => openSheet(h.title, h.text.map((x) => el("p", null, x)), () => {}));
       h1.replaceWith(head); head.append(h1, info);
+      if (route !== "appearance" && !(await store.get(`kv:tip:${route}`))) {   // the first visits only, until "Got it"
+        const tip = el("div", "card tip"); tip.append(el("p", null, `${h.text[0].split(". ")[0].replace(/\.$/, "")}.`), btn("Got it", async () => { await store.set(`kv:tip:${route}`, true); tip.remove(); }, "alt"));
+        head.after(tip);
+      }
     }
   }
   if (mine === gen) {
@@ -196,7 +200,7 @@ async function viewAbout(out) {
   const snap = await engine.snap("snap-profile"), q = new URLSearchParams(location.hash.split("?")[1] || "");
   const p = snap ? snap.payload : null;
   const stepNow = Math.min(6, Math.max(1, Number(q.get("step")) || (p ? p.step : 1)));
-  await drawAbout(out, p, { el, btn, store, queue, runSync, syncSoon, stepNow, redraw: (n) => { location.hash = `#/about?step=${n}`; }, draft: (n) => store.get(`pdraft:${n}`), suggest: suggestField });
+  await drawAbout(out, p, { el, btn, store, queue, runSync, syncSoon, stepNow, redraw: (n) => { location.hash = `#/about?step=${n}`; }, draft: (n) => store.get(`pdraft:${n}`), suggest: suggestField, fold });
   if (snap) out.append(el("p", "hint", `From the laptop, ${ago(snap.updated_at)}`));
 }
 
@@ -204,8 +208,8 @@ async function viewDo(out) {
   const today = journalDay(), answered = await answersFor(today), v = doView({ snap: await engine.snap("snap-do"), answers: answered, now: new Date() });
   out.append(el("h1", null, "Do"));
   const total = Math.max(answered.length, Math.min(3, answered.length + (v.actions || []).length));   // answered actions are refilled up to the daily cap of 3   // the day line: how much of today's list is answered
-  if (total) { const bar = el("progress"); bar.max = total; bar.value = answered.length; bar.setAttribute("aria-label", `${answered.length} of ${total} actions answered today`); out.append(bar, el("p", "hint", `${answered.length} of ${total} answered today`)); }
-  if (v.updated_at) out.append(el("p", "hint", `Updated ${ago(v.updated_at)}`));
+  if (total) { const bar = el("progress"); bar.max = total; bar.value = answered.length; bar.setAttribute("aria-label", `${answered.length} of ${total} actions answered today`); out.append(bar, el("p", "hint", `${answered.length} of ${total} answered today${v.updated_at ? ` · updated ${ago(v.updated_at)}` : ""}`)); }
+  else if (v.updated_at) out.append(el("p", "hint", `Updated ${ago(v.updated_at)}`));
   if (v.message) { const c = el("div", "card"); c.append(el("p", null, v.message)); if (v.state === "finish_setup") c.append(btn("Open Setup", () => { location.hash = "#/about"; })); out.append(c); }
   if (v.gap && (v.state === "not_enough_data" || v.gap.yesterdayMissing)) {   // say which days are empty and open them: Do needs 4 journaled days of the last 7
     const g = v.gap, c = el("div", "card");
@@ -215,9 +219,11 @@ async function viewDo(out) {
     c.append(row); out.append(c);
   }
   if (v.plan && v.plan.stale_note) out.append(el("p", "hint", v.plan.stale_note));
-  (v.actions || []).forEach((a) => {
-    const c = el("div", "card action");
-    c.append(el("p", "hint", `${a.anchor.time}, ${a.anchor.name}`), el("h2", null, `${a.minutes} min, ${a.title}`), el("p", "hint", a.why));
+  (v.actions || []).forEach((a, i) => {   // the first action is whole; the others are one line until tapped
+    const c = el(i ? "details" : "div", "card action");
+    if (i) { c.open = !!openState.get(`do:${a.key}`); c.addEventListener("toggle", () => openState.set(`do:${a.key}`, c.open));
+      c.append(el("summary", null, `${a.anchor.time} · ${a.minutes} min, ${a.title}`), el("p", "hint", `${a.anchor.name}. ${a.why}`)); }
+    else c.append(el("p", "hint", `${a.anchor.time}, ${a.anchor.name}`), el("h2", null, `${a.minutes} min, ${a.title}`), el("p", "hint", a.why));
     const row = el("div", "row");
     [["done", "Done"], ["not_now", "Not now"], ["not_relevant", "Not relevant"]].forEach(([ans, lab]) => row.append(btn(lab, async () => {
       const list = await answersFor(today); list.push({ key: a.key, answer: ans, date: today }); await store.set(`ans:${today}`, list);
@@ -315,36 +321,20 @@ async function viewWeek(out) {
     });
     out.append(ul);
   }
-  const det = fold(out, "weektable", "Details").body;   // every number stays one tap away
-  det.append(table(["Area", "Done (h)", "Target for these days (h)", "Gap (h)", "Share of shortfall"], v.rows.map((r) => [r.label, r.done, r.target, r.gap, r.share])));
-  det.append(el("p", "hint", "Only verified episodes count. A positive gap means behind target; a negative gap means ahead."));
-  out.append(el("h2", null, "Where the time went"), el("p", null, v.ledger.note));
-  out.append(table(["Class", ...v.ledger.days, "Week (h)"], v.ledger.classes.map((c) => [c.name, ...c.days, c.week])));
-  if (v.meaning.length) {
-    out.append(el("h3", null, "What this time means (your own words)"));
-    const ul = el("ul");
-    v.meaning.forEach((m) => { const li = el("li"); li.append(el("strong", null, m.label + (m.hours ? ` (${m.hours} h)` : "")));
-      [["This week", m.this_week], ["In a year", m.in_a_year], ["Better in 3 months", m.in_3_months]].filter(([, x]) => x).forEach(([k, x]) => { li.append(document.createElement("br"), document.createTextNode(`${k}: ${x}`)); });
-      ul.append(li); });
-    out.append(ul);
-  }
-  if (v.drain.length) { const ul = el("ul"); v.drain.forEach((x) => ul.append(el("li", null, x))); out.append(ul); }
   if (v.waiting_area) out.append(el("p", "hint", `${v.waiting_area} episode(s) need an area: assign them in Review queue.`));
-  if (v.waiting_area) out.append(moreLinks(el, ["review"]));   // the link only when something is waiting there
   if (v.rate.length) {   // weekly rating: kept on this phone at once, sent to the laptop as a command
-    out.append(el("h2", "fhead", "How did this week go?"));
     const rk = `wrate:${v.week}`, mine = (await store.get(rk)) || {}, WORDS = { 1: "Rough", 2: "Slow", 3: "Fine", 4: "Good", 5: "Great" }, box = el("div", "fgroup");
+    const rated = v.rate.filter((a) => mine[a.id] || a.rating).length;
     v.rate.forEach((a) => {
       const cell = el("div", "fcell"), cur = mine[a.id] || a.rating, seg = el("div", "seg"), say = el("span", "hint fnote", cur ? `${cur}: ${WORDS[cur]}` : "Tap a number: 1 is rough, 5 is great");
       cell.append(el("span", "flabel", a.label)); seg.setAttribute("role", "group"); seg.setAttribute("aria-label", `Rating for ${a.label}`);
       [1, 2, 3, 4, 5].forEach((n) => { const b = btn(String(n), async () => { mine[a.id] = n; await store.set(rk, mine); await queue("week.rate", { week: v.week, area: a.id, rating: n }); syncSoon(); render(); }); b.setAttribute("aria-pressed", String(cur === n)); b.setAttribute("aria-label", `${n}: ${WORDS[n]}`); seg.append(b); });
       cell.append(seg, say); box.append(cell);
     });
-    out.append(box);
+    fold(out, "weekrate", `How did this week go? · ${rated} of ${v.rate.length}`).body.append(box);
   }
   const done = (await store.get("wassign")) || {}, todo = v.todo.filter((e) => !done[e.id]);
   if (todo.length) {
-    out.append(el("h2", "fhead", "Which area was this?"));
     const box = el("div", "fgroup");
     todo.forEach((e) => {
       const cell = el("div", "fcell"), chips = el("div", "chips");
@@ -352,14 +342,28 @@ async function viewWeek(out) {
       v.areaOptions.forEach((a) => chips.append(btn(a.label, async () => { done[e.id] = a.id; await store.set("wassign", done); await queue("episode.assign", { episode_id: e.id, area: a.id }); syncSoon(); render(); }, "chip")));
       cell.append(chips); box.append(cell);
     });
-    out.append(box);
+    const sec = fold(out, "weekassign", `Which area was this? · ${todo.length}`).body; sec.append(box);
+    if (v.waiting_area) sec.append(moreLinks(el, ["review"]));
   }
-  out.append(el("h2", null, "Today so far"), el("p", null, v.today.length ? v.today.join(", ") + "." : "Nothing counted yet."));
-  out.append(el("h2", null, "Recurring frustrations"));
-  if (v.frustrations.length) { const ul = el("ul"); v.frustrations.forEach((x) => ul.append(el("li", null, x))); out.append(ul); } else out.append(el("p", null, "None repeated this week."));
-  out.append(el("h2", null, "Commitments"));
-  if (!v.commitments.length) out.append(el("p", null, "None."));
-  v.commitments.forEach((c) => { out.append(el("h3", null, c.title)); const ul = el("ul"); c.items.forEach((x) => ul.append(el("li", null, x))); out.append(ul); });
+  const went = fold(out, "weekwent", "Where the time went").body;   // every number stays one tap away
+  went.append(el("p", null, v.ledger.note), table(["Class", ...v.ledger.days, "Week (h)"], v.ledger.classes.map((c) => [c.name, ...c.days, c.week])));
+  went.append(table(["Area", "Done (h)", "Target for these days (h)", "Gap (h)", "Share of shortfall"], v.rows.map((r) => [r.label, r.done, r.target, r.gap, r.share])));
+  went.append(el("p", "hint", "Only verified episodes count. A positive gap means behind target; a negative gap means ahead."));
+  if (v.drain.length) { const ul = el("ul"); v.drain.forEach((x) => ul.append(el("li", null, x))); went.append(ul); }
+  if (v.meaning.length) {
+    const ul = el("ul");
+    v.meaning.forEach((m) => { const li = el("li"); li.append(el("strong", null, m.label + (m.hours ? ` (${m.hours} h)` : "")));
+      [["This week", m.this_week], ["In a year", m.in_a_year], ["Better in 3 months", m.in_3_months]].filter(([, x]) => x).forEach(([k, x]) => { li.append(document.createElement("br"), document.createTextNode(`${k}: ${x}`)); });
+      ul.append(li); });
+    fold(out, "weekmean", "What this time means").body.append(ul);
+  }
+  if (v.waiting_area && !todo.length) out.append(moreLinks(el, ["review"]));   // the link only when something is waiting there
+  fold(out, "weektoday", "Today so far").body.append(el("p", null, v.today.length ? v.today.join(", ") + "." : "Nothing counted yet."));
+  const fr = fold(out, "weekfrust", `Recurring frustrations · ${v.frustrations.length}`).body;
+  if (v.frustrations.length) { const ul = el("ul"); v.frustrations.forEach((x) => ul.append(el("li", null, x))); fr.append(ul); } else fr.append(el("p", null, "None repeated this week."));
+  const com = fold(out, "weekcommit", `Commitments · ${v.commitments.length}`).body;
+  if (!v.commitments.length) com.append(el("p", null, "None."));
+  v.commitments.forEach((c) => { com.append(el("h3", null, c.title)); const ul = el("ul"); c.items.forEach((x) => ul.append(el("li", null, x))); com.append(ul); });
 }
 
 async function viewTimeline(out) {
