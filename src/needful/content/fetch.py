@@ -2,6 +2,7 @@
 conditional GET (ETag / Last-Modified), body size capped, every request logged in fetch_log (url and status only).
 The URLs come from feeds.yaml, never from profile topics, areas or journal words: nothing private is ever in a request.
 Fetched text is data, never instructions."""
+
 import time
 import urllib.error
 import urllib.request
@@ -14,7 +15,16 @@ TIMEOUT = 20
 
 
 class Fetcher:
-    def __init__(self, conn, contact: str, opener=None, sleep=time.sleep, clock=time.monotonic, min_gap: float = 1.0, accept: str | None = None):
+    def __init__(
+        self,
+        conn,
+        contact: str,
+        opener=None,
+        sleep=time.sleep,
+        clock=time.monotonic,
+        min_gap: float = 1.0,
+        accept: str | None = None,
+    ):
         if not (contact or "").strip():
             raise ValueError("a personal contact is needed for the User-Agent (fetch.contact in config.local.yaml)")
         self.conn, self.sleep, self.clock, self.min_gap = conn, sleep, clock, min_gap
@@ -25,8 +35,10 @@ class Fetcher:
         self._robots: dict[str, urllib.robotparser.RobotFileParser | None] = {}
 
     def _log(self, url: str, status: int, robots_ok: bool, etag_hit: bool = False) -> None:
-        self.conn.execute("INSERT INTO fetch_log(ts, url, status, robots_ok, etag_hit) VALUES (?,?,?,?,?)",
-                          (datetime.now().isoformat(timespec="seconds"), url, status, int(robots_ok), int(etag_hit)))
+        self.conn.execute(
+            "INSERT INTO fetch_log(ts, url, status, robots_ok, etag_hit) VALUES (?,?,?,?,?)",
+            (datetime.now().isoformat(timespec="seconds"), url, status, int(robots_ok), int(etag_hit)),
+        )
         self.conn.commit()
 
     def _wait(self, host: str) -> None:
@@ -70,30 +82,76 @@ class Fetcher:
         """-> {ok, status, body, etag, last_modified, not_modified, reason}. Never raises on network trouble."""
         if not self.allowed(url):
             self._log(url, 0, False)
-            return {"ok": False, "status": 0, "body": b"", "etag": etag, "last_modified": last_modified,
-                    "not_modified": False, "reason": "robots_or_unreachable"}
-        cond = {**({"If-None-Match": etag} if etag else {}), **({"If-Modified-Since": last_modified} if last_modified else {})}
+            return {
+                "ok": False,
+                "status": 0,
+                "body": b"",
+                "etag": etag,
+                "last_modified": last_modified,
+                "not_modified": False,
+                "reason": "robots_or_unreachable",
+            }
+        cond = {
+            **({"If-None-Match": etag} if etag else {}),
+            **({"If-Modified-Since": last_modified} if last_modified else {}),
+        }
         self._wait(urlsplit(url).netloc)
         try:
             with self._request(url, cond) as r:
                 body = r.read(MAX_BYTES + 1)
                 if len(body) > MAX_BYTES:
                     self._log(url, getattr(r, "status", 200), True)
-                    return {"ok": False, "status": 200, "body": b"", "etag": etag, "last_modified": last_modified,
-                            "not_modified": False, "reason": "too_large"}
+                    return {
+                        "ok": False,
+                        "status": 200,
+                        "body": b"",
+                        "etag": etag,
+                        "last_modified": last_modified,
+                        "not_modified": False,
+                        "reason": "too_large",
+                    }
                 h = getattr(r, "headers", None) or {}
                 self._log(url, getattr(r, "status", 200), True)
-                final = r.geturl() if hasattr(r, "geturl") else url   # after any redirects
-                return {"ok": True, "status": getattr(r, "status", 200), "body": body, "etag": h.get("ETag"),
-                        "last_modified": h.get("Last-Modified"), "not_modified": False, "reason": "", "final_url": final}
+                final = r.geturl() if hasattr(r, "geturl") else url  # after any redirects
+                return {
+                    "ok": True,
+                    "status": getattr(r, "status", 200),
+                    "body": body,
+                    "etag": h.get("ETag"),
+                    "last_modified": h.get("Last-Modified"),
+                    "not_modified": False,
+                    "reason": "",
+                    "final_url": final,
+                }
         except urllib.error.HTTPError as e:
             self._log(url, e.code, True, etag_hit=e.code == 304)
             if e.code == 304:
-                return {"ok": True, "status": 304, "body": b"", "etag": etag, "last_modified": last_modified,
-                        "not_modified": True, "reason": ""}
-            return {"ok": False, "status": e.code, "body": b"", "etag": etag, "last_modified": last_modified,
-                    "not_modified": False, "reason": f"http_{e.code}"}
+                return {
+                    "ok": True,
+                    "status": 304,
+                    "body": b"",
+                    "etag": etag,
+                    "last_modified": last_modified,
+                    "not_modified": True,
+                    "reason": "",
+                }
+            return {
+                "ok": False,
+                "status": e.code,
+                "body": b"",
+                "etag": etag,
+                "last_modified": last_modified,
+                "not_modified": False,
+                "reason": f"http_{e.code}",
+            }
         except Exception:
             self._log(url, 0, True)
-            return {"ok": False, "status": 0, "body": b"", "etag": etag, "last_modified": last_modified,
-                    "not_modified": False, "reason": "network"}
+            return {
+                "ok": False,
+                "status": 0,
+                "body": b"",
+                "etag": etag,
+                "last_modified": last_modified,
+                "not_modified": False,
+                "reason": "network",
+            }

@@ -19,8 +19,24 @@ def test_migrate_from_empty_creates_all_tables():
     db.migrate(conn)
     db.migrate(conn)  # idempotent
     names = set(db.tables(conn))
-    for t in ["journal", "day", "tracker_block", "episode", "need", "item", "validation", "batch",
-              "triage", "pick", "outcome", "bandit", "egress_log", "fetch_log", "job_state", "weekly_rating"]:
+    for t in [
+        "journal",
+        "day",
+        "tracker_block",
+        "episode",
+        "need",
+        "item",
+        "validation",
+        "batch",
+        "triage",
+        "pick",
+        "outcome",
+        "bandit",
+        "egress_log",
+        "fetch_log",
+        "job_state",
+        "weekly_rating",
+    ]:
         assert t in names
 
 

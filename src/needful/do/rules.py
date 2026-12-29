@@ -10,10 +10,18 @@ inputs = {today, snapshot_date,
           hidden: [action keys the person answered done/not now today, or marked not relevant this week]  (optional)}
 Order, first match wins: finish_setup, low_mood, not_enough_data, plan.
 Only `invest` areas ever produce an action; rest, maintain and drain are never nagged."""
+
 import math
 from datetime import date, timedelta
 
-DEFAULTS = {"min_minutes": 10, "max_minutes": 45, "stale_days": 3, "commitment_minutes": 20, "commitment_days": 3, "max_actions": 3}
+DEFAULTS = {
+    "min_minutes": 10,
+    "max_minutes": 45,
+    "stale_days": 3,
+    "commitment_minutes": 20,
+    "commitment_days": 3,
+    "max_actions": 3,
+}
 MOOD_MAX, MOOD_RUN, FEELING_MEAN_MAX = 2, 3, -1.5
 
 
@@ -69,19 +77,41 @@ def plan_day(inp: dict, cfg: dict | None = None) -> dict:
     free = [a for a in anchors if not _quiet(a["time"], q.get("start", ""), q.get("end", ""))]
     cands = []
     soon = today + timedelta(days=c["commitment_days"])
-    due = sorted((x for x in inp.get("commitments") or [] if x.get("due_date") and _d(x["due_date"]) <= soon),
-                 key=lambda x: (x["due_date"], x["id"]))
+    due = sorted(
+        (x for x in inp.get("commitments") or [] if x.get("due_date") and _d(x["due_date"]) <= soon),
+        key=lambda x: (x["due_date"], x["id"]),
+    )
     for x in due:
-        cands.append({"kind": "commitment", "key": f"commitment:{x['id']}", "area": None, "text": x["text"],
-                      "minutes": c["commitment_minutes"],
-                      "why": {"due": x["due_date"], "overdue": _d(x["due_date"]) < today}})
+        cands.append(
+            {
+                "kind": "commitment",
+                "key": f"commitment:{x['id']}",
+                "area": None,
+                "text": x["text"],
+                "minutes": c["commitment_minutes"],
+                "why": {"due": x["due_date"], "overdue": _d(x["due_date"]) < today},
+            }
+        )
     rows = needs.get("rows") or {}
-    gaps = sorted(((k, r) for k, r in rows.items() if (r.get("gap") or 0) > 0 and (areas.get(k) or {}).get("class") == "invest"),
-                  key=lambda kr: (-(kr[1].get("weight") or 0), kr[0]))
+    gaps = sorted(
+        ((k, r) for k, r in rows.items() if (r.get("gap") or 0) > 0 and (areas.get(k) or {}).get("class") == "invest"),
+        key=lambda kr: (-(kr[1].get("weight") or 0), kr[0]),
+    )
     for k, r in gaps:
         last = (inp.get("last_logged") or {}).get(k)
-        cands.append({"kind": "area", "key": f"area:{k}", "area": k, "text": None, "minutes": minutes_for(r["gap"], c),
-                      "why": {"gap_hours": math.floor(r["gap"] / 6 + 0.5) / 10, "days_since": (today - _d(last)).days if last else None}})
+        cands.append(
+            {
+                "kind": "area",
+                "key": f"area:{k}",
+                "area": k,
+                "text": None,
+                "minutes": minutes_for(r["gap"], c),
+                "why": {
+                    "gap_hours": math.floor(r["gap"] / 6 + 0.5) / 10,
+                    "days_since": (today - _d(last)).days if last else None,
+                },
+            }
+        )
     hidden = set(inp.get("hidden") or [])
     cands = [x for x in cands if x["key"] not in hidden]  # answered actions leave room for the next best one
     stale = (today - _d(inp.get("snapshot_date") or inp["today"])).days
@@ -90,7 +120,7 @@ def plan_day(inp: dict, cfg: dict | None = None) -> dict:
         limit = min(limit, 1)
         out["stale_note"] = f"last updated {stale} days ago"
     had = bool(cands)
-    cands = cands[:min(limit, len(free))]
+    cands = cands[: min(limit, len(free))]
     for cand, a in zip(cands, free):  # priority order gets the earliest free moment, so actions come out in clock order
         cand["anchor"] = {"name": a["name"], "time": a["time"]}
     out["actions"] = cands

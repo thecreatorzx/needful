@@ -13,7 +13,7 @@ def test_the_loop_calls_the_job_repeatedly_survives_a_failure_and_stops_on_reque
         if len(calls) == 1:
             raise RuntimeError("first tick fails")
 
-    stop = background.start(job, 0.0005)        # 30 ms
+    stop = background.start(job, 0.0005)  # 30 ms
     assert isinstance(stop, threading.Event)
     for _ in range(100):
         if len(calls) >= 3:
@@ -22,7 +22,7 @@ def test_the_loop_calls_the_job_repeatedly_survives_a_failure_and_stops_on_reque
     stop.set()
     n = len(calls)
     time.sleep(0.15)
-    assert n >= 3 and len(calls) <= n + 1     # kept going after the failure, stopped after the event
+    assert n >= 3 and len(calls) <= n + 1  # kept going after the failure, stopped after the event
 
 
 def test_zero_minutes_switches_it_off_and_the_default_is_on():

@@ -1,5 +1,6 @@
 """Downloads approved library items from the cloud into the local item, slide and quiz tables. The cloud already checked
 each item against its source text (the same guards as digest.py) and dropped that text, so this only checks shape."""
+
 from urllib.parse import urlsplit
 
 from . import digest, trust
@@ -16,15 +17,27 @@ def _cursor(conn) -> int:
 
 
 def _set_cursor(conn, n: int, now) -> None:
-    conn.execute("INSERT INTO sync_cursor(name, cursor, updated_at) VALUES (?,?,?) ON CONFLICT(name) DO UPDATE SET "
-                 "cursor=excluded.cursor, updated_at=excluded.updated_at", (CURSOR, n, now.isoformat(timespec="seconds")))
+    conn.execute(
+        "INSERT INTO sync_cursor(name, cursor, updated_at) VALUES (?,?,?) ON CONFLICT(name) DO UPDATE SET "
+        "cursor=excluded.cursor, updated_at=excluded.updated_at",
+        (CURSOR, n, now.isoformat(timespec="seconds")),
+    )
 
 
 def _ok_shape(it: dict) -> bool:
     parts = it.get("parts")
-    return (isinstance(it.get("url"), str) and it["url"].startswith(("http://", "https://")) and str(it.get("title") or "").strip()
-            and str(it.get("publisher") or "").strip() and isinstance(parts, list) and 1 <= len(parts) <= 7
-            and all(isinstance(p, dict) and str(p.get("title") or "").strip() and str(p.get("body") or "").strip() for p in parts))
+    return (
+        isinstance(it.get("url"), str)
+        and it["url"].startswith(("http://", "https://"))
+        and str(it.get("title") or "").strip()
+        and str(it.get("publisher") or "").strip()
+        and isinstance(parts, list)
+        and 1 <= len(parts) <= 7
+        and all(
+            isinstance(p, dict) and str(p.get("title") or "").strip() and str(p.get("body") or "").strip()
+            for p in parts
+        )
+    )
 
 
 def _epoch_check(conn, data: dict, since: int, now) -> int:
@@ -34,8 +47,11 @@ def _epoch_check(conn, data: dict, since: int, now) -> int:
     if not isinstance(ep, int):
         return since
     r = conn.execute("SELECT cursor FROM sync_cursor WHERE name=?", (EPOCH,)).fetchone()
-    conn.execute("INSERT INTO sync_cursor(name, cursor, updated_at) VALUES (?,?,?) ON CONFLICT(name) DO UPDATE SET "
-                 "cursor=excluded.cursor, updated_at=excluded.updated_at", (EPOCH, ep, now.isoformat(timespec="seconds")))
+    conn.execute(
+        "INSERT INTO sync_cursor(name, cursor, updated_at) VALUES (?,?,?) ON CONFLICT(name) DO UPDATE SET "
+        "cursor=excluded.cursor, updated_at=excluded.updated_at",
+        (EPOCH, ep, now.isoformat(timespec="seconds")),
+    )
     if r and r["cursor"] != ep:
         _set_cursor(conn, 0, now)
         return 0
@@ -61,7 +77,9 @@ def pull(conn, cloud, areas: dict, now, progress=None) -> dict:
                 stats["known"] += 1
                 continue
             name = str(it["publisher"]).strip()[:100]
-            conn.execute("INSERT INTO source(name, kind, url) VALUES (?, 'library', NULL) ON CONFLICT(name) DO NOTHING", (name,))
+            conn.execute(
+                "INSERT INTO source(name, kind, url) VALUES (?, 'library', NULL) ON CONFLICT(name) DO NOTHING", (name,)
+            )
             sid = conn.execute("SELECT id FROM source WHERE name=?", (name,)).fetchone()["id"]
             first = it["parts"][0]["body"]
             text = " ".join(p["title"] + " " + p["body"] for p in it["parts"])
@@ -69,15 +87,33 @@ def pull(conn, cloud, areas: dict, now, progress=None) -> dict:
             cur = conn.execute(
                 "INSERT INTO item(source_id, url, domain, title, published, fetched, summary, area, type, status) "
                 "VALUES (?,?,?,?,?,?,?,?, 'digest', 'new')",
-                (sid, it["url"], urlsplit(it["url"]).hostname, str(it["title"]).strip()[:200], pub,
-                 now.isoformat(timespec="seconds"), first[:500], tag_area(f"{it['title']} {text}", areas)))
+                (
+                    sid,
+                    it["url"],
+                    urlsplit(it["url"]).hostname,
+                    str(it["title"]).strip()[:200],
+                    pub,
+                    now.isoformat(timespec="seconds"),
+                    first[:500],
+                    tag_area(f"{it['title']} {text}", areas),
+                ),
+            )
             trust.save_signals(conn, cur.lastrowid, it.get("signals"))
             trust.save_claims(conn, cur.lastrowid, it.get("claims"))
-            digest.save(conn, cur.lastrowid, {
-                "ok": True, "parts": [{"title": p["title"].strip(), "body": p["body"].strip()} for p in it["parts"]],
-                "fact": it.get("fact") if isinstance(it.get("fact"), dict) else None,
-                "action": it.get("action") if isinstance(it.get("action"), str) else None,
-                "questions": [q for q in it.get("questions") or [] if isinstance(q, dict)], "dropped": {}}, "cloud", now)
+            digest.save(
+                conn,
+                cur.lastrowid,
+                {
+                    "ok": True,
+                    "parts": [{"title": p["title"].strip(), "body": p["body"].strip()} for p in it["parts"]],
+                    "fact": it.get("fact") if isinstance(it.get("fact"), dict) else None,
+                    "action": it.get("action") if isinstance(it.get("action"), str) else None,
+                    "questions": [q for q in it.get("questions") or [] if isinstance(q, dict)],
+                    "dropped": {},
+                },
+                "cloud",
+                now,
+            )
             stats["new"] += 1
         since = data.get("cursor", since) if isinstance(data.get("cursor"), int) else since
         _set_cursor(conn, since, now)

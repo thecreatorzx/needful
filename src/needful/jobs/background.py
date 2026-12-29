@@ -2,6 +2,7 @@
 called /jobs/run-due (every few hours), so a journal sent from the phone waited until the app was restarted. Each tick only runs jobs
 that are due (the cloud sync every 5 minutes, the others on their own longer intervals), skips while another run is working, and one
 failure never stops the loop."""
+
 import logging
 import threading
 import time
@@ -9,7 +10,7 @@ import time
 from needful import claude_log
 
 log = logging.getLogger("needful.jobs")
-BEAT_SECONDS = 1800   # one "still alive" line per half hour: proof in the debug file that the loop kept running
+BEAT_SECONDS = 1800  # one "still alive" line per half hour: proof in the debug file that the loop kept running
 
 
 def start(fn, minutes: float) -> threading.Event | None:

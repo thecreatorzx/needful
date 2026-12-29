@@ -2,6 +2,7 @@
 
 Privacy: the probe reports counts and field names only, never an app name, title or value.
 """
+
 import logging
 import os
 import subprocess
@@ -58,21 +59,32 @@ def probe(client, cfg: dict, now: datetime | None = None) -> dict:
         per_bucket.append((bid, str(meta.get("type") or "?"), len(ev), names))
     wanted = list(a.get("app_fields") or ["app"])
     usable = [f for f in wanted if f in fields]
-    return {"buckets": len(ids), "events_2d": n, "fields": sorted(fields), "app_fields": wanted,
-            "app_field_found": usable[0] if usable else None, "last_event": last, "per_bucket": per_bucket}
+    return {
+        "buckets": len(ids),
+        "events_2d": n,
+        "fields": sorted(fields),
+        "app_fields": wanted,
+        "app_field_found": usable[0] if usable else None,
+        "last_event": last,
+        "per_bucket": per_bucket,
+    }
 
 
 def format_probe(p: dict) -> list[str]:
     if not p["buckets"]:
         return ["no phone buckets yet (is Syncthing synced and has aw-sync imported them?)"]
-    lines = [f"phone buckets={p['buckets']} events_last_2_days={p['events_2d']} last_event={p['last_event']}",
-             "event data field names: " + (", ".join(p["fields"]) or "(no events)")]
+    lines = [
+        f"phone buckets={p['buckets']} events_last_2_days={p['events_2d']} last_event={p['last_event']}",
+        "event data field names: " + (", ".join(p["fields"]) or "(no events)"),
+    ]
     for bid, typ, n, names in p.get("per_bucket", []):
         lines.append(f"  bucket {bid} type={typ} events_2d={n} fields={','.join(names) or '-'}")
     if p["events_2d"]:
         ok = p["app_field_found"]
-        lines.append(f"app field in config={p['app_fields']} -> " +
-                     (f"using '{ok}'" if ok else "NONE of them exist: set android.app_fields to one of the names above"))
+        lines.append(
+            f"app field in config={p['app_fields']} -> "
+            + (f"using '{ok}'" if ok else "NONE of them exist: set android.app_fields to one of the names above")
+        )
     return lines
 
 
@@ -81,6 +93,7 @@ def audit(client, cfg: dict, now: datetime | None = None) -> dict:
     Written after the laptop run of 12-06 where three silent assumptions each hid a problem: the web bucket was never read,
     the media bucket counted as app time, and scheme-less addresses were parsed to no site."""
     from needful.capture.aw_blocks import BROWSERS, domain_of
+
     a = cfg.get("android") or {}
     now = now or datetime.now()
     lo = now - timedelta(days=2)
@@ -108,7 +121,7 @@ def audit(client, cfg: dict, now: datetime | None = None) -> dict:
                 web_n += 1
                 web_site += domain_of(e.get("data") or {}) is not None
             made = all_b[bid].get("created") if isinstance(all_b[bid], dict) else None
-            if made:   # the bucket's own creation time: no 60-day event pull
+            if made:  # the bucket's own creation time: no 60-day event pull
                 web_first = min(filter(None, [web_first, str(made)]))
             else:
                 old = client.events(bid, now - timedelta(days=60), now + timedelta(hours=1))
@@ -123,14 +136,26 @@ def audit(client, cfg: dict, now: datetime | None = None) -> dict:
         warn.append(("WARN", f"{win_n - win_app} of {win_n} phone window events have no app name and are skipped"))
     has_web = any(r[2] == "site names" for r in roles)
     if browser_n and not has_web:
-        warn.append(("WARN", "phone browser time has no site names: there is no web.tab.current bucket "
-                             "(ActivityWatch needs its Accessibility permission, and a supported browser)"))
+        warn.append(
+            (
+                "WARN",
+                "phone browser time has no site names: there is no web.tab.current bucket "
+                "(ActivityWatch needs its Accessibility permission, and a supported browser)",
+            )
+        )
     elif browser_n and has_web and not web_n:
         warn.append(("WARN", "phone browser time has no site names: the web bucket has no events in the last 2 days"))
     if web_n and web_site < 0.5 * web_n:
-        warn.append(("WARN", f"{web_n - web_site} of {web_n} phone web events have no readable site (placeholder or empty address)"))
+        warn.append(
+            (
+                "WARN",
+                f"{web_n - web_site} of {web_n} phone web events have no readable site (placeholder or empty address)",
+            )
+        )
     if web_first:
-        warn.append(("INFO", f"phone site names exist only since {web_first[:16]}: earlier phone browser time has no site"))
+        warn.append(
+            ("INFO", f"phone site names exist only since {web_first[:16]}: earlier phone browser time has no site")
+        )
     return {"roles": roles, "warnings": warn}
 
 
@@ -168,6 +193,7 @@ def phone_files(cfg: dict) -> list:
     """The phone's .db files in the sync folder (not this laptop's own, which is rewritten all day)."""
     import platform
     from pathlib import Path
+
     root = (cfg.get("android") or {}).get("sync_dir")
     if not root or not Path(root).is_dir():
         return []
@@ -181,7 +207,9 @@ def remember_seen(conn, cfg: dict, now) -> None:
     so comparing the file time with the job's start time would leave the 'phone file changed' warning on for ever."""
     files = phone_files(cfg)
     if files:
-        conn.execute("INSERT INTO sync_cursor(name, cursor, updated_at) VALUES (?,?,?) ON CONFLICT(name) DO UPDATE SET "
-                     "cursor=excluded.cursor, updated_at=excluded.updated_at",
-                     (SEEN, int(max(f.stat().st_mtime for f in files)), now.isoformat(timespec="seconds")))
+        conn.execute(
+            "INSERT INTO sync_cursor(name, cursor, updated_at) VALUES (?,?,?) ON CONFLICT(name) DO UPDATE SET "
+            "cursor=excluded.cursor, updated_at=excluded.updated_at",
+            (SEEN, int(max(f.stat().st_mtime for f in files)), now.isoformat(timespec="seconds")),
+        )
         conn.commit()

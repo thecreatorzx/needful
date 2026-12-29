@@ -1,4 +1,5 @@
 """FastAPI app: localhost only, Host allowlist, Origin check on POSTs, docs routes off."""
+
 import json
 import logging
 import os
@@ -42,8 +43,14 @@ WEB = Path(__file__).parent / "web"
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
 
-def create_app(settings: config.Settings | None = None, conn=None, llm=None, now=None,
-               run_jobs_on_start: bool = False, job_env: runner.Env | None = None) -> FastAPI:
+def create_app(
+    settings: config.Settings | None = None,
+    conn=None,
+    llm=None,
+    now=None,
+    run_jobs_on_start: bool = False,
+    job_env: runner.Env | None = None,
+) -> FastAPI:
     s = settings or config.load()
     clock = now or datetime.now
     hour = s.cfg.get("day_start_hour", 4)
@@ -63,12 +70,27 @@ def create_app(settings: config.Settings | None = None, conn=None, llm=None, now
     def cur_areas() -> dict:
         return profile.store.areas(app.state.conn)  # the user's own list, read per request
 
-    PAGE_NAMES = {"/": "do", "/journal": "journal", "/timeline": "timeline", "/learn": "learn", "/week": "week", "/status": "status", "/about": "about", "/setup": "setup", "/review": "review", "/privacy": "privacy", "/model": "model", "/appearance": "appearance"}
+    PAGE_NAMES = {
+        "/": "do",
+        "/journal": "journal",
+        "/timeline": "timeline",
+        "/learn": "learn",
+        "/week": "week",
+        "/status": "status",
+        "/about": "about",
+        "/setup": "setup",
+        "/review": "review",
+        "/privacy": "privacy",
+        "/model": "model",
+        "/appearance": "appearance",
+    }
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
         host = request.headers.get("host", "")
-        path = repr(request.url.path[:80])  # repr: the decoded path is attacker-controlled; no query string is ever logged
+        path = repr(
+            request.url.path[:80]
+        )  # repr: the decoded path is attacker-controlled; no query string is ever logged
         if host not in allowed_hosts:
             log.warning("rejected bad host=%r path=%s", host[:80], path)
             return JSONResponse({"error": "bad host"}, status_code=400)
@@ -87,17 +109,28 @@ def create_app(settings: config.Settings | None = None, conn=None, llm=None, now
         except Exception as e:  # noqa: BLE001 - logged without the message, then a plain 500
             log.error("unhandled error on %s %s: %s", request.method, path, logs.describe(e))
             return JSONResponse({"error": "server error"}, status_code=500)
-        name = (PAGE_NAMES.get(request.url.path) if request.method == "GET" and resp.status_code == 200
-                and not request.headers.get("user-agent", "").startswith("needful-smoke") else None)   # the health check is not you opening pages
+        name = (
+            PAGE_NAMES.get(request.url.path)
+            if request.method == "GET"
+            and resp.status_code == 200
+            and not request.headers.get("user-agent", "").startswith("needful-smoke")
+            else None
+        )  # the health check is not you opening pages
         if name:
-            claude_log.note("page", name=name)   # which laptop page was opened (a fixed list of names, no query, no text)
+            claude_log.note(
+                "page", name=name
+            )  # which laptop page was opened (a fixed list of names, no query, no text)
         if request.url.path.startswith("/static/"):
-            resp.headers["Cache-Control"] = "no-cache"   # always revalidate (cheap): new templates must never meet an old stylesheet
+            resp.headers["Cache-Control"] = (
+                "no-cache"  # always revalidate (cheap): new templates must never meet an old stylesheet
+            )
         if not request.url.path.startswith("/static/"):
             log.info("%s %s -> %d in %dms", request.method, path, resp.status_code, (time.time() - t0) * 1000)
         return resp
 
-    blocklist.configure(s.cfg)   # the owner's own blocked words apply from the first snapshot, whether or not ActivityWatch is on
+    blocklist.configure(
+        s.cfg
+    )  # the owner's own blocked words apply from the first snapshot, whether or not ActivityWatch is on
     templates.env.globals["demo"] = bool(os.environ.get("NEEDFUL_DEMO"))
     templates.env.globals["setup_pending"] = lambda: profile.onboarding.pending(app.state.conn)  # banner on every page
 
@@ -108,21 +141,35 @@ def create_app(settings: config.Settings | None = None, conn=None, llm=None, now
         ready = profile.onboarding.ready(c)
         areas = cur_areas()
         plan = do_rules.plan_day(do_adapter.build_inputs(c, day, areas, s.cfg), s.cfg.get("do")) if ready else None
-        return templates.TemplateResponse(request, "today.html", {
-            "areas": areas, "ready": ready, "missing": profile.onboarding.missing(c), "plan": plan, "day": day.isoformat(),
-            "answers": do_adapter.feedback_today(c, day),
-            "led": ledger.compute(c, day, areas, profile.store.values(c)) if ready else None, "labels": {k: a["label"] for k, a in areas.items()}})
+        return templates.TemplateResponse(
+            request,
+            "today.html",
+            {
+                "areas": areas,
+                "ready": ready,
+                "missing": profile.onboarding.missing(c),
+                "plan": plan,
+                "day": day.isoformat(),
+                "answers": do_adapter.feedback_today(c, day),
+                "led": ledger.compute(c, day, areas, profile.store.values(c)) if ready else None,
+                "labels": {k: a["label"] for k, a in areas.items()},
+            },
+        )
 
     def record_do_feedback(day: str, action_key: str, answer: str) -> bool:
         """Shared by the page and the cloud worker. False for junk input."""
-        if answer not in ("done", "not_now", "not_relevant") or not re.fullmatch(r"(area|commitment):[\w.-]{1,60}", action_key):
+        if answer not in ("done", "not_now", "not_relevant") or not re.fullmatch(
+            r"(area|commitment):[\w.-]{1,60}", action_key
+        ):
             return False
         area = action_key.split(":", 1)[1] if action_key.startswith("area:") else None
         with app.state.lock:
             c = app.state.conn
             c.execute("DELETE FROM do_feedback WHERE date=? AND action_key=?", (day, action_key))  # last answer wins
-            c.execute("INSERT INTO do_feedback(date, area, action_key, answer, at) VALUES (?,?,?,?,?)",
-                      (day, area, action_key, answer, clock().isoformat(timespec="seconds")))
+            c.execute(
+                "INSERT INTO do_feedback(date, area, action_key, answer, at) VALUES (?,?,?,?,?)",
+                (day, area, action_key, answer, clock().isoformat(timespec="seconds")),
+            )
             c.commit()
         log.info("do feedback answer=%s", answer)  # never the action key: it can carry an area id
         return True
@@ -143,11 +190,22 @@ def create_app(settings: config.Settings | None = None, conn=None, llm=None, now
 
     def setup_ctx(step: int, from_about: bool) -> dict:
         c, ob = app.state.conn, profile.onboarding
-        return {"step": step, "steps": ob.STEPS, "last": ob.LAST, "from_about": from_about, "vals": profile.store.values(c),
-                "areas": {k: a for k, a in cur_areas().items()}, "anchors": profile.store.anchors(c),
-                "topics": profile.store.topics(c), "archived": {k: a for k, a in profile.store.areas(c, include_archived=True).items()
-                                                                 if k not in cur_areas()}, "classes": ob.CLASS_HELP, "ex_areas": ob.EXAMPLE_AREAS,
-                "ex_anchors": ob.EXAMPLE_ANCHORS}
+        return {
+            "step": step,
+            "steps": ob.STEPS,
+            "last": ob.LAST,
+            "from_about": from_about,
+            "vals": profile.store.values(c),
+            "areas": {k: a for k, a in cur_areas().items()},
+            "anchors": profile.store.anchors(c),
+            "topics": profile.store.topics(c),
+            "archived": {
+                k: a for k, a in profile.store.areas(c, include_archived=True).items() if k not in cur_areas()
+            },
+            "classes": ob.CLASS_HELP,
+            "ex_areas": ob.EXAMPLE_AREAS,
+            "ex_anchors": ob.EXAMPLE_ANCHORS,
+        }
 
     @app.get("/setup", response_class=HTMLResponse)
     def setup_page(request: Request, step: int | None = None, about: int = 0):
@@ -185,10 +243,21 @@ def create_app(settings: config.Settings | None = None, conn=None, llm=None, now
     @app.get("/about", response_class=HTMLResponse)
     def about_page(request: Request):
         c, ob = app.state.conn, profile.onboarding
-        return templates.TemplateResponse(request, "about.html", {
-            "steps": ob.STEPS, "areas": cur_areas(), "vals": profile.store.values(c), "anchors": profile.store.anchors(c),
-            "topics": profile.store.topics(c), "missing": ob.missing(c), "state": ob.state(c)[0],
-            "apps": ob.top_apps(c), "classes": profile.store.CLASSES})
+        return templates.TemplateResponse(
+            request,
+            "about.html",
+            {
+                "steps": ob.STEPS,
+                "areas": cur_areas(),
+                "vals": profile.store.values(c),
+                "anchors": profile.store.anchors(c),
+                "topics": profile.store.topics(c),
+                "missing": ob.missing(c),
+                "state": ob.state(c)[0],
+                "apps": ob.top_apps(c),
+                "classes": profile.store.CLASSES,
+            },
+        )
 
     @app.post("/about/appclass")
     def about_appclass(device: str = Form(...), app_name: str = Form(..., alias="app"), cls: str = Form("")):
@@ -203,7 +272,9 @@ def create_app(settings: config.Settings | None = None, conn=None, llm=None, now
         if llm is not None:
             return llm
         o = s.cfg["ollama"]
-        return OllamaLLM(o["url"], o["model"], o.get("keep_alive", "2m"), o.get("num_ctx", 4096), o.get("num_thread"), o.get("think"))
+        return OllamaLLM(
+            o["url"], o["model"], o.get("keep_alive", "2m"), o.get("num_ctx", 4096), o.get("num_thread"), o.get("think")
+        )
 
     def get_label_llm():
         """Tracker labelling is short, easy classification: an optional smaller model (ollama.label_model) fits fully on the GPU, so it
@@ -211,7 +282,14 @@ def create_app(settings: config.Settings | None = None, conn=None, llm=None, now
         o = s.cfg["ollama"]
         if llm is not None or not o.get("label_model"):
             return get_llm()
-        return OllamaLLM(o["url"], o["label_model"], o.get("keep_alive", "2m"), o.get("label_num_ctx", 2048), o.get("num_thread"), o.get("think"))
+        return OllamaLLM(
+            o["url"],
+            o["label_model"],
+            o.get("keep_alive", "2m"),
+            o.get("label_num_ctx", 2048),
+            o.get("num_thread"),
+            o.get("think"),
+        )
 
     def parse_day(v: str | None) -> date | None:
         try:
@@ -229,21 +307,44 @@ def create_app(settings: config.Settings | None = None, conn=None, llm=None, now
 
     def saved_days() -> dict:
         """{day: saved time} for every day that already has an entry (the page asks before replacing one)."""
-        return {r["date"]: r["saved_at"][:16].replace("T", " ") for r in
-                app.state.conn.execute("SELECT date, saved_at FROM journal")}
+        return {
+            r["date"]: r["saved_at"][:16].replace("T", " ")
+            for r in app.state.conn.execute("SELECT date, saved_at FROM journal")
+        }
 
     def day_strip(day) -> list[dict]:
         """The last 14 journal days, oldest first, for the Journal day strip (a dot where an entry is saved)."""
         today, saved = store.journal_day(clock(), hour), saved_days()
         days = [today - timedelta(days=i) for i in range(13, -1, -1)]
-        return [{"iso": d.isoformat(), "dow": "MTWTFSS"[d.weekday()], "num": d.day, "label": d.strftime("%a %d %b %Y"), "has": d.isoformat() in saved, "current": d == day} for d in days]
+        return [
+            {
+                "iso": d.isoformat(),
+                "dow": "MTWTFSS"[d.weekday()],
+                "num": d.day,
+                "label": d.strftime("%a %d %b %Y"),
+                "has": d.isoformat() in saved,
+                "current": d == day,
+            }
+            for d in days
+        ]
 
     def journal_view(request: Request, day, message=None, draft=None, status=200):
-        return templates.TemplateResponse(request, "journal.html", {"strip": day_strip(day),
-            "day": day.isoformat(), "b": store.breakdown(app.state.conn, day), "message": message, "draft": draft,
-            "saved_days": saved_days(),
-            "max_chars": max_chars, "max_words": max_words, "reliability": store.reliability(day, store.journal_day(clock(), hour))},
-            status_code=status)
+        return templates.TemplateResponse(
+            request,
+            "journal.html",
+            {
+                "strip": day_strip(day),
+                "day": day.isoformat(),
+                "b": store.breakdown(app.state.conn, day),
+                "message": message,
+                "draft": draft,
+                "saved_days": saved_days(),
+                "max_chars": max_chars,
+                "max_words": max_words,
+                "reliability": store.reliability(day, store.journal_day(clock(), hour)),
+            },
+            status_code=status,
+        )
 
     @app.get("/journal", response_class=HTMLResponse)
     def journal_page(request: Request, date: str | None = None, msg: str | None = None):
@@ -253,7 +354,9 @@ def create_app(settings: config.Settings | None = None, conn=None, llm=None, now
     @app.get("/journal/texts.json")
     def journal_texts():
         """The saved journal texts (newest 400 days), for the Journal page's word suggestions. They are learned in the browser and stay on this laptop."""
-        rows = app.state.conn.execute("SELECT date, text FROM journal j WHERE id = (SELECT MAX(id) FROM journal WHERE date = j.date) ORDER BY date DESC LIMIT 400").fetchall()
+        rows = app.state.conn.execute(
+            "SELECT date, text FROM journal j WHERE id = (SELECT MAX(id) FROM journal WHERE date = j.date) ORDER BY date DESC LIMIT 400"
+        ).fetchall()
         return JSONResponse([[r["date"], r["text"]] for r in rows])
 
     @app.get("/journal/status")
@@ -267,7 +370,9 @@ def create_app(settings: config.Settings | None = None, conn=None, llm=None, now
         ok, replaced, failed, busy, unchanged, nothing_found, empty or too_long."""
         text = raw_text.replace("\r\n", "\n").strip()  # browsers send CRLF: count a line break once
         words = len(text.split())
-        if len(text) > max_chars or words > max_words:  # nothing is saved; the text stays in the box so it can be shortened
+        if (
+            len(text) > max_chars or words > max_words
+        ):  # nothing is saved; the text stays in the box so it can be shortened
             log.info("journal too long day=%s chars=%d words=%d", day, len(text), words)
             return "too_long"
         if not text:
@@ -277,7 +382,9 @@ def create_app(settings: config.Settings | None = None, conn=None, llm=None, now
                 claude_log.note("journal_save_skipped", reason="busy")
                 return "busy"
             with app.state.lock:
-                old = app.state.conn.execute("SELECT text, extracted_at FROM journal WHERE date=?", (day.isoformat(),)).fetchone()
+                old = app.state.conn.execute(
+                    "SELECT text, extracted_at FROM journal WHERE date=?", (day.isoformat(),)
+                ).fetchone()
             recent = False  # only a double tap is skipped: a later save of the same text re-analyses (new areas, a bad first run)
             if old and old["extracted_at"]:
                 try:
@@ -302,8 +409,14 @@ def create_app(settings: config.Settings | None = None, conn=None, llm=None, now
         code = submit_journal(day, text, clock())
         if code == "too_long":
             t = text.replace("\r\n", "\n").strip()
-            return journal_view(request, day, f"Too long: {len(t.split())} words (limit {max_words}), {len(t)} characters "
-                                f"(limit {max_chars}). Shorten it, then save.", t, 400)
+            return journal_view(
+                request,
+                day,
+                f"Too long: {len(t.split())} words (limit {max_words}), {len(t)} characters "
+                f"(limit {max_chars}). Shorten it, then save.",
+                t,
+                400,
+            )
         return RedirectResponse(f"/journal?date={day}&msg={code}", status_code=303)
 
     def analyse_journal(day, text: str, words: int, now, replacing: bool) -> str:
@@ -322,15 +435,17 @@ def create_app(settings: config.Settings | None = None, conn=None, llm=None, now
                 res = extract.extract_journal(get_llm(), text, day, cur_areas(), hour)
             if words >= 15 and not res.get("episodes"):
                 with app.state.lock:
-                    had = app.state.conn.execute("SELECT COUNT(*) FROM episode WHERE journal_id=? AND source IN ('journal','both')",
-                                                 (jid,)).fetchone()[0]
+                    had = app.state.conn.execute(
+                        "SELECT COUNT(*) FROM episode WHERE journal_id=? AND source IN ('journal','both')", (jid,)
+                    ).fetchone()[0]
                 if had:  # never replace a good analysis with an empty one
                     log.warning("journal analysis returned nothing twice day=%s: kept the earlier analysis", day)
                     claude_log.note("journal_extracted_nothing", words=words)
                     return "nothing_found"
             with app.state.lock:  # the slow model call above stays outside the lock
-                store.apply_extraction(app.state.conn, jid, day, res, now, s.cfg["ollama"]["model"], hour,
-                                       s.cfg.get("picks_enabled_from"))
+                store.apply_extraction(
+                    app.state.conn, jid, day, res, now, s.cfg["ollama"]["model"], hour, s.cfg.get("picks_enabled_from")
+                )
                 fuse.fuse_day(app.state.conn, day, s.cfg, hour)  # re-place minutes against tracker blocks
             msg = "replaced" if replacing else "ok"
             log.info("journal extracted day=%s in %.1fs", day, time.time() - t0)
@@ -341,7 +456,9 @@ def create_app(settings: config.Settings | None = None, conn=None, llm=None, now
             claude_log.error("journal_extract_failed", e)
         return msg
 
-    def phone_learn_quiz(pick_id: int, question_id: int, chosen: int) -> bool:   # same code as the Learn page routes, same lock
+    def phone_learn_quiz(
+        pick_id: int, question_id: int, chosen: int
+    ) -> bool:  # same code as the Learn page routes, same lock
         with app.state.lock:
             return quiz.answer(app.state.conn, question_id, pick_id, chosen, clock()) is not None
 
@@ -375,13 +492,28 @@ def create_app(settings: config.Settings | None = None, conn=None, llm=None, now
             return code
 
     def phone_actions() -> dict:
-        return {"submit_journal": submit_journal, "do_feedback": record_do_feedback,
-                "learn_quiz": phone_learn_quiz, "learn_feedback": phone_learn_feedback, "learn_state": phone_learn_state, "learn_recall": phone_learn_recall, "learn_direct": phone_learn_direct,
-                "learn_more": more_cards, "rate_week": rate_week, "assign_episode": assign_episode, "status_check": phone_status_check, "phone_data_sync": phone_data_sync,
-                "profile_save": phone_profile_save, "appclass_set": phone_appclass_set,
-                "confirm_episode": confirm_episode, "reject_episode": reject_episode, "model_quotas": model_quotas, "model_reset": model_reset}
+        return {
+            "submit_journal": submit_journal,
+            "do_feedback": record_do_feedback,
+            "learn_quiz": phone_learn_quiz,
+            "learn_feedback": phone_learn_feedback,
+            "learn_state": phone_learn_state,
+            "learn_recall": phone_learn_recall,
+            "learn_direct": phone_learn_direct,
+            "learn_more": more_cards,
+            "rate_week": rate_week,
+            "assign_episode": assign_episode,
+            "status_check": phone_status_check,
+            "phone_data_sync": phone_data_sync,
+            "profile_save": phone_profile_save,
+            "appclass_set": phone_appclass_set,
+            "confirm_episode": confirm_episode,
+            "reject_episode": reject_episode,
+            "model_quotas": model_quotas,
+            "model_reset": model_reset,
+        }
 
-    app.state.actions = phone_actions   # called later: the functions it names are defined further down
+    app.state.actions = phone_actions  # called later: the functions it names are defined further down
 
     def phone_data_sync() -> bool:
         """The phone's "Sync phone data now": the next job run imports the phone file and re-reads ActivityWatch, like the Sync and check button on the laptop."""
@@ -390,15 +522,21 @@ def create_app(settings: config.Settings | None = None, conn=None, llm=None, now
         return True
 
     def run_jobs(force: bool = False, only: str | None = None) -> dict:
-        asked = getattr(app.state, "force_phone_sync", False) and only is None   # asked for from the phone; taken once, and put back if this run did nothing
+        asked = (
+            getattr(app.state, "force_phone_sync", False) and only is None
+        )  # asked for from the phone; taken once, and put back if this run did nothing
         if asked:
             force, app.state.force_phone_sync = True, False
-        own = prog["task"] is None and only is None  # started by app start or the background task: show it on Status too
+        own = (
+            prog["task"] is None and only is None
+        )  # started by app start or the background task: show it on Status too
         if own:
             begin("jobs")
         try:
             res = _run_jobs(force, only)
-            if asked and res and all(v == "locked" for v in res.values()):   # another run held the lock: the request is still open
+            if (
+                asked and res and all(v == "locked" for v in res.values())
+            ):  # another run held the lock: the request is still open
                 app.state.force_phone_sync = True
             return res
         except Exception:
@@ -417,23 +555,46 @@ def create_app(settings: config.Settings | None = None, conn=None, llm=None, now
         # never holds app.state.lock or an open write transaction. Jobs commit before each slow call.
         path = db.file_path(app.state.conn)
         jconn = db.connect(path) if path else app.state.conn  # an in-memory test database cannot be shared
-        ctx = {"conn": jconn, "cfg": s.cfg, "areas": profile.store.areas(jconn), "now": clock(), "hour": hour,
-               "root": s.root, "llm": get_llm, "label_llm": get_label_llm, "progress": lambda line: say(line),
-               "actions": phone_actions()}  # the same code the pages use, for the cloud worker
+        ctx = {
+            "conn": jconn,
+            "cfg": s.cfg,
+            "areas": profile.store.areas(jconn),
+            "now": clock(),
+            "hour": hour,
+            "root": s.root,
+            "llm": get_llm,
+            "label_llm": get_label_llm,
+            "progress": lambda line: say(line),
+            "actions": phone_actions(),
+        }  # the same code the pages use, for the cloud worker
         # After an upgrade that changes how tracker data is read, rebuild the recent days once (a re-saved journal only
         # re-fuses; it never re-reads ActivityWatch). Days already read AFTER they ended (plus a settle time) are skipped.
         stamp = s.root / "data" / "ingest_version.txt"
-        stale_build = bool(path) and s.cfg.get("activitywatch", {}).get("enabled") and (
-            force or not stamp.exists() or stamp.read_text(encoding="utf-8").strip() != registry.INGEST_VERSION)
-        if stale_build:  # force = the "Sync and check now" button: import the phone file, re-read ActivityWatch, re-fuse
+        stale_build = (
+            bool(path)
+            and s.cfg.get("activitywatch", {}).get("enabled")
+            and (force or not stamp.exists() or stamp.read_text(encoding="utf-8").strip() != registry.INGEST_VERSION)
+        )
+        if (
+            stale_build
+        ):  # force = the "Sync and check now" button: import the phone file, re-read ActivityWatch, re-fuse
             ctx["reingest_days"] = 14
-            jconn.execute("DELETE FROM job_state WHERE name IN ('aw_sync','ingest_tracker','fuse_recent','library_pull','fetch_content')")
+            jconn.execute(
+                "DELETE FROM job_state WHERE name IN ('aw_sync','ingest_tracker','fuse_recent','library_pull','fetch_content')"
+            )
             jconn.commit()
         try:
-            with (nullcontext() if path else app.state.lock):
+            with nullcontext() if path else app.state.lock:
                 jobs = [j for j in registry.build() if j.name == only] if only else registry.build()
-                res = runner.run_due(jconn, jobs, clock(), env, s.root / "data" / "jobs.lock", ctx,
-                                     {**(s.cfg.get("jobs") or {}), **({only: 0} if only else {})})   # only=: run that one job now, whatever its age
+                res = runner.run_due(
+                    jconn,
+                    jobs,
+                    clock(),
+                    env,
+                    s.root / "data" / "jobs.lock",
+                    ctx,
+                    {**(s.cfg.get("jobs") or {}), **({only: 0} if only else {})},
+                )  # only=: run that one job now, whatever its age
         finally:
             if path:
                 jconn.close()
@@ -441,7 +602,9 @@ def create_app(settings: config.Settings | None = None, conn=None, llm=None, now
             stamp.write_text(registry.INGEST_VERSION, encoding="utf-8")
             log.info("tracker data read for the days that needed it (ingest version %s)", registry.INGEST_VERSION)
         log.info("jobs: %s", " ".join(f"{k}={v}" for k, v in res.items()))
-        if any(v != "fresh" for v in res.values()):   # a tick where every job was still fresh says nothing new (the heartbeat covers it)
+        if any(
+            v != "fresh" for v in res.values()
+        ):  # a tick where every job was still fresh says nothing new (the heartbeat covers it)
             claude_log.note("jobs_run", seconds=time.time() - t_jobs, **{f"job_{k}": v for k, v in res.items()})
         return res
 
@@ -467,8 +630,14 @@ def create_app(settings: config.Settings | None = None, conn=None, llm=None, now
     @app.get("/status/progress")
     def status_progress():
         with prog_lock:
-            return JSONResponse({"running": prog["task"] is not None, "task": prog["task"], "line": prog["line"],
-                                 "elapsed": round(time.time() - prog["t0"]) if prog["task"] else 0})
+            return JSONResponse(
+                {
+                    "running": prog["task"] is not None,
+                    "task": prog["task"],
+                    "line": prog["line"],
+                    "elapsed": round(time.time() - prog["t0"]) if prog["task"] else 0,
+                }
+            )
 
     app.state.run_jobs = run_jobs
 
@@ -489,12 +658,21 @@ def create_app(settings: config.Settings | None = None, conn=None, llm=None, now
     def learn_page(request: Request):
         today, c, areas = store.journal_day(clock(), hour), app.state.conn, cur_areas()
         with app.state.lock:
-            learn.ensure_today(c, today, clock(), areas, s.cfg)   # the day's first visit (or the phone sync) makes the batch
+            learn.ensure_today(
+                c, today, clock(), areas, s.cfg
+            )  # the day's first visit (or the phone sync) makes the batch
             has = bool(learn.todays(c, today))
         fc, cc = s.cfg.get("fetch") or {}, s.cfg.get("cloud") or {}
-        return templates.TemplateResponse(request, "learn.html", {
-            "has_cards": has, "has_contact": bool((fc.get("contact") or "").strip()), "has_cloud": bool(cc.get("url")),
-            "items": c.execute("SELECT COUNT(*) FROM item WHERE status='new'").fetchone()[0]})
+        return templates.TemplateResponse(
+            request,
+            "learn.html",
+            {
+                "has_cards": has,
+                "has_contact": bool((fc.get("contact") or "").strip()),
+                "has_cloud": bool(cc.get("url")),
+                "items": c.execute("SELECT COUNT(*) FROM item WHERE status='new'").fetchone()[0],
+            },
+        )
 
     @app.get("/learn/feed.json")
     def learn_feed(with_recalls: bool = True):
@@ -502,7 +680,14 @@ def create_app(settings: config.Settings | None = None, conn=None, llm=None, now
         with app.state.lock:
             data = learn.posts(c, today, tier_primary(), tiers=s.cfg.get("tiers"))
             recalls = recall.due(c, today, int((s.cfg.get("learn") or {}).get("recall_max", 3))) if with_recalls else []
-        return JSONResponse({"posts": data, "recalls": recalls, "done": sum(1 for p in data if p["state"] in ("done", "skipped")), "total": len(data)})
+        return JSONResponse(
+            {
+                "posts": data,
+                "recalls": recalls,
+                "done": sum(1 for p in data if p["state"] in ("done", "skipped")),
+                "total": len(data),
+            }
+        )
 
     @app.post("/learn/recall")
     def learn_recall(recall_id: int = Form(...), question_id: int = Form(...), chosen: int = Form(...)):
@@ -539,7 +724,9 @@ def create_app(settings: config.Settings | None = None, conn=None, llm=None, now
     @app.post("/learn/more")
     def learn_more(request: Request):
         added = more_cards()
-        if request.headers.get("x-requested-with") == "fetch":   # the page's own script (endless Learn): no reload, just how many cards came
+        if (
+            request.headers.get("x-requested-with") == "fetch"
+        ):  # the page's own script (endless Learn): no reload, just how many cards came
             return JSONResponse({"added": added if isinstance(added, int) else 0})
         return RedirectResponse("/learn", status_code=303)
 
@@ -560,9 +747,16 @@ def create_app(settings: config.Settings | None = None, conn=None, llm=None, now
     def week_page(request: Request, date: str | None = None, msg: str | None = None):
         today = parse_day(date) or store.journal_day(clock(), hour)
         w = weekview.context(app.state.conn, today, cur_areas(), s.cfg)
-        return templates.TemplateResponse(request, "week.html", {
-            **w, "areas": cur_areas(), "message": MESSAGES.get(msg or ""),
-            "rate_areas": {k: a for k, a in cur_areas().items() if k != "other"}})
+        return templates.TemplateResponse(
+            request,
+            "week.html",
+            {
+                **w,
+                "areas": cur_areas(),
+                "message": MESSAGES.get(msg or ""),
+                "rate_areas": {k: a for k, a in cur_areas().items() if k != "other"},
+            },
+        )
 
     def assign_episode(episode_id: int, area: str) -> str:
         """Gives (or, for an 'area unsure' episode, changes) the area and counts it. Returns "ok" or the reason it was refused.
@@ -587,12 +781,19 @@ def create_app(settings: config.Settings | None = None, conn=None, llm=None, now
             mymodel.reset_learned(app.state.conn)
 
     def rate_week(week: str, area: str, rating: int) -> bool:
-        if not re.fullmatch(r"\d{4}-W\d{2}", week) or area not in cur_areas() or area == "other" or not 1 <= rating <= 5:
+        if (
+            not re.fullmatch(r"\d{4}-W\d{2}", week)
+            or area not in cur_areas()
+            or area == "other"
+            or not 1 <= rating <= 5
+        ):
             return False
         with app.state.lock:
             app.state.conn.execute(
                 "INSERT INTO weekly_rating(week, area, rating) VALUES (?,?,?) "
-                "ON CONFLICT(week, area) DO UPDATE SET rating=excluded.rating", (week, area, rating))
+                "ON CONFLICT(week, area) DO UPDATE SET rating=excluded.rating",
+                (week, area, rating),
+            )
             app.state.conn.commit()
         return True
 
@@ -600,7 +801,7 @@ def create_app(settings: config.Settings | None = None, conn=None, llm=None, now
     def review_assign(episode_id: int = Form(...), area: str = Form(...), back: str = Form("")):
         reason = assign_episode(episode_id, area)
         claude_log.note("review_assign", reason=reason)
-        if back == "review":   # the review page posts here too; only this fixed value is honoured
+        if back == "review":  # the review page posts here too; only this fixed value is honoured
             return RedirectResponse("/review?msg=" + ("done" if reason == "ok" else "failed"), status_code=303)
         if reason != "ok":
             log.info("review assign refused: %s", reason)
@@ -608,7 +809,7 @@ def create_app(settings: config.Settings | None = None, conn=None, llm=None, now
         log.info("review assign ok")  # no ids, no area names
         return RedirectResponse("/week", status_code=303)
 
-    def review_count() -> int:   # shown beside Review queue in the menu
+    def review_count() -> int:  # shown beside Review queue in the menu
         with app.state.lock:
             return len(review.queue(app.state.conn, store.journal_day(clock(), hour), cur_areas()))
 
@@ -618,13 +819,20 @@ def create_app(settings: config.Settings | None = None, conn=None, llm=None, now
     def appearance_page(request: Request):
         return templates.TemplateResponse(request, "appearance.html", {})
 
-    REVIEW_MESSAGES = {"done": "Saved.", "failed": "That episode changed since the page loaded (a re-analysis replaces episodes), or the choice was not allowed. Pick again from the list."}
+    REVIEW_MESSAGES = {
+        "done": "Saved.",
+        "failed": "That episode changed since the page loaded (a re-analysis replaces episodes), or the choice was not allowed. Pick again from the list.",
+    }
 
     @app.get("/review", response_class=HTMLResponse)
     def review_page(request: Request, msg: str | None = None):
         with app.state.lock:
             items = review.queue(app.state.conn, store.journal_day(clock(), hour), cur_areas())
-        return templates.TemplateResponse(request, "review.html", {"items": items, "areas": cur_areas(), "message": REVIEW_MESSAGES.get(msg or ""), "days": review.DAYS})
+        return templates.TemplateResponse(
+            request,
+            "review.html",
+            {"items": items, "areas": cur_areas(), "message": REVIEW_MESSAGES.get(msg or ""), "days": review.DAYS},
+        )
 
     @app.post("/review/confirm")
     def review_confirm(episode_id: int = Form(...)):
@@ -644,8 +852,12 @@ def create_app(settings: config.Settings | None = None, conn=None, llm=None, now
             led = privacy.ledger(app.state.conn, clock().date())
         return templates.TemplateResponse(request, "privacy.html", {"led": led})
 
-    MODEL_MESSAGES = {"saved": "Saved. The next Learn batch uses these numbers.", "bad": "Not saved: three whole numbers from 0 to 10, adding up to 6 to 14, with at least 2 for 'Outside your areas'.",
-                      "reset": "Learned preferences forgotten.", "noconfirm": "Nothing was reset: tick the box to confirm."}
+    MODEL_MESSAGES = {
+        "saved": "Saved. The next Learn batch uses these numbers.",
+        "bad": "Not saved: three whole numbers from 0 to 10, adding up to 6 to 14, with at least 2 for 'Outside your areas'.",
+        "reset": "Learned preferences forgotten.",
+        "noconfirm": "Nothing was reset: tick the box to confirm.",
+    }
 
     @app.get("/model", response_class=HTMLResponse)
     def model_page(request: Request, msg: str | None = None):
@@ -662,7 +874,7 @@ def create_app(settings: config.Settings | None = None, conn=None, llm=None, now
 
     @app.post("/model/reset")
     def model_reset_form(confirm: str = Form("")):
-        if confirm != "yes":   # the box must be ticked: checked here, not only in the browser
+        if confirm != "yes":  # the box must be ticked: checked here, not only in the browser
             return RedirectResponse("/model?msg=noconfirm", status_code=303)
         model_reset()
         claude_log.note("model_reset")
@@ -677,20 +889,33 @@ def create_app(settings: config.Settings | None = None, conn=None, llm=None, now
     @app.get("/timeline", response_class=HTMLResponse)
     def timeline_page(request: Request, date: str | None = None):
         day = parse_day(date) or store.journal_day(clock(), hour)
-        return templates.TemplateResponse(request, "timeline.html", {
-            "day": day.isoformat(), "t": fuse.timeline(app.state.conn, day), "strip": day_strip(day)})
+        return templates.TemplateResponse(
+            request,
+            "timeline.html",
+            {"day": day.isoformat(), "t": fuse.timeline(app.state.conn, day), "strip": day_strip(day)},
+        )
 
     @app.get("/sw.js")
     def service_worker():  # at the root so its scope covers the whole app
-        return Response((WEB / "static" / "sw.js").read_text(encoding="utf-8"), media_type="text/javascript",
-                        headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"})
+        return Response(
+            (WEB / "static" / "sw.js").read_text(encoding="utf-8"),
+            media_type="text/javascript",
+            headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"},
+        )
 
     @app.get("/status", response_class=HTMLResponse)
     def status_page(request: Request):
-        last = getattr(app.state, "last_status", None)  # the last result stays here when you leave the page and come back
-        links = connections.collect(s.cfg, app.state.conn, clock())   # cheap and cached: where the chain phone - cloud - laptop - Syncthing stops
-        return templates.TemplateResponse(request, "status.html", {"rows": None, **(last or {}), "last": bool(last),
-                                                                    "links": links, "where": connections.where(links)})
+        last = getattr(
+            app.state, "last_status", None
+        )  # the last result stays here when you leave the page and come back
+        links = connections.collect(
+            s.cfg, app.state.conn, clock()
+        )  # cheap and cached: where the chain phone - cloud - laptop - Syncthing stops
+        return templates.TemplateResponse(
+            request,
+            "status.html",
+            {"rows": None, **(last or {}), "last": bool(last), "links": links, "where": connections.where(links)},
+        )
 
     @app.post("/status/check", response_class=HTMLResponse)
     def status_check(request: Request):
@@ -701,7 +926,12 @@ def create_app(settings: config.Settings | None = None, conn=None, llm=None, now
             took = finish()
         log.info("status check: %s in %ds", status.summary(rows), took)
         status.log_problems(rows)
-        claude_log.note("status_check", via="page", seconds=took, **{k: sum(1 for r in rows if r[0] == k.upper()) for k in ("pass", "fail", "warn", "info")})
+        claude_log.note(
+            "status_check",
+            via="page",
+            seconds=took,
+            **{k: sum(1 for r in rows if r[0] == k.upper()) for k in ("pass", "fail", "warn", "info")},
+        )
         shown = {"rows": rows, "summary": status.summary(rows), "checked": clock().strftime("%H:%M"), "took": took}
         app.state.last_status = shown
         return templates.TemplateResponse(request, "status.html", shown)
@@ -713,29 +943,52 @@ def create_app(settings: config.Settings | None = None, conn=None, llm=None, now
         c = db.connect(path) if path else app.state.conn
         try:
             rows = status.run_checks(s, c, clock(), lambda line: None)
-            c.execute("INSERT INTO app_kv(name, value, at) VALUES ('last_check', ?, ?) ON CONFLICT(name) DO UPDATE SET value=excluded.value, at=excluded.at",
-                      (json.dumps({"summary": status.summary(rows), "rows": [list(r) for r in rows]}), clock().isoformat(timespec="seconds")))
+            c.execute(
+                "INSERT INTO app_kv(name, value, at) VALUES ('last_check', ?, ?) ON CONFLICT(name) DO UPDATE SET value=excluded.value, at=excluded.at",
+                (
+                    json.dumps({"summary": status.summary(rows), "rows": [list(r) for r in rows]}),
+                    clock().isoformat(timespec="seconds"),
+                ),
+            )
             c.commit()
         finally:
             if c is not app.state.conn:
                 c.close()
-        app.state.last_status = {"rows": rows, "summary": status.summary(rows), "checked": clock().strftime("%H:%M"), "took": 0}
+        app.state.last_status = {
+            "rows": rows,
+            "summary": status.summary(rows),
+            "checked": clock().strftime("%H:%M"),
+            "took": 0,
+        }
         status.log_problems(rows)
-        claude_log.note("status_check", via="phone", **{k: sum(1 for r in rows if r[0] == k.upper()) for k in ("pass", "fail", "warn", "info")})
+        claude_log.note(
+            "status_check",
+            via="phone",
+            **{k: sum(1 for r in rows if r[0] == k.upper()) for k in ("pass", "fail", "warn", "info")},
+        )
         return True
 
     @app.post("/status/sync-phone", response_class=HTMLResponse)
     def status_sync_phone(request: Request):
         begin("sync")
         try:
-            res = run_jobs(force=True)  # aw-sync, then a 14-day re-read of ActivityWatch, then re-fuse; may take a minute
+            res = run_jobs(
+                force=True
+            )  # aw-sync, then a 14-day re-read of ActivityWatch, then re-fuse; may take a minute
             say("Checking the result")
             rows = status.run_checks(s, app.state.conn, clock(), say)
         finally:
             took = finish()
         log.info("phone sync forced in %ds: %s", took, " ".join(f"{k}={v}" for k, v in res.items()))
         held = runner.lock_holder(s.root / "data" / "jobs.lock") if all(v == "locked" for v in res.values()) else None
-        shown = {"rows": rows, "summary": status.summary(rows), "checked": clock().strftime("%H:%M"), "synced": res, "took": took, "held": held}
+        shown = {
+            "rows": rows,
+            "summary": status.summary(rows),
+            "checked": clock().strftime("%H:%M"),
+            "synced": res,
+            "took": took,
+            "held": held,
+        }
         app.state.last_status = shown
         return templates.TemplateResponse(request, "status.html", shown)
 
@@ -743,7 +996,9 @@ def create_app(settings: config.Settings | None = None, conn=None, llm=None, now
     def health():
         return {"ok": True, "tables": len(db.tables(app.state.conn))}
 
-    if run_jobs_on_start:  # a job missed while the app was closed runs at the next open (after every action above exists)
+    if (
+        run_jobs_on_start
+    ):  # a job missed while the app was closed runs at the next open (after every action above exists)
         run_jobs()
     return app
 
@@ -751,8 +1006,12 @@ def create_app(settings: config.Settings | None = None, conn=None, llm=None, now
 def _build_stamp() -> str:
     """The zip's pack time from its BUILD file (e.g. b20261216_1930), or 'dev' when there is none: tells the log which zip ran."""
     try:
-        m = re.search(r"packed (\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d)", (config.project_root() / "BUILD").read_text(encoding="utf-8"))
-        return f"b{m[1]}{m[2]}{m[3]}_{m[4]}{m[5]}" if m else "dev"   # starts with a letter: the log keeps only [a-z][a-z0-9_]*
+        m = re.search(
+            r"packed (\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d)", (config.project_root() / "BUILD").read_text(encoding="utf-8")
+        )
+        return (
+            f"b{m[1]}{m[2]}{m[3]}_{m[4]}{m[5]}" if m else "dev"
+        )  # starts with a letter: the log keeps only [a-z][a-z0-9_]*
     except OSError:
         return "dev"
 
@@ -764,6 +1023,7 @@ def run() -> None:
 
     if "--demo" in sys.argv:  # made-up data in data-demo/, own port, no jobs: see demo.py
         from needful import demo
+
         print(f"Demo mode: made-up data in {demo.activate()}. Open http://127.0.0.1:{demo.PORT}  (Ctrl+C to stop)")
 
     logs.setup(config.project_root())  # first, so a crash while loading config or the DB still reaches the log
@@ -772,7 +1032,9 @@ def run() -> None:
         debug = config.load().cfg.get("debug_log", True) is not False
     except Exception:  # noqa: BLE001 - a broken config must still be logged below, so the log stays on
         debug = True
-    claude_log.configure(config.project_root() if debug else None)  # data/claude_logs.txt (temporary debug file); debug_log: false turns it all off; off in tests
+    claude_log.configure(
+        config.project_root() if debug else None
+    )  # data/claude_logs.txt (temporary debug file); debug_log: false turns it all off; off in tests
     claude_log.note("app_start", release=__version__)
     try:
         s = config.load()
@@ -782,14 +1044,25 @@ def run() -> None:
         claude_log.error("startup_failed", e)
         raise
     cloud_cfg = s.cfg.get("cloud") or {}
-    claude_log.note("app_config", activitywatch=bool(s.cfg.get("activitywatch", {}).get("enabled")), cloud_url=bool(cloud_cfg.get("url")),
-                    remote_commands=(s.cfg.get("sync") or {}).get("remote_commands", True) is not False,
-                    background_minutes=float(s.cfg.get("background_jobs_minutes", 2)), ingest_version=int(registry.INGEST_VERSION),
-                    fetch_contact=bool(((s.cfg.get("fetch") or {}).get("contact") or "").strip()), blocked_domains=len(blocklist.DOMAINS), build=_build_stamp())
+    claude_log.note(
+        "app_config",
+        activitywatch=bool(s.cfg.get("activitywatch", {}).get("enabled")),
+        cloud_url=bool(cloud_cfg.get("url")),
+        remote_commands=(s.cfg.get("sync") or {}).get("remote_commands", True) is not False,
+        background_minutes=float(s.cfg.get("background_jobs_minutes", 2)),
+        ingest_version=int(registry.INGEST_VERSION),
+        fetch_contact=bool(((s.cfg.get("fetch") or {}).get("contact") or "").strip()),
+        blocked_domains=len(blocklist.DOMAINS),
+        build=_build_stamp(),
+    )
     import atexit
+
     atexit.register(lambda: claude_log.note("app_stop"))
-    log.info("starting: port=%s activitywatch=%s log=data/logs/needful.log", s.cfg["server"]["port"],
-             bool(s.cfg.get("activitywatch", {}).get("enabled")))
+    log.info(
+        "starting: port=%s activitywatch=%s log=data/logs/needful.log",
+        s.cfg["server"]["port"],
+        bool(s.cfg.get("activitywatch", {}).get("enabled")),
+    )
 
     def startup_jobs():  # in the background: labelling with the local model can take minutes, the page must open first
         try:
@@ -800,20 +1073,28 @@ def run() -> None:
 
     if not os.environ.get("NEEDFUL_NO_JOBS"):  # set by scripts/smoke.py so a check never starts labelling or syncing
         threading.Thread(target=startup_jobs, daemon=True).start()
-        from needful.jobs import background  # keeps due jobs running while the app stays open (phone commands, cloud sync)
+        from needful.jobs import (
+            background,
+        )  # keeps due jobs running while the app stays open (phone commands, cloud sync)
+
         background.start(app.state.run_jobs, float(s.cfg.get("background_jobs_minutes", 2)))
         poll_s = float((s.cfg.get("sync") or {}).get("poll_seconds", 15))
         db_path = db.file_path(app.state.conn)
-        if db_path:   # an action from the phone is noticed within poll_s seconds; the full sync runs only when one is waiting
+        if (
+            db_path
+        ):  # an action from the phone is noticed within poll_s seconds; the full sync runs only when one is waiting
             from needful.sync import worker as sync_worker
 
             def _peek() -> bool:
-                if runner.lock_holder(s.root / "data" / "jobs.lock"):   # a long job is working: its own between-jobs pass collects the action
+                if runner.lock_holder(
+                    s.root / "data" / "jobs.lock"
+                ):  # a long job is working: its own between-jobs pass collects the action
                     return False
                 c = db.connect(db_path)
                 try:
                     return sync_worker.peek(s.root, s.cfg, c)
                 finally:
                     c.close()
+
             background.start_poller(_peek, lambda: app.state.run_jobs(only="sync_cloud"), poll_s)
     uvicorn.run(app, host=s.cfg["server"]["host"], port=s.cfg["server"]["port"], log_config=None, access_log=False)

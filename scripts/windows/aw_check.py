@@ -1,4 +1,5 @@
 """M2 check. Prints PASS/FAIL/INFO lines with counts and minutes only: no app names, titles or URLs."""
+
 import sys
 from datetime import datetime, timedelta
 
@@ -20,7 +21,9 @@ try:
 except Exception as e:  # noqa: BLE001
     show("INFO", "aw_reachable", f"ActivityWatch not reachable ({type(e).__name__}); skipped")
     sys.exit(0)
-kinds = {t: sum(1 for b in buckets.values() if b.get("type") == t) for t in ("currentwindow", "afkstatus", "web.tab.current")}
+kinds = {
+    t: sum(1 for b in buckets.values() if b.get("type") == t) for t in ("currentwindow", "afkstatus", "web.tab.current")
+}
 show("PASS", "aw_reachable", f"buckets={len(buckets)}")
 show("PASS" if kinds["currentwindow"] else "FAIL", "aw_window_bucket", f"count={kinds['currentwindow']}")
 show("PASS" if kinds["afkstatus"] else "FAIL", "aw_afk_bucket", f"count={kinds['afkstatus']}")
@@ -41,5 +44,8 @@ for day in (today - timedelta(days=1), today):
             by[b["area"] or "unlabeled_yet"] = by.get(b["area"] or "unlabeled_yet", 0) + b["minutes"]
         total = sum(by.values())
         show("INFO", f"aw_raw_active {day}", f"minutes={raw:.0f}  (compare with ActivityWatch dashboard Active time)")
-        show("PASS" if total <= raw + 0.5 else "FAIL", f"aw_blocks {day}",
-             f"blocks={len(blocks)} minutes={total:.0f} " + " ".join(f"{k}={v:.0f}" for k, v in sorted(by.items())))
+        show(
+            "PASS" if total <= raw + 0.5 else "FAIL",
+            f"aw_blocks {day}",
+            f"blocks={len(blocks)} minutes={total:.0f} " + " ".join(f"{k}={v:.0f}" for k, v in sorted(by.items())),
+        )

@@ -1,5 +1,6 @@
 """The privacy ledger: what left this laptop, when, and to which host. Counts, kinds, hosts and sizes only. No journal text, no activity
 text, no titles and no URL paths are ever written here or shown: a push is recorded as {"records": N} and a fetch as a host name."""
+
 import hashlib
 import json
 import re
@@ -36,10 +37,25 @@ def record_push(conn, host: str, records: list[dict], now: datetime) -> None:
         groups.setdefault(purpose_of(r), []).append(r)
     ts = now.isoformat(timespec="seconds")
     for purpose, recs in groups.items():
-        sha = hashlib.sha256("".join(r.get("ct", "") for r in sorted(recs, key=lambda x: str(x.get("id")))).encode()).hexdigest()
-        conn.execute("INSERT INTO egress_log(ts, host, endpoint, model, purpose, payload_json, payload_bytes, payload_sha256, item_ids) VALUES (?,?,?,?,?,?,?,?,NULL)",
-                     (ts, (host or "unknown")[:100], "/v1/push", None, purpose, json.dumps({"records": len(recs)}), sum(len(json.dumps(r)) for r in recs), sha))
-    conn.execute("DELETE FROM egress_log WHERE ts < ?", ((now - timedelta(days=KEEP_DAYS)).isoformat(timespec="seconds"),))
+        sha = hashlib.sha256(
+            "".join(r.get("ct", "") for r in sorted(recs, key=lambda x: str(x.get("id")))).encode()
+        ).hexdigest()
+        conn.execute(
+            "INSERT INTO egress_log(ts, host, endpoint, model, purpose, payload_json, payload_bytes, payload_sha256, item_ids) VALUES (?,?,?,?,?,?,?,?,NULL)",
+            (
+                ts,
+                (host or "unknown")[:100],
+                "/v1/push",
+                None,
+                purpose,
+                json.dumps({"records": len(recs)}),
+                sum(len(json.dumps(r)) for r in recs),
+                sha,
+            ),
+        )
+    conn.execute(
+        "DELETE FROM egress_log WHERE ts < ?", ((now - timedelta(days=KEEP_DAYS)).isoformat(timespec="seconds"),)
+    )
     conn.commit()
 
 
@@ -57,12 +73,19 @@ def ledger(conn, today: date, days: int = LEDGER_DAYS, skip_newest_push: bool = 
     first = (today - timedelta(days=days - 1)).isoformat()
     newest = (conn.execute("SELECT MAX(ts) FROM egress_log").fetchone()[0] or "") if skip_newest_push else ""
     sent: dict = {}
-    for r in conn.execute("SELECT substr(ts,1,10) d, host, purpose, COUNT(*) c, COALESCE(SUM(payload_bytes),0) b FROM egress_log "
-                          "WHERE substr(ts,1,10)>=? AND substr(ts,1,10)<=? AND (?='' OR ts<?) GROUP BY d, host, purpose ORDER BY host, purpose",
-                          (first, today.isoformat(), newest, newest)):
-        sent.setdefault(r["d"], []).append({"host": r["host"], "purpose": r["purpose"] or "", "count": r["c"], "kb": round(r["b"] / 1024, 1)})
+    for r in conn.execute(
+        "SELECT substr(ts,1,10) d, host, purpose, COUNT(*) c, COALESCE(SUM(payload_bytes),0) b FROM egress_log "
+        "WHERE substr(ts,1,10)>=? AND substr(ts,1,10)<=? AND (?='' OR ts<?) GROUP BY d, host, purpose ORDER BY host, purpose",
+        (first, today.isoformat(), newest, newest),
+    ):
+        sent.setdefault(r["d"], []).append(
+            {"host": r["host"], "purpose": r["purpose"] or "", "count": r["c"], "kb": round(r["b"] / 1024, 1)}
+        )
     fetched: dict = {}
-    for r in conn.execute("SELECT substr(ts,1,10) d, url FROM fetch_log WHERE substr(ts,1,10)>=? AND substr(ts,1,10)<=?", (first, today.isoformat())):
+    for r in conn.execute(
+        "SELECT substr(ts,1,10) d, url FROM fetch_log WHERE substr(ts,1,10)>=? AND substr(ts,1,10)<=?",
+        (first, today.isoformat()),
+    ):
         h = host_of(r["url"]) or "unknown"
         day_hosts = fetched.setdefault(r["d"], {})
         day_hosts[h] = day_hosts.get(h, 0) + 1

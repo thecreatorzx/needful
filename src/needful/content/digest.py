@@ -2,27 +2,57 @@
 A part survives only if every figure in it is in the source, it has no run of copied text, and it is within the length
 limits. A question survives only if it has exactly one correct option and its key phrase is in the source.
 The model gets public item text only (never anything from the journal or profile)."""
+
 import json
 import re
 from urllib.parse import urlsplit
 
 PROMPT_VERSION = "d1"
 SHORT_CHARS = 1200  # under this the item is one card
-LIMITS = {"parts_min": 3, "parts_max": 7, "part_words": (25, 110), "title_words": 12, "share_max": 0.40,
-          "copy_run": 12, "unknown_entities": 1, "action_words": 25, "explain_words": 40, "questions_max": 6}
+LIMITS = {
+    "parts_min": 3,
+    "parts_max": 7,
+    "part_words": (25, 110),
+    "title_words": 12,
+    "share_max": 0.40,
+    "copy_run": 12,
+    "unknown_entities": 1,
+    "action_words": 25,
+    "explain_words": 40,
+    "questions_max": 6,
+}
 
 SCHEMA = {
     "type": "object",
     "properties": {
-        "parts": {"type": "array", "items": {"type": "object", "properties": {
-            "title": {"type": "string"}, "body": {"type": "string"}}, "required": ["title", "body"]}},
-        "fact": {"type": ["object", "null"], "properties": {"claim": {"type": "string"}, "line": {"type": "string"}},
-                 "required": ["claim", "line"]},
+        "parts": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {"title": {"type": "string"}, "body": {"type": "string"}},
+                "required": ["title", "body"],
+            },
+        },
+        "fact": {
+            "type": ["object", "null"],
+            "properties": {"claim": {"type": "string"}, "line": {"type": "string"}},
+            "required": ["claim", "line"],
+        },
         "action": {"type": ["string", "null"]},
-        "questions": {"type": "array", "items": {"type": "object", "properties": {
-            "q": {"type": "string"}, "options": {"type": "array", "items": {"type": "string"}},
-            "correct": {"type": "integer"}, "explanation": {"type": "string"}, "key_phrase": {"type": "string"}},
-            "required": ["q", "options", "correct", "explanation", "key_phrase"]}},
+        "questions": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "q": {"type": "string"},
+                    "options": {"type": "array", "items": {"type": "string"}},
+                    "correct": {"type": "integer"},
+                    "explanation": {"type": "string"},
+                    "key_phrase": {"type": "string"},
+                },
+                "required": ["q", "options", "correct", "explanation", "key_phrase"],
+            },
+        },
     },
     "required": ["parts", "questions"],
 }
@@ -78,7 +108,7 @@ class Source:
         self.wordset = set(self.words)
         self.numbers = _numbers(text)
         n = LIMITS["copy_run"]
-        self.runs = {" ".join(self.words[i:i + n]) for i in range(max(0, len(self.words) - n + 1))}
+        self.runs = {" ".join(self.words[i : i + n]) for i in range(max(0, len(self.words) - n + 1))}
         self.flat = " ".join(self.words)
 
 
@@ -94,7 +124,7 @@ def part_problem(part: dict, src: Source) -> str:
     if len(_entities(f"{title}. {body}") - src.wordset) > LIMITS["unknown_entities"]:
         return "name_not_in_source"
     w, n = words(body), LIMITS["copy_run"]
-    if any(" ".join(w[i:i + n]) in src.runs for i in range(max(0, len(w) - n + 1))):
+    if any(" ".join(w[i : i + n]) in src.runs for i in range(max(0, len(w) - n + 1))):
         return "copied_text"
     return ""
 
@@ -138,7 +168,7 @@ def check(raw: dict, text: str) -> dict:
     if short:
         parts = parts[:1]
     elif len(parts) > LIMITS["parts_max"]:
-        parts = parts[:LIMITS["parts_max"]]
+        parts = parts[: LIMITS["parts_max"]]
     total_ok = short or sum(_nw(p["body"]) for p in parts) <= LIMITS["share_max"] * max(1, len(src.words))
     parts_ok = bool(parts) and (short or LIMITS["parts_min"] <= len(parts)) and total_ok
     if not total_ok:
@@ -156,8 +186,14 @@ def check(raw: dict, text: str) -> dict:
     for q in _list(raw, "questions"):
         why = question_problem(q, src) if isinstance(q, dict) else "options"
         drop(why) if why else qs.append({k: q[k] for k in ("q", "options", "correct", "explanation", "key_phrase")})
-    return {"parts": parts if parts_ok else [], "fact": fact, "action": action,
-            "questions": qs[:LIMITS["questions_max"]], "dropped": dropped, "ok": parts_ok}
+    return {
+        "parts": parts if parts_ok else [],
+        "fact": fact,
+        "action": action,
+        "questions": qs[: LIMITS["questions_max"]],
+        "dropped": dropped,
+        "ok": parts_ok,
+    }
 
 
 def save(conn, item_id: int, res: dict, model: str, now) -> str:
@@ -177,15 +213,23 @@ def save(conn, item_id: int, res: dict, model: str, now) -> str:
         if res["questions"]:
             slides.append(("quiz", {}))  # the question itself is drawn at read time from the bank
         for i, (t, payload) in enumerate(slides):
-            conn.execute("INSERT INTO item_slide(item_id, idx, type, payload) VALUES (?,?,?,?)", (item_id, i, t, json.dumps(payload)))
+            conn.execute(
+                "INSERT INTO item_slide(item_id, idx, type, payload) VALUES (?,?,?,?)",
+                (item_id, i, t, json.dumps(payload)),
+            )
         for q in res["questions"]:
-            conn.execute("INSERT INTO quiz_question(item_id, q, options, correct, explanation, key_phrase) VALUES (?,?,?,?,?,?)",
-                         (item_id, q["q"], json.dumps(q["options"]), q["correct"], q["explanation"], q["key_phrase"]))
+            conn.execute(
+                "INSERT INTO quiz_question(item_id, q, options, correct, explanation, key_phrase) VALUES (?,?,?,?,?,?)",
+                (item_id, q["q"], json.dumps(q["options"]), q["correct"], q["explanation"], q["key_phrase"]),
+            )
         status = "ok" if res["questions"] else "no_quiz"
     reason = ",".join(sorted(res["dropped"])) if res["dropped"] else None
-    conn.execute("INSERT INTO item_digest(item_id, status, attempts, model, error, updated_at) VALUES (?,?,1,?,?,?) "
-                 "ON CONFLICT(item_id) DO UPDATE SET status=excluded.status, attempts=attempts+1, model=excluded.model, "
-                 "error=excluded.error, updated_at=excluded.updated_at", (item_id, status, model, reason, stamp))
+    conn.execute(
+        "INSERT INTO item_digest(item_id, status, attempts, model, error, updated_at) VALUES (?,?,1,?,?,?) "
+        "ON CONFLICT(item_id) DO UPDATE SET status=excluded.status, attempts=attempts+1, model=excluded.model, "
+        "error=excluded.error, updated_at=excluded.updated_at",
+        (item_id, status, model, reason, stamp),
+    )
     conn.commit()
     return status
 

@@ -30,14 +30,17 @@ def ep(c, jid, start, end, area, activity="work", status="auto", stated=None):
     mins = mins if mins is not None else stated
     return c.execute(
         "INSERT INTO episode(date,start,end,stated_minutes,minutes,activity,area,source,status,journal_id) "
-        "VALUES (?,?,?,?,?,?,?,'journal',?,?)", (D, s, e, stated, mins, activity, area, status, jid)).lastrowid
+        "VALUES (?,?,?,?,?,?,?,'journal',?,?)",
+        (D, s, e, stated, mins, activity, area, status, jid),
+    ).lastrowid
 
 
 def block(c, start, end, area, label="rule", app="code.exe", domain=None):
     mins = (datetime.fromisoformat(f"{D}T{end}") - datetime.fromisoformat(f"{D}T{start}")).total_seconds() / 60
     return c.execute(
         "INSERT INTO tracker_block(date,start,end,minutes,device,app,domain,area,label_source) "
-        "VALUES (?,?,?,?,?,?,?,?,?)", (D, f"{D}T{start}", f"{D}T{end}", mins, "laptop", app, domain, area, label)
+        "VALUES (?,?,?,?,?,?,?,?,?)",
+        (D, f"{D}T{start}", f"{D}T{end}", mins, "laptop", app, domain, area, label),
     ).lastrowid
 
 
@@ -119,8 +122,10 @@ def test_wrap_past_midnight_and_unplaced_and_unverified():
     u = ep(c, j, None, None, "office_work", stated=120)  # no tracked office time: stays journal-only
     r = ep(c, j, "09:00", "10:00", "dsa", status="needs_review")
     block(c, "10:00", "10:30", "dsa")  # sits on the unverified episode's time: tracker may claim it
-    c.execute("INSERT INTO tracker_block(date,start,end,minutes,device,app,area,label_source) "
-              "VALUES (?,?,?,?,?,?,?,?)", (D, f"{D}T22:00", "2026-12-04T00:10", 130, "laptop", "x", "interview_prep", "rule"))
+    c.execute(
+        "INSERT INTO tracker_block(date,start,end,minutes,device,app,area,label_source) VALUES (?,?,?,?,?,?,?,?)",
+        (D, f"{D}T22:00", "2026-12-04T00:10", 130, "laptop", "x", "interview_prep", "rule"),
+    )
     run(c)
     assert row(c, n)["source"] == "both" and row(c, n)["minutes"] == 130
     assert row(c, u)["minutes"] == 120 and row(c, u)["source"] == "journal"  # unplaced: unchanged
@@ -157,23 +162,42 @@ def test_no_minute_is_counted_twice_across_a_busy_day():
     block(c, "19:00", "20:00", "interview_prep")
     block(c, "19:30", "20:30", "interview_prep")
     run(c)
-    counted = c.execute("SELECT COALESCE(SUM(minutes),0) FROM episode WHERE status IN ('auto','confirmed')").fetchone()[0]
+    counted = c.execute("SELECT COALESCE(SUM(minutes),0) FROM episode WHERE status IN ('auto','confirmed')").fetchone()[
+        0
+    ]
     check = fuse.day_check(c, DAY)
     # 09:00 to 14:30 plus 19:00 to 21:00 is the most clock the day could hold
     assert counted <= (5.5 + 2) * 60 and check["ok"] and check["limit"] == 17.5 * 60
 
 
 def test_timeline_route_and_reextract_does_not_duplicate():
-    reply = {"day": {}, "episodes": [{"start": "10:00", "end": "12:00", "stated_text": None, "activity": "leetcode",
-                                      "icatus_division": 6, "feeling": 1, "energy": None, "inferred_fields": [],
-                                      "evidence_quote": "leetcode"}], "commitments": []}
+    reply = {
+        "day": {},
+        "episodes": [
+            {
+                "start": "10:00",
+                "end": "12:00",
+                "stated_text": None,
+                "activity": "leetcode",
+                "icatus_division": 6,
+                "feeling": 1,
+                "energy": None,
+                "inferred_fields": [],
+                "evidence_quote": "leetcode",
+            }
+        ],
+        "commitments": [],
+    }
     s = config.load()
     llm = FakeLLM("x", {"journal_extract": reply})
     app = create_app(s, conn=db.connect(":memory:"), llm=llm, now=lambda: datetime(2026, 12, 4, 21, 0))
     c = TestClient(app, base_url="http://127.0.0.1:8765")
     H = {"origin": "http://127.0.0.1:8765"}
     block(app.state.conn, "10:00", "11:30", "dsa")
-    for text in ("leetcode for two hours", "leetcode for 2 hours"):  # save twice: the fused episode is replaced, not duplicated
+    for text in (
+        "leetcode for two hours",
+        "leetcode for 2 hours",
+    ):  # save twice: the fused episode is replaced, not duplicated
         c.post("/journal", data={"date": D, "text": text}, headers=H)
     assert len(llm.calls) == 2  # the second save really re-extracted
     n = app.state.conn.execute("SELECT COUNT(*) FROM episode").fetchone()[0]
@@ -208,7 +232,9 @@ def test_confirmed_and_rejected_survive_a_refuse_even_when_the_block_grows_and_i
     run(c)
     t = tracker_rows(c)
     assert [(r["start"][-5:], r["end"][-5:], r["status"]) for r in t] == [
-        ("20:00", "20:35", "confirmed"), ("21:00", "21:30", "rejected")]
+        ("20:00", "20:35", "confirmed"),
+        ("21:00", "21:30", "rejected"),
+    ]
 
 
 def test_a_decision_does_not_carry_to_another_area_or_a_disjoint_time():
@@ -218,7 +244,7 @@ def test_a_decision_does_not_carry_to_another_area_or_a_disjoint_time():
     c.execute("UPDATE episode SET status='confirmed' WHERE source='tracker'")
     c.execute("DELETE FROM tracker_block")
     block(c, "20:00", "20:30", "office_work")  # same time, different area
-    block(c, "22:00", "22:30", "dsa")          # same area, different time
+    block(c, "22:00", "22:30", "dsa")  # same area, different time
     run(c)
     assert [r["status"] for r in tracker_rows(c)] == ["auto", "auto"]
 
@@ -253,7 +279,8 @@ def test_unplaced_journal_episode_merges_with_the_tracker_time_it_names():
     assert sorted((x["activity"], x["minutes"], x["journal_id"] is not None, x["conflict"]) for x in t) == [
         ("Chrome (reddit.com) [laptop]", 40.0, False, 0),
         ("Chrome (www.youtube.com) [laptop]", 35.0, True, 0),
-        ("Chrome (youtube.com) [laptop]", 25.0, True, 0)]  # 25 + 35 = the 60 minutes the journal said
+        ("Chrome (youtube.com) [laptop]", 25.0, True, 0),
+    ]  # 25 + 35 = the 60 minutes the journal said
     run(c)  # idempotent
     assert fuse.is_merged(row(c, e)) and len(tracker_rows(c)) == 3
 
@@ -275,7 +302,9 @@ def test_merged_episode_flags_a_big_gap_between_what_was_said_and_tracked():
     block(c, "20:00", "20:30", "other", domain="youtube.com")
     run(c)
     t = tracker_rows(c)
-    assert fuse.is_merged(row(c, e)) and [(x["minutes"], x["conflict"]) for x in t] == [(30.0, 1)]  # gap to "2 hours" flagged
+    assert fuse.is_merged(row(c, e)) and [(x["minutes"], x["conflict"]) for x in t] == [
+        (30.0, 1)
+    ]  # gap to "2 hours" flagged
 
 
 def test_loose_journal_episode_takes_tracker_time_in_its_area():
@@ -287,7 +316,9 @@ def test_loose_journal_episode_takes_tracker_time_in_its_area():
     run(c)
     t = tracker_rows(c)
     assert fuse.is_merged(row(c, u))
-    assert [(x["minutes"], x["conflict"], x["status"]) for x in t] == [(51, 1, "auto")]  # tracker minutes; gap to "2 hours" flagged
+    assert [(x["minutes"], x["conflict"], x["status"]) for x in t] == [
+        (51, 1, "auto")
+    ]  # tracker minutes; gap to "2 hours" flagged
 
 
 def test_loose_episode_without_numbers_gets_tracker_minutes_and_catch_all_is_never_taken():
@@ -309,12 +340,18 @@ def test_same_session_pieces_become_one_tracker_row():
     block(c, "21:20", "21:40", "other", app="game.exe")
     run(c)
     t = tracker_rows(c)
-    assert [(x["start"][-5:], x["end"][-5:], x["minutes"]) for x in t] == [("20:07", "21:01", 53), ("21:20", "21:40", 20)]
+    assert [(x["start"][-5:], x["end"][-5:], x["minutes"]) for x in t] == [
+        ("20:07", "21:01", 53),
+        ("21:20", "21:40", 20),
+    ]
 
 
 def phone_block(c, start, end, area, app="com.android.chrome"):
-    c.execute("INSERT INTO tracker_block(date,start,end,minutes,device,app,domain,area,label_source) "
-              "VALUES (?,?,?,?,?,?,?,?,?)", (D, f"{D}T{start}", f"{D}T{end}", 1, "phone", app, None, area, "llm"))
+    c.execute(
+        "INSERT INTO tracker_block(date,start,end,minutes,device,app,domain,area,label_source) "
+        "VALUES (?,?,?,?,?,?,?,?,?)",
+        (D, f"{D}T{start}", f"{D}T{end}", 1, "phone", app, None, area, "llm"),
+    )
 
 
 def test_pieces_within_ten_minutes_join_even_with_another_app_between():
@@ -328,7 +365,9 @@ def test_pieces_within_ten_minutes_join_even_with_another_app_between():
     run(c)
     t = tracker_rows(c)
     assert [(x["start"][-5:], x["end"][-5:], x["minutes"]) for x in t] == [
-        ("16:17", "18:30", 78 + 23 + 21), ("18:41", "19:00", 19)]  # Min = the app's own minutes, not the span
+        ("16:17", "18:30", 78 + 23 + 21),
+        ("18:41", "19:00", 19),
+    ]  # Min = the app's own minutes, not the span
     assert all(x["activity"] == "Chrome [phone]" for x in t)
 
 
@@ -337,7 +376,10 @@ def test_phone_and_laptop_time_are_never_joined_and_are_labelled():
     phone_block(c, "20:00", "20:30", "other", app="chrome")
     block(c, "20:31", "21:00", "other", app="chrome")  # same app name on the laptop
     run(c)
-    assert sorted((x["activity"], x["minutes"]) for x in tracker_rows(c)) == [("chrome [laptop]", 29), ("chrome [phone]", 30)]
+    assert sorted((x["activity"], x["minutes"]) for x in tracker_rows(c)) == [
+        ("chrome [laptop]", 29),
+        ("chrome [phone]", 30),
+    ]
 
 
 def test_short_names_in_the_journal_match_the_site_they_stand_for():
@@ -345,26 +387,34 @@ def test_short_names_in_the_journal_match_the_site_they_stand_for():
     block(c, "20:00", "20:40", "other", app="chrome.exe", domain="youtube.com")
     e = ep(c, j, None, None, "other", "watched utube")
     run(c)
-    assert [x["minutes"] for x in tracker_rows(c)] == [40] and fuse.is_merged(row(c, e))  # utube = youtube: one row, not two
+    assert [x["minutes"] for x in tracker_rows(c)] == [40] and fuse.is_merged(
+        row(c, e)
+    )  # utube = youtube: one row, not two
 
 
 def test_journal_youtube_joins_phone_chrome_time_once_the_site_is_known():
     # real phone file 12-07: the web watcher names m.youtube.com; "watched youtube" and "watched utube" must join it
     c, j = conn_with_day()
-    c.execute("INSERT INTO tracker_block(date,start,end,minutes,device,app,domain,area,label_source) "
-              "VALUES (?,?,?,?,?,?,?,?,?)", (D, f"{D}T20:00", f"{D}T20:40", 40, "phone", "com.android.chrome",
-                                              "m.youtube.com", "other", "llm"))
+    c.execute(
+        "INSERT INTO tracker_block(date,start,end,minutes,device,app,domain,area,label_source) "
+        "VALUES (?,?,?,?,?,?,?,?,?)",
+        (D, f"{D}T20:00", f"{D}T20:40", 40, "phone", "com.android.chrome", "m.youtube.com", "other", "llm"),
+    )
     e1 = ep(c, j, None, None, "other", "watched youtube")
     run(c)
     t = tracker_rows(c)
-    assert fuse.is_merged(row(c, e1)) and [(x["activity"], x["minutes"]) for x in t] == [("Chrome (m.youtube.com) [phone]", 40)]
+    assert fuse.is_merged(row(c, e1)) and [(x["activity"], x["minutes"]) for x in t] == [
+        ("Chrome (m.youtube.com) [phone]", 40)
+    ]
 
 
 def test_several_entries_naming_the_same_site_are_all_absorbed_and_the_time_counts_once():
     c, j = conn_with_day()
-    c.execute("INSERT INTO tracker_block(date,start,end,minutes,device,app,domain,area,label_source) "
-              "VALUES (?,?,?,?,?,?,?,?,?)", (D, f"{D}T20:00", f"{D}T21:00", 60, "phone", "com.android.chrome",
-                                              "m.youtube.com", "other", "llm"))
+    c.execute(
+        "INSERT INTO tracker_block(date,start,end,minutes,device,app,domain,area,label_source) "
+        "VALUES (?,?,?,?,?,?,?,?,?)",
+        (D, f"{D}T20:00", f"{D}T21:00", 60, "phone", "com.android.chrome", "m.youtube.com", "other", "llm"),
+    )
     ids = [ep(c, j, None, None, "other", a) for a in ("watched youtube", "watched utube", "watched youtube")]
     run(c)
     assert all(fuse.is_merged(row(c, i)) for i in ids)  # three mentions, none listed or counted again
@@ -379,7 +429,9 @@ def test_the_tracker_is_the_record_when_it_and_the_journal_disagree():
     block(c, "15:00", "15:30", "other", label="rule", app="game.exe")
     run(c)
     t = tracker_rows(c)
-    assert [(x["activity"], x["minutes"], x["status"]) for x in t] == [("game [laptop]", 30.0, "auto")]  # the tracker keeps its minutes
+    assert [(x["activity"], x["minutes"], x["status"]) for x in t] == [
+        ("game [laptop]", 30.0, "auto")
+    ]  # the tracker keeps its minutes
     r = row(c, e)
     assert r["minutes"] == 90.0 and r["conflict"] == 1  # the journal only keeps what the tracker did not contradict
     # an unplaced entry with its own number never adds minutes where the tracker has data

@@ -3,6 +3,7 @@
 One file lock keeps two runners (app start plus the Task Scheduler ping) from overlapping.
 GPU jobs wait while on battery or while the GPU is busy with the user's own work.
 """
+
 import logging
 import os
 import sqlite3
@@ -27,7 +28,9 @@ class Job:
     name: str
     fn: Callable  # fn(ctx: dict)
     max_age_minutes: int
-    gpu: bool | Callable[[dict], bool] = False   # heavy: waits on battery or a busy GPU; a function of ctx decides per run (e.g. only when a local model is on)
+    gpu: bool | Callable[[dict], bool] = (
+        False  # heavy: waits on battery or a busy GPU; a function of ctx decides per run (e.g. only when a local model is on)
+    )
 
 
 @dataclass
@@ -42,6 +45,7 @@ def _pid_alive(pid: int) -> bool:
         return False
     if os.name == "nt":
         import ctypes
+
         k = ctypes.windll.kernel32
         h = k.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
         if not h:
@@ -98,15 +102,17 @@ def is_due(state, now: datetime, max_age: int) -> bool:
     return age < timedelta(0) or age >= timedelta(minutes=max_age)
 
 
-JOB_LINES = {"aw_sync": "Importing the phone's ActivityWatch data (aw-sync)",
-             "ingest_tracker": "Reading ActivityWatch",
-             "label_unknown": "Labelling new apps and sites with the local model (several per request)",
-             "fuse_recent": "Placing your journal against the tracker",
-             "compute_needs": "Recomputing needs",
-             "fetch_content": "Reading your approved feeds",
-             "library_pull": "Downloading new Learn items from your cloud",
-             "check_claims": "Checking the claims in Learn articles",
-             "sync_cloud": "Syncing with your phone through your cloud"}
+JOB_LINES = {
+    "aw_sync": "Importing the phone's ActivityWatch data (aw-sync)",
+    "ingest_tracker": "Reading ActivityWatch",
+    "label_unknown": "Labelling new apps and sites with the local model (several per request)",
+    "fuse_recent": "Placing your journal against the tracker",
+    "compute_needs": "Recomputing needs",
+    "fetch_content": "Reading your approved feeds",
+    "library_pull": "Downloading new Learn items from your cloud",
+    "check_claims": "Checking the claims in Learn articles",
+    "sync_cloud": "Syncing with your phone through your cloud",
+}
 
 
 SLOW_JOB_SECONDS = 20
@@ -121,24 +127,38 @@ def _phone_pass(jobs: list[Job], ctx: dict, conn=None) -> None:
                 claude_log.note("between_jobs_sync")
             except Exception as e:  # noqa: BLE001
                 if conn is not None:
-                    conn.rollback()   # drop what the failed pass left half-written, as the main loop does
+                    conn.rollback()  # drop what the failed pass left half-written, as the main loop does
                 claude_log.error("between_jobs_sync_failed", e)
             return
 
 
-def run_due(conn: sqlite3.Connection, jobs: list[Job], now: datetime, env: Env, lock_path: Path,
-            ctx: dict, overrides: dict | None = None) -> dict[str, str]:
-    with system.background_priority():   # the jobs' own CPU work yields to whatever the user is doing in the foreground
+def run_due(
+    conn: sqlite3.Connection,
+    jobs: list[Job],
+    now: datetime,
+    env: Env,
+    lock_path: Path,
+    ctx: dict,
+    overrides: dict | None = None,
+) -> dict[str, str]:
+    with system.background_priority():  # the jobs' own CPU work yields to whatever the user is doing in the foreground
         return _run_due(conn, jobs, now, env, lock_path, ctx, overrides)
 
 
-def _run_due(conn: sqlite3.Connection, jobs: list[Job], now: datetime, env: Env, lock_path: Path,
-             ctx: dict, overrides: dict | None = None) -> dict[str, str]:
+def _run_due(
+    conn: sqlite3.Connection,
+    jobs: list[Job],
+    now: datetime,
+    env: Env,
+    lock_path: Path,
+    ctx: dict,
+    overrides: dict | None = None,
+) -> dict[str, str]:
     """Returns {job: ran | fresh | skipped_battery | skipped_gpu | failed | locked}."""
     result: dict[str, str] = {}
     with file_lock(lock_path) as got:
         if not got:
-            claude_log.note("jobs_locked")   # another run is working: this one did nothing
+            claude_log.note("jobs_locked")  # another run is working: this one did nothing
             return {j.name: "locked" for j in jobs}
         for j in jobs:
             max_age = int((overrides or {}).get(j.name, j.max_age_minutes))
@@ -159,9 +179,12 @@ def _run_due(conn: sqlite3.Connection, jobs: list[Job], now: datetime, env: Env,
                 continue
             ctx.get("progress", lambda line: None)(JOB_LINES.get(j.name, f"Running {j.name}"))
             stamp = now.isoformat(timespec="seconds")
-            conn.execute("INSERT INTO job_state(name, last_attempt, max_age_minutes) VALUES (?,?,?) "
-                         "ON CONFLICT(name) DO UPDATE SET last_attempt=excluded.last_attempt, "
-                         "max_age_minutes=excluded.max_age_minutes", (j.name, stamp, max_age))
+            conn.execute(
+                "INSERT INTO job_state(name, last_attempt, max_age_minutes) VALUES (?,?,?) "
+                "ON CONFLICT(name) DO UPDATE SET last_attempt=excluded.last_attempt, "
+                "max_age_minutes=excluded.max_age_minutes",
+                (j.name, stamp, max_age),
+            )
             conn.commit()  # never keep a write transaction open across the job: it may call the model or the network
             t0 = time.time()
             try:
@@ -172,12 +195,14 @@ def _run_due(conn: sqlite3.Connection, jobs: list[Job], now: datetime, env: Env,
                 claude_log.note("job_ran", name=j.name, seconds=time.time() - t0)
             except Exception as e:  # noqa: BLE001  one failing job must not stop the others
                 conn.rollback()  # drop whatever the failed job left half-written
-                conn.execute("UPDATE job_state SET last_error=? WHERE name=?", (describe(e)[:200], j.name))  # no message: it can quote the journal
+                conn.execute(
+                    "UPDATE job_state SET last_error=? WHERE name=?", (describe(e)[:200], j.name)
+                )  # no message: it can quote the journal
                 result[j.name] = "failed"
                 log.error("job %s failed after %.1fs: %s", j.name, time.time() - t0, describe(e))
                 claude_log.note("job_failed", name=j.name, seconds=time.time() - t0)
                 claude_log.error("job_failed", e)
             conn.commit()
             if j.name != "sync_cloud" and time.time() - t0 > SLOW_JOB_SECONDS:
-                _phone_pass(jobs, ctx, conn)   # a slow job must not hold a phone action until the whole run is over
+                _phone_pass(jobs, ctx, conn)  # a slow job must not hold a phone action until the whole run is over
     return result

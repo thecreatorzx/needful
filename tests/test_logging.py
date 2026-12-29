@@ -52,7 +52,9 @@ def test_failed_job_stores_no_message(tmp_path):
     c = db.connect(":memory:")
     db.migrate(c)
     env = runner.Env(lambda: False, lambda: False)
-    res = runner.run_due(c, [runner.Job("a", lambda ctx: boom(), 5)], datetime(2026, 12, 6, 12), env, tmp_path / "l", {})
+    res = runner.run_due(
+        c, [runner.Job("a", lambda ctx: boom(), 5)], datetime(2026, 12, 6, 12), env, tmp_path / "l", {}
+    )
     assert res == {"a": "failed"}
     err = c.execute("SELECT last_error FROM job_state WHERE name='a'").fetchone()[0]
     assert err.startswith("ValueError") and "SECRET" not in err
@@ -77,7 +79,11 @@ def test_failed_extraction_is_logged_without_the_journal(tmp_path, caplog):
         r = c.post("/journal", data={"date": "2026-12-06", "text": SECRET}, headers=H, follow_redirects=False)
     assert r.status_code == 303 and "msg=failed" in r.headers["location"]
     text = caplog.text
-    assert "journal saved day=2026-12-06" in text and "extraction failed" in text and "URLError <- ConnectionRefusedError(errno=111)" in text
+    assert (
+        "journal saved day=2026-12-06" in text
+        and "extraction failed" in text
+        and "URLError <- ConnectionRefusedError(errno=111)" in text
+    )
     assert "SECRET" not in text
 
 
@@ -92,6 +98,7 @@ def test_bad_host_is_logged(tmp_path, caplog):
 
 def test_gpu_share_unknown_when_ollama_is_down():
     from needful.llm import OllamaLLM
+
     assert OllamaLLM("http://127.0.0.1:9", "m")._gpu_share() == "unknown"
 
 
@@ -159,6 +166,7 @@ def test_request_log_has_no_query_and_no_line_breaks(tmp_path, caplog):
 
 def test_rollover_permission_error_keeps_logging(logfile, monkeypatch):
     from logging.handlers import RotatingFileHandler
+
     monkeypatch.setattr(RotatingFileHandler, "doRollover", lambda self: (_ for _ in ()).throw(PermissionError()))
     fh = logging.getLogger("needful").handlers[0]
     fh.maxBytes = 10
@@ -182,8 +190,10 @@ def test_debug_report_hides_old_errors_and_escapes_log_oddities(tmp_path):
     c = db.connect(s.db_path)
     db.migrate(c)
     c.execute("INSERT INTO job_state(name, last_attempt, last_error) VALUES ('old','t',?)", ("ValueError: " + SECRET,))
-    c.execute("INSERT INTO job_state(name, last_attempt, last_error) VALUES ('new','t',?)",
-              ("URLError <- ConnectionRefusedError(errno=111) at x.py:3 in f",))
+    c.execute(
+        "INSERT INTO job_state(name, last_attempt, last_error) VALUES ('new','t',?)",
+        ("URLError <- ConnectionRefusedError(errno=111) at x.py:3 in f",),
+    )
     c.commit()
     c.close()
     (tmp_path / "data" / "logs" / "needful.log").write_text("ok line\nodd \x1b[31m\u2028 line\n", encoding="utf-8")
@@ -210,10 +220,12 @@ def test_hooks_log_a_thread_crash_without_the_message(logfile):
 
 def test_run_logs_a_startup_failure_and_reraises(tmp_path, monkeypatch):
     from needful.api import main
+
     monkeypatch.setattr(config, "project_root", lambda: tmp_path)
 
     def bad():
         raise ValueError(SECRET)
+
     monkeypatch.setattr(config, "load", bad)
     old = sys.excepthook, threading.excepthook
     try:
@@ -241,24 +253,39 @@ def test_debug_report_journal_part_is_opt_in(tmp_path):
     c = db.connect(s.db_path)
     db.migrate(c)
     jid = store.save_journal(c, date(2026, 12, 6), SECRET + "\nsecond line", datetime(2026, 12, 6, 12))
-    c.execute("INSERT INTO episode(date, minutes, activity, area, source, status, journal_id) "
-              "VALUES ('2026-12-06', 30, 'EPISODE ACTIVITY', 'dsa', 'journal', 'auto', ?)", (jid,))
+    c.execute(
+        "INSERT INTO episode(date, minutes, activity, area, source, status, journal_id) "
+        "VALUES ('2026-12-06', 30, 'EPISODE ACTIVITY', 'dsa', 'journal', 'auto', ?)",
+        (jid,),
+    )
     c.commit()
     c.close()
     mod = _report_module()
     assert "SECRET" not in mod.build(s) and "EPISODE ACTIVITY" not in mod.build(s)
     rep = mod.build(s, with_journal=True)
-    assert "SECRET journal words" in rep and "    second line" in rep and "min=30.0 area=dsa" in rep and "| EPISODE ACTIVITY" in rep
+    assert (
+        "SECRET journal words" in rep
+        and "    second line" in rep
+        and "min=30.0 area=dsa" in rep
+        and "| EPISODE ACTIVITY" in rep
+    )
 
 
 def test_num_thread_is_sent_only_when_set(monkeypatch):
     from needful import llm as L
+
     sent = []
 
     class R:
-        def __enter__(self): return self
-        def __exit__(self, *a): pass
-        def read(self): return b'{"message": {"content": "{}"}}'
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            pass
+
+        def read(self):
+            return b'{"message": {"content": "{}"}}'
+
     monkeypatch.setattr(L.urllib.request, "urlopen", lambda req, timeout=0: (sent.append(req.data), R())[1])
     for n in (None, 4):
         L.OllamaLLM("http://x", "m", num_thread=n).chat_json("s", "u", {"type": "object"}, "t")
@@ -267,13 +294,24 @@ def test_num_thread_is_sent_only_when_set(monkeypatch):
 
 def test_claude_log_is_a_noop_until_configured_and_never_writes_text(tmp_path):
     from needful import claude_log
+
     claude_log.configure(None)
     claude_log.note("anything", n=1)  # not configured: nothing happens, nothing raises
     assert not (tmp_path / "data").exists()
     claude_log.configure(tmp_path)
     try:
-        claude_log.note("probe", n=3, secs=1.26, ok=True, none=None, code="not_needs_review",
-                        text=SECRET, url="https://x.test/a?q=1", area="Sentinel Area Slug", mixed="Has Capitals")
+        claude_log.note(
+            "probe",
+            n=3,
+            secs=1.26,
+            ok=True,
+            none=None,
+            code="not_needs_review",
+            text=SECRET,
+            url="https://x.test/a?q=1",
+            area="Sentinel Area Slug",
+            mixed="Has Capitals",
+        )
         try:
             raise ValueError(SECRET)
         except ValueError as e:
@@ -289,6 +327,7 @@ def test_claude_log_is_a_noop_until_configured_and_never_writes_text(tmp_path):
 
 def test_claude_log_caps_its_size_and_keeps_the_newest(tmp_path):
     from needful import claude_log
+
     claude_log.configure(tmp_path)
     try:
         monkey = claude_log.MAX_BYTES
@@ -307,10 +346,14 @@ def test_app_hooks_write_reason_codes_not_content(tmp_path):
     from needful import claude_log, config, db
     from needful.api.main import create_app
     from needful.llm import FakeLLM
+
     claude_log.configure(tmp_path)
     try:
-        app = create_app(config.load(), conn=db.connect(":memory:"), llm=FakeLLM("x", {"journal_extract": {
-            "day": {}, "episodes": [], "commitments": []}}))
+        app = create_app(
+            config.load(),
+            conn=db.connect(":memory:"),
+            llm=FakeLLM("x", {"journal_extract": {"day": {}, "episodes": [], "commitments": []}}),
+        )
         c = TestClient(app, base_url="http://127.0.0.1:8765")
         h = {"origin": "http://127.0.0.1:8765"}
         c.post("/journal", data={"date": "2026-12-06", "text": SECRET}, headers=h, follow_redirects=False)
@@ -327,6 +370,7 @@ def test_app_hooks_write_reason_codes_not_content(tmp_path):
 def test_claude_report_scrubs_addresses_and_secrets(monkeypatch):
     import importlib.util
     from pathlib import Path
+
     path = Path(__file__).resolve().parents[1] / "scripts" / "claude_report.py"
     spec = importlib.util.spec_from_file_location("claude_report", path)
     m = importlib.util.module_from_spec(spec)
@@ -345,6 +389,7 @@ def test_claude_report_usage_and_data_rows(tmp_path):
     import sqlite3
     from pathlib import Path
     from needful import db
+
     path = Path(__file__).resolve().parents[1] / "scripts" / "claude_report.py"
     spec = importlib.util.spec_from_file_location("claude_report2", path)
     m = importlib.util.module_from_spec(spec)
@@ -352,8 +397,10 @@ def test_claude_report_usage_and_data_rows(tmp_path):
     assert m.usage_rows(tmp_path / "none.db") == ["(no database yet)"]
     con = db.connect(tmp_path / "u.db")
     db.migrate(con)
-    con.execute("INSERT INTO tracker_block (date,start,end,minutes,device,app,domain,area,label_source) "
-                "VALUES ('2026-12-01','2026-12-01T10:00','2026-12-01T10:30',30,'laptop','chrome.exe','leetcode.com','dsa','rule')")
+    con.execute(
+        "INSERT INTO tracker_block (date,start,end,minutes,device,app,domain,area,label_source) "
+        "VALUES ('2026-12-01','2026-12-01T10:00','2026-12-01T10:30',30,'laptop','chrome.exe','leetcode.com','dsa','rule')"
+    )
     con.commit()
     con.close()
     out = "\n".join(m.usage_rows(tmp_path / "u.db"))

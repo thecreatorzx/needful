@@ -4,6 +4,7 @@ Rule: never log journal text, window titles, URLs or exception messages (they ca
 The user pastes this file back when debugging, so it holds events, counts, timings and error locations only.
 Tracebacks are reduced to type + place by SafeFormatter, so even a library's own error log cannot leak a message.
 """
+
 import logging
 import re
 import sys
@@ -92,7 +93,8 @@ def setup(root: Path) -> Path:
 
 def _claude(event: str, exc) -> None:
     try:
-        from needful import claude_log   # imported late: claude_log imports this module
+        from needful import claude_log  # imported late: claude_log imports this module
+
         claude_log.error(event, exc)
     except Exception:  # noqa: BLE001 - a debugging aid must never raise inside a crash handler
         pass

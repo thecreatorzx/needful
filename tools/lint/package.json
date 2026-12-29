@@ -1,0 +1,16 @@
+{
+  "name": "needful-lint",
+  "private": true,
+  "description": "Code formatting and checks for development. Kept here so the repo root has no package.json and nothing ships with the app.",
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint": "10.17.0",
+    "globals": "17.15.1",
+    "prettier": "3.10.3"
+  },
+  "scripts": {
+    "format": "cd ../.. && tools/lint/node_modules/.bin/prettier --write \"**/*.{js,mjs}\" && uv run ruff format",
+    "check": "cd ../.. && tools/lint/node_modules/.bin/prettier --check \"**/*.{js,mjs}\" && uv run ruff format --check",
+    "lint": "cd ../.. && tools/lint/node_modules/.bin/eslint -c tools/lint/eslint.config.mjs . ; uv run ruff check"
+  }
+}

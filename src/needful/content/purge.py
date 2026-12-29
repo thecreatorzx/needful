@@ -2,7 +2,10 @@
 foreign keys need. Used by scripts/reset_library.py now, and by a takedown request later."""
 
 DEPENDENT = (  # (table, how to find its rows for the items being removed)
-    ("quiz_answer", "question_id IN (SELECT id FROM quiz_question WHERE item_id IN ({ids})) OR pick_id IN (SELECT id FROM pick WHERE item_id IN ({ids}))"),
+    (
+        "quiz_answer",
+        "question_id IN (SELECT id FROM quiz_question WHERE item_id IN ({ids})) OR pick_id IN (SELECT id FROM pick WHERE item_id IN ({ids}))",
+    ),
     ("learn_state", "pick_id IN (SELECT id FROM pick WHERE item_id IN ({ids}))"),
     ("outcome", "pick_id IN (SELECT id FROM pick WHERE item_id IN ({ids}))"),
     ("pick", "item_id IN ({ids})"),

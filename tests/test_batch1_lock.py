@@ -1,4 +1,5 @@
 """Save never waits: a journal POST finishes while a job is stuck inside a slow model call."""
+
 import threading
 import time
 from datetime import date
@@ -33,7 +34,8 @@ def test_journal_save_completes_while_the_labelling_job_is_inside_a_slow_model_c
     app = create_app(s, llm=llm, job_env=runner.Env(lambda: False, lambda: False))
     app.state.conn.execute(
         "INSERT INTO tracker_block(date,start,end,minutes,device,app,domain) "
-        "VALUES ('2026-12-06','2026-12-06T10:00:00','2026-12-06T10:30:00',30,'laptop','someapp.exe',NULL)")
+        "VALUES ('2026-12-06','2026-12-06T10:00:00','2026-12-06T10:30:00',30,'laptop','someapp.exe',NULL)"
+    )
     app.state.conn.commit()
     job = threading.Thread(target=app.state.run_jobs)
     job.start()
@@ -41,7 +43,9 @@ def test_journal_save_completes_while_the_labelling_job_is_inside_a_slow_model_c
         assert llm.in_label.wait(10), "labelling job never reached the model"
         c = TestClient(app, base_url="http://127.0.0.1:8765")
         t0 = time.time()
-        r = c.post("/journal", data={"date": "2026-12-06", "text": "read about graphs"}, headers=H, follow_redirects=False)
+        r = c.post(
+            "/journal", data={"date": "2026-12-06", "text": "read about graphs"}, headers=H, follow_redirects=False
+        )
         took = time.time() - t0
         assert r.status_code == 303 and took < 4, f"save waited {took:.1f}s"
         assert app.state.conn.execute("SELECT COUNT(*) FROM journal").fetchone()[0] == 1
@@ -59,8 +63,17 @@ def test_runner_commits_job_state_before_the_job_runs(tmp_path):
     a, b = db.connect(path), db.connect(path)
     db.migrate(a)
     seen = []
-    job = runner.Job("slow", lambda ctx: seen.append(b.execute("SELECT last_attempt FROM job_state WHERE name='slow'").fetchone()), 5)
-    runner.run_due(a, [job], __import__("datetime").datetime(2026, 12, 6, 12), runner.Env(lambda: False, lambda: False), tmp_path / "l", {})
+    job = runner.Job(
+        "slow", lambda ctx: seen.append(b.execute("SELECT last_attempt FROM job_state WHERE name='slow'").fetchone()), 5
+    )
+    runner.run_due(
+        a,
+        [job],
+        __import__("datetime").datetime(2026, 12, 6, 12),
+        runner.Env(lambda: False, lambda: False),
+        tmp_path / "l",
+        {},
+    )
     assert seen[0] is not None  # another connection could already see the attempt: nothing was left open
 
 

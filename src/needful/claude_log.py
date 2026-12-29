@@ -5,6 +5,7 @@ Counts, timings, reason codes and code locations only. A value is written only i
 short lowercase code (e.g. `not_needs_review`); anything else (journal text, titles, URLs, area names, messages) becomes
 `?`. A no-op until configure() is called, so tests and imports never touch the real project folder.
 """
+
 import re
 import threading
 from datetime import datetime
@@ -44,7 +45,7 @@ def _append(line: str) -> None:
                 f.write(line + "\n")
             if _path.stat().st_size > MAX_BYTES:  # keep the newest half
                 lines = _path.read_text(encoding="utf-8", errors="replace").splitlines()
-                _path.write_text("\n".join(lines[len(lines) // 2:]) + "\n", encoding="utf-8")
+                _path.write_text("\n".join(lines[len(lines) // 2 :]) + "\n", encoding="utf-8")
     except OSError:
         pass  # a debugging aid must never break the app
 
@@ -57,8 +58,10 @@ def note(event: str, **kv) -> None:
 def error(event: str, exc: BaseException) -> None:
     """Error type chain and code location (logs.describe): never the message."""
     note(event, kind="error")
-    _append(f"{datetime.now():%Y-%m-%d %H:%M:%S} app.{event if _EVENT.fullmatch(event) else 'bad_event_name'}.where "
-            + describe(exc))
+    _append(
+        f"{datetime.now():%Y-%m-%d %H:%M:%S} app.{event if _EVENT.fullmatch(event) else 'bad_event_name'}.where "
+        + describe(exc)
+    )
 
 
 def counts(event: str, stats, **kv) -> None:
@@ -70,7 +73,7 @@ _PHONE_EV = re.compile(r"[a-z][a-z ]{0,29}")
 _PHONE_D = re.compile(r"[A-Za-z0-9_=.:\- ]{0,80}")
 
 
-_seen_phone: dict = {}   # (t, ev, d) of recent phone lines: a batch the phone sent twice must not be written twice
+_seen_phone: dict = {}  # (t, ev, d) of recent phone lines: a batch the phone sent twice must not be written twice
 
 
 def phone(entries) -> int:
@@ -80,7 +83,12 @@ def phone(entries) -> int:
         if not isinstance(e, dict) or not isinstance(e.get("t"), (int, float)) or isinstance(e.get("t"), bool):
             continue
         ev, d = e.get("ev"), e.get("d", "")
-        if not isinstance(ev, str) or not _PHONE_EV.fullmatch(ev) or not isinstance(d, str) or not _PHONE_D.fullmatch(d):
+        if (
+            not isinstance(ev, str)
+            or not _PHONE_EV.fullmatch(ev)
+            or not isinstance(d, str)
+            or not _PHONE_D.fullmatch(d)
+        ):
             continue
         k = (e["t"], ev, d)
         if k in _seen_phone:

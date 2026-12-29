@@ -28,7 +28,9 @@ def test_round_trip_wrong_key_tamper_and_moved_record_fail():
     for moved in ({**rec, "id": "j-2"}, {**rec, "kind": "day"}, {**rec, "v": 2}):
         with pytest.raises(Exception):
             C.decrypt_record(KEY, moved)  # the ciphertext is bound to its own id, kind and version
-    assert C.encrypt_record(KEY, meta, {"t": 1})["iv"] != C.encrypt_record(KEY, meta, {"t": 1})["iv"]  # fresh iv each time
+    assert (
+        C.encrypt_record(KEY, meta, {"t": 1})["iv"] != C.encrypt_record(KEY, meta, {"t": 1})["iv"]
+    )  # fresh iv each time
 
 
 def test_salt_is_16_random_bytes_in_base64():
@@ -37,6 +39,8 @@ def test_salt_is_16_random_bytes_in_base64():
 
 
 def test_the_passphrase_check_value_crosses_languages_and_a_wrong_passphrase_fails():
-    assert C.decrypt_text(KEY, F["js_check"]) == "needful-check" and C.decrypt_text(KEY, F["py_check"]) == "needful-check"
+    assert (
+        C.decrypt_text(KEY, F["js_check"]) == "needful-check" and C.decrypt_text(KEY, F["py_check"]) == "needful-check"
+    )
     with pytest.raises(Exception):
         C.decrypt_text(C.derive_key("wrong", F["salt"], F["iterations"]), F["js_check"])

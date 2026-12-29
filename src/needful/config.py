@@ -1,4 +1,5 @@
 """Loads config.yaml and areas.yaml from the project root (or NEEDFUL_HOME)."""
+
 import os
 from dataclasses import dataclass
 from pathlib import Path

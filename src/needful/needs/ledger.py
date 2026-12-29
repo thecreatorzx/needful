@@ -3,6 +3,7 @@
 Class of an episode: the user's class for its main app (`appclass.<device>.<app>`) beats the area class
 beats `maintain`. Classes are only ever set by the user. Days without a journal are never counted
 (same rule as needs) and time nobody recorded is "not recorded", never waste."""
+
 import json
 import sqlite3
 from datetime import date
@@ -18,8 +19,10 @@ def _main_app(conn, ids: list) -> tuple[str, str] | None:
     if not ids:
         return None
     tot: dict[tuple, float] = {}
-    for r in conn.execute(f"SELECT device, app, minutes FROM tracker_block WHERE id IN ({','.join('?' * len(ids))}) "
-                          "AND app IS NOT NULL", ids):
+    for r in conn.execute(
+        f"SELECT device, app, minutes FROM tracker_block WHERE id IN ({','.join('?' * len(ids))}) AND app IS NOT NULL",
+        ids,
+    ):
         tot[(r["device"], r["app"])] = tot.get((r["device"], r["app"]), 0.0) + r["minutes"]
     if not tot:
         return None
@@ -46,19 +49,24 @@ def episode_class(conn, ep, area_cls: dict, values: dict) -> str:
 def compute(conn: sqlite3.Connection, today: date, areas: dict, values: dict, n: int = 7) -> dict:
     days = calc.window_days(today, n)
     q, args = calc._in(days)
-    moods = {r["date"]: r["mood"] for r in conn.execute(
-        f"SELECT date, mood FROM day WHERE journal_id IS NOT NULL AND date IN ({q})", args)}
+    moods = {
+        r["date"]: r["mood"]
+        for r in conn.execute(f"SELECT date, mood FROM day WHERE journal_id IS NOT NULL AND date IN ({q})", args)
+    }
     covered = sorted(moods)
     tracker_days = [r[0] for r in conn.execute(f"SELECT DISTINCT date FROM tracker_block WHERE date IN ({q})", args)]
-    area_cls = {k: (values.get(f"area.{k}.class") if values.get(f"area.{k}.class") in store.CLASSES else "maintain")
-                for k in areas}
+    area_cls = {
+        k: (values.get(f"area.{k}.class") if values.get(f"area.{k}.class") in store.CLASSES else "maintain")
+        for k in areas
+    }
     by_class = dict.fromkeys(store.CLASSES, 0.0)
     by_area: dict[str, float] = {}
     by_day = {d: dict.fromkeys(store.CLASSES, 0.0) for d in covered}
     if covered:
         cq = ",".join("?" * len(covered))
-        for ep in conn.execute(f"SELECT * FROM episode WHERE date IN ({cq}) AND status IN {calc.COUNTED} "
-                               "AND minutes IS NOT NULL", covered):
+        for ep in conn.execute(
+            f"SELECT * FROM episode WHERE date IN ({cq}) AND status IN {calc.COUNTED} AND minutes IS NOT NULL", covered
+        ):
             cls = episode_class(conn, ep, area_cls, values)
             by_class[cls] += ep["minutes"]
             by_day[ep["date"]][cls] += ep["minutes"]
@@ -74,16 +82,33 @@ def compute(conn: sqlite3.Connection, today: date, areas: dict, values: dict, n:
         scaled = week * nd / n
         cost.append({"area": k, "label": a.get("label", k), "share": by_class["drain"] / scaled})
         per_week = by_area.get(k, 0.0) / nd * 7
-        repeat.append({"area": k, "label": a.get("label", k), "hours": per_week * 12 / 60, "target_hours": week * 12 / 60})
-    return {"days": [d.isoformat() for d in days], "covered_days": covered, "unrecorded_days": [d.isoformat() for d in days if d.isoformat() not in moods],
-            "tracker_days": len(tracker_days), "window_days": n, "by_class": by_class, "by_area": by_area, "by_day": by_day,
-            "hide_drain": hide_drain, "drain_cost": [] if hide_drain else cost, "repeat": repeat,
-            "total": sum(by_class.values())}
+        repeat.append(
+            {"area": k, "label": a.get("label", k), "hours": per_week * 12 / 60, "target_hours": week * 12 / 60}
+        )
+    return {
+        "days": [d.isoformat() for d in days],
+        "covered_days": covered,
+        "unrecorded_days": [d.isoformat() for d in days if d.isoformat() not in moods],
+        "tracker_days": len(tracker_days),
+        "window_days": n,
+        "by_class": by_class,
+        "by_area": by_area,
+        "by_day": by_day,
+        "hide_drain": hide_drain,
+        "drain_cost": [] if hide_drain else cost,
+        "repeat": repeat,
+        "total": sum(by_class.values()),
+    }
 
 
 def unassigned(conn: sqlite3.Connection, today: date, n: int = 7, limit: int = 20) -> list[dict]:
     """Episodes waiting for an area: review items without one (tap-to-assign on Week)."""
     q, args = calc._in([*calc.window_days(today, n), today])
-    return [dict(r) for r in conn.execute(
-        f"SELECT id, date, start, end, minutes, source, activity FROM episode WHERE date IN ({q}) AND status='needs_review' "
-        "AND area IS NULL ORDER BY date DESC, COALESCE(start, '') LIMIT ?", [*args, limit])]
+    return [
+        dict(r)
+        for r in conn.execute(
+            f"SELECT id, date, start, end, minutes, source, activity FROM episode WHERE date IN ({q}) AND status='needs_review' "
+            "AND area IS NULL ORDER BY date DESC, COALESCE(start, '') LIMIT ?",
+            [*args, limit],
+        )
+    ]

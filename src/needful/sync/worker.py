@@ -1,6 +1,7 @@
 """The laptop side of Trip B. Each run: (1) read the key salt and passphrase check from the cloud (or create them), (2) pull
 the phone's commands and run them oldest first through a fixed allowlist, pushing a result for each, (3) push the changed
 snapshots. The passphrase comes from the environment or the laptop's .env file and is never logged or sent."""
+
 import time
 import hashlib
 import json
@@ -38,8 +39,10 @@ def _stamp(conn, now) -> int:
     holds, so a clock that moved back (a clock fix) would leave the phone on old data until the clock caught up."""
     row = conn.execute("SELECT value FROM app_kv WHERE name='push_high_ms'").fetchone()
     ms = max(_ms(now), int(row["value"]) + 1 if row else 0)
-    conn.execute("INSERT INTO app_kv(name, value, at) VALUES ('push_high_ms', ?, ?) ON CONFLICT(name) DO UPDATE SET value=excluded.value, at=excluded.at",
-                 (str(ms), now.isoformat(timespec="seconds")))
+    conn.execute(
+        "INSERT INTO app_kv(name, value, at) VALUES ('push_high_ms', ?, ?) ON CONFLICT(name) DO UPDATE SET value=excluded.value, at=excluded.at",
+        (str(ms), now.isoformat(timespec="seconds")),
+    )
     conn.commit()
     return ms
 
@@ -78,19 +81,23 @@ def _cursor(conn) -> int:
     return r["cursor"] if r else 0
 
 
-def _push(cloud, key, conn, items: list[tuple[str, str, dict]], now, refused: list | None = None, host: str | None = None) -> int:
+def _push(
+    cloud, key, conn, items: list[tuple[str, str, dict]], now, refused: list | None = None, host: str | None = None
+) -> int:
     """items: (id, kind, payload). Encrypted and sent in batches of 100. The Worker answers 400 for the WHOLE batch if one record breaks
     its rules (e.g. over 64 KB): then the records go one by one, the offender is logged and skipped (its id is added to `refused`, so
     the caller does not mark it as sent and it is tried again), and the rest still arrive. Returns the number of records the Worker took."""
     stamp = _stamp(conn, now) if items else 0
     recs = [crypto.encrypt_record(key, {"id": i, "kind": k, "v": 1, "updated_at": stamp}, p) for i, k, p in items]
-    if recs and any(k == "snapshot" for _, k, _ in items):   # the size the Worker measures (limit 64 KB), for the biggest record
+    if recs and any(
+        k == "snapshot" for _, k, _ in items
+    ):  # the size the Worker measures (limit 64 KB), for the biggest record
         big = max(recs, key=lambda r: len(json.dumps(r)))
         claude_log.note("snap_largest", name=_slug(big["id"]), kb=len(json.dumps(big)) // 1024)
-    took, sent = 0, []   # `sent`: the records the Worker took (the privacy ledger counts exactly these)
+    took, sent = 0, []  # `sent`: the records the Worker took (the privacy ledger counts exactly these)
     try:
         for n in range(0, len(recs), 100):
-            chunk = recs[n:n + 100]
+            chunk = recs[n : n + 100]
             try:
                 cloud.request("POST", "/v1/push", {"records": chunk})
                 took += len(chunk)
@@ -108,12 +115,17 @@ def _push(cloud, key, conn, items: list[tuple[str, str, dict]], now, refused: li
                             raise
                         if refused is not None:
                             refused.append(r["id"])
-                        claude_log.note("push_rejected", kind=str(r.get("kind", "?"))[:20], name=_slug(r.get("id", "")),
-                                        kb=len(json.dumps(r)) // 1024, why=_slug(e2.reason) or "unknown")
+                        claude_log.note(
+                            "push_rejected",
+                            kind=str(r.get("kind", "?"))[:20],
+                            name=_slug(r.get("id", "")),
+                            kb=len(json.dumps(r)) // 1024,
+                            why=_slug(e2.reason) or "unknown",
+                        )
     finally:
         if host and sent:
             try:
-                privacy.record_push(conn, host, sent, now)   # kinds, counts, sizes and a hash only: never content
+                privacy.record_push(conn, host, sent, now)  # kinds, counts, sizes and a hash only: never content
             except Exception as e:  # noqa: BLE001  the ledger never stops a sync
                 log.warning("privacy ledger write failed: %s", type(e).__name__)
     return took
@@ -134,7 +146,8 @@ def _host(ctx) -> str | None:
 
 
 def _pull_library(ctx) -> None:
-    from needful.jobs import registry   # not at the top: the registry imports this module
+    from needful.jobs import registry  # not at the top: the registry imports this module
+
     try:
         registry._library_pull(ctx)
     except Exception as e:  # noqa: BLE001  a failed pull leaves the item unknown
@@ -157,32 +170,57 @@ def pull_commands(ctx, cloud, key, stats) -> None:
                 stats["ignored"] += 1
                 continue
             cid = r.get("id", "")
-            if not commands.ID_RE.fullmatch(cid) or conn.execute("SELECT 1 FROM command_log WHERE id=?", (cid,)).fetchone():
+            if (
+                not commands.ID_RE.fullmatch(cid)
+                or conn.execute("SELECT 1 FROM command_log WHERE id=?", (cid,)).fetchone()
+            ):
                 stats["ignored"] += 1
                 continue
             t0 = time.time()
             status, code = commands.run(ctx, payload)
-            if (status, code) == ("failed", "item_not_here"):   # the phone showed a card the laptop has not pulled yet: pull once, then apply
+            if (status, code) == (
+                "failed",
+                "item_not_here",
+            ):  # the phone showed a card the laptop has not pulled yet: pull once, then apply
                 if not pulled:
                     pulled = True
                     _pull_library(ctx)
                     status, code = commands.run(ctx, payload)
                 if (status, code) == ("failed", "item_not_here"):
-                    status, code = "rejected", "item_unknown"   # still unknown: final, so the queue moves on
-            ctype = payload.get("type") if isinstance(payload, dict) and payload.get("type") in commands.ALLOWED else "unknown"
-            claude_log.note("phone_command", type=str(ctype).replace(".", "_"), status=status, code=code, seconds=time.time() - t0)
-            conn.execute("INSERT INTO command_log(id, type, status, code, at) VALUES (?,?,?,?,?)",
-                         (cid, str(payload.get("type"))[:40] if isinstance(payload, dict) else None, status, code, now.isoformat(timespec="seconds")))
+                    status, code = "rejected", "item_unknown"  # still unknown: final, so the queue moves on
+            ctype = (
+                payload.get("type")
+                if isinstance(payload, dict) and payload.get("type") in commands.ALLOWED
+                else "unknown"
+            )
+            claude_log.note(
+                "phone_command", type=str(ctype).replace(".", "_"), status=status, code=code, seconds=time.time() - t0
+            )
+            conn.execute(
+                "INSERT INTO command_log(id, type, status, code, at) VALUES (?,?,?,?,?)",
+                (
+                    cid,
+                    str(payload.get("type"))[:40] if isinstance(payload, dict) else None,
+                    status,
+                    code,
+                    now.isoformat(timespec="seconds"),
+                ),
+            )
             conn.commit()
             log.info("cloud command %s -> %s", status, code)  # the type and text are never logged
-            results.append((f"res-{cid}", "result", {"status": status, "code": code, "at": now.isoformat(timespec="seconds")}))
+            results.append(
+                (f"res-{cid}", "result", {"status": status, "code": code, "at": now.isoformat(timespec="seconds")})
+            )
             stats["commands"] += 1
         if results:
             _push(cloud, key, conn, results, now, host=_host(ctx))
         if isinstance(data.get("cursor"), int):
             since = data["cursor"]
-        conn.execute("INSERT INTO sync_cursor(name, cursor, updated_at) VALUES (?,?,?) ON CONFLICT(name) DO UPDATE SET "
-                     "cursor=excluded.cursor, updated_at=excluded.updated_at", (CURSOR, since, now.isoformat(timespec="seconds")))
+        conn.execute(
+            "INSERT INTO sync_cursor(name, cursor, updated_at) VALUES (?,?,?) ON CONFLICT(name) DO UPDATE SET "
+            "cursor=excluded.cursor, updated_at=excluded.updated_at",
+            (CURSOR, since, now.isoformat(timespec="seconds")),
+        )
         conn.commit()
         if not data.get("more"):
             return
@@ -213,9 +251,13 @@ def push_snapshots(ctx, cloud, key, stats) -> None:
     refused: list = []
     if todo:
         _push(cloud, key, conn, [(sid, "snapshot", p) for sid, p in todo.items()], now, refused, host=_host(ctx))
-        snapshots.mark_pushed(conn, {k: v for k, v in todo.items() if k not in refused}, now)   # a refused one is tried again next run
-    conn.execute("INSERT INTO app_kv(name, value, at) VALUES ('last_push_refused', ?, ?) ON CONFLICT(name) DO UPDATE SET value=excluded.value, at=excluded.at",
-                 (",".join(refused), now.isoformat(timespec="seconds")))
+        snapshots.mark_pushed(
+            conn, {k: v for k, v in todo.items() if k not in refused}, now
+        )  # a refused one is tried again next run
+    conn.execute(
+        "INSERT INTO app_kv(name, value, at) VALUES ('last_push_refused', ?, ?) ON CONFLICT(name) DO UPDATE SET value=excluded.value, at=excluded.at",
+        (",".join(refused), now.isoformat(timespec="seconds")),
+    )
     conn.commit()
     stats["snapshots"] = len(todo) - len(refused)
 

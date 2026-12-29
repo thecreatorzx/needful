@@ -8,7 +8,9 @@ from needful.api.main import create_app
 
 H = {"origin": "http://127.0.0.1:8765"}
 SECRET = "SECRET journal words"
-PAGES = ["/", "/journal", "/timeline", "/week", "/status", "/setup", "/about"] + [f"/setup?step={n}" for n in range(1, 7)]
+PAGES = ["/", "/journal", "/timeline", "/week", "/status", "/setup", "/about"] + [
+    f"/setup?step={n}" for n in range(1, 7)
+]
 PROFILE_TABLES = {"profile_area", "profile_value", "profile_anchor", "profile_topic", "profile_meta"}
 
 
@@ -22,8 +24,10 @@ def make(tmp_path, seed=None):
 
 
 def counts(conn):
-    return {t: conn.execute(f'SELECT COUNT(*) FROM "{t}"').fetchone()[0] for (t,) in conn.execute(
-        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
+    return {
+        t: conn.execute(f'SELECT COUNT(*) FROM "{t}"').fetchone()[0]
+        for (t,) in conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")
+    }
 
 
 def test_empty_profile_renders_every_page(tmp_path):
@@ -39,8 +43,12 @@ def test_wizard_writes_only_to_profile_tables_and_resumes(tmp_path):
     app, c = make(tmp_path)
     before = counts(app.state.conn)
     assert profile.onboarding.state(app.state.conn) == ("not_started", 1)
-    r = c.post("/setup", data={"step": "1", "act": "save", "new_areas": "Piano\nGarden", "chip_area": "Reading"}, headers=H,
-               follow_redirects=False)
+    r = c.post(
+        "/setup",
+        data={"step": "1", "act": "save", "new_areas": "Piano\nGarden", "chip_area": "Reading"},
+        headers=H,
+        follow_redirects=False,
+    )
     assert r.status_code == 303 and r.headers["location"] == "/setup?step=2"
     labels = {a["label"] for a in profile.store.areas(app.state.conn).values()}
     assert {"Piano", "Garden", "Reading"} <= labels
@@ -58,10 +66,24 @@ def test_target_and_anchor_unlock_do_and_skip_leaves_fields_empty(tmp_path):
     assert [m[2] for m in profile.onboarding.missing(conn)] == [2, 3]
     c.post("/setup", data={"step": "2", "act": "skip"}, headers=H)
     assert profile.store.values(conn) == {}  # skipping invents nothing
-    c.post("/setup", data={"step": "2", "act": "save", "hours_dsa": "5", "class_dsa": "invest", "short_run_dsa": "keeps me sharp"},
-           headers=H)
-    c.post("/setup", data={"step": "3", "act": "save", "chip_anchor": "lunch", "new_name_0": "evening", "new_time_0": "20:30",
-                           "quiet_start": "23:00", "quiet_end": "06:30"}, headers=H)
+    c.post(
+        "/setup",
+        data={"step": "2", "act": "save", "hours_dsa": "5", "class_dsa": "invest", "short_run_dsa": "keeps me sharp"},
+        headers=H,
+    )
+    c.post(
+        "/setup",
+        data={
+            "step": "3",
+            "act": "save",
+            "chip_anchor": "lunch",
+            "new_name_0": "evening",
+            "new_time_0": "20:30",
+            "quiet_start": "23:00",
+            "quiet_end": "06:30",
+        },
+        headers=H,
+    )
     v = profile.store.values(conn)
     assert v["area.dsa.weekly_hours"] == "5" and v["area.dsa.class"] == "invest" and v["routine.quiet_start"] == "23:00"
     assert profile.store.areas(conn)["dsa"]["weekly_hours_target"] == 5
@@ -78,7 +100,12 @@ def test_finishing_the_last_step_hides_the_banner_and_about_reruns_a_step(tmp_pa
     assert profile.onboarding.state(app.state.conn)[0] == "done"
     assert "Finish setup" not in c.get("/").text
     assert c.get("/setup", follow_redirects=False).headers["location"] == "/about"
-    r = c.post("/setup", data={"step": "5", "act": "save", "goal": "ship it", "from_about": "1"}, headers=H, follow_redirects=False)
+    r = c.post(
+        "/setup",
+        data={"step": "5", "act": "save", "goal": "ship it", "from_about": "1"},
+        headers=H,
+        follow_redirects=False,
+    )
     assert r.headers["location"] == "/about" and "ship it" in c.get("/about").text
     assert profile.onboarding.state(app.state.conn)[0] == "done"
 
@@ -99,12 +126,19 @@ def test_app_class_is_the_users_own_choice_and_needs_a_week_of_data(tmp_path):
     conn = app.state.conn
     assert profile.onboarding.top_apps(conn) == []
     for d in range(1, 8):
-        conn.execute("INSERT INTO tracker_block(date, start, end, minutes, device, app) VALUES (?,?,?,?,?,?)",
-                     (f"2026-12-0{d}", f"2026-12-0{d}T10:00", f"2026-12-0{d}T10:30", 30, "laptop", "reels"))
+        conn.execute(
+            "INSERT INTO tracker_block(date, start, end, minutes, device, app) VALUES (?,?,?,?,?,?)",
+            (f"2026-12-0{d}", f"2026-12-0{d}T10:00", f"2026-12-0{d}T10:30", 30, "laptop", "reels"),
+        )
     assert profile.onboarding.top_apps(conn)[0]["minutes"] == 210
-    assert c.post("/about/appclass", data={"device": "laptop", "app": "reels", "cls": "drain"}, headers=H).status_code in (200, 303)
+    assert c.post(
+        "/about/appclass", data={"device": "laptop", "app": "reels", "cls": "drain"}, headers=H
+    ).status_code in (200, 303)
     assert profile.store.values(conn)["appclass.laptop.reels"] == "drain"
-    assert c.post("/about/appclass", data={"device": "laptop", "app": "reels", "cls": "nope"}, headers=H).status_code == 400
+    assert (
+        c.post("/about/appclass", data={"device": "laptop", "app": "reels", "cls": "nope"}, headers=H).status_code
+        == 400
+    )
 
 
 @pytest.fixture
@@ -121,6 +155,7 @@ def logfile(tmp_path):
 
 def test_no_profile_text_in_logs_or_debug_report(tmp_path, logfile):
     import sys
+
     sys.path.insert(0, str(config.project_root() / "scripts"))
     import debug_report
 

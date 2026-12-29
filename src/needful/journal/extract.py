@@ -1,4 +1,5 @@
 """Journal -> validated episode rows. The model proposes; code checks, computes and decides."""
+
 import re
 from datetime import date, datetime, time, timedelta
 
@@ -8,8 +9,20 @@ from needful.llm import LLM
 MAX_EPISODE_MINUTES = 16 * 60
 INFERABLE = {"start", "end", "minutes", "activity", "icatus_division", "area", "feeling", "energy"}
 
-_NUM_WORDS = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
-              "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
+_NUM_WORDS = {
+    "a": 1,
+    "an": 1,
+    "one": 1,
+    "two": 2,
+    "three": 3,
+    "four": 4,
+    "five": 5,
+    "six": 6,
+    "seven": 7,
+    "eight": 8,
+    "nine": 9,
+    "ten": 10,
+}
 _NUM = r"(\d+(?:\.\d+)?|a|an|one|two|three|four|five|six|seven|eight|nine|ten)"
 _HHMM = re.compile(r"^([01]?\d|2[0-3]):([0-5]\d)$")
 
@@ -29,7 +42,9 @@ def parse_minutes(text: str | None) -> float | None:
     t = re.sub(rf"\b{_NUM} hours? and a half\b", lambda m: f"{_num(m.group(1)) + 0.5} hours", t)
     t = re.sub(rf"\b(an?|one) hour and a half\b", "1.5 hours", t)
     total, found = 0.0, False
-    for m in re.finditer(rf"\b{_NUM}\s*(?:(?:straight|solid|whole|full|good|long|entire)\s+)?(hours?|hrs?|h|minutes?|mins?|m)\b", t):
+    for m in re.finditer(
+        rf"\b{_NUM}\s*(?:(?:straight|solid|whole|full|good|long|entire)\s+)?(hours?|hrs?|h|minutes?|mins?|m)\b", t
+    ):
         n, unit = _num(m.group(1)), m.group(2)
         total += n * 60 if unit.startswith("h") else n
         found = True
@@ -68,8 +83,9 @@ def assign_area(division: int | None, activity: str, areas: dict, scorer=None) -
     text = (activity or "").lower()
 
     def hits(k: str) -> int:
-        return sum(1 for kw in (areas[k].get("keywords") or [])
-                   if re.search(rf"(?<!\w){re.escape(kw.lower())}(?!\w)", text))
+        return sum(
+            1 for kw in (areas[k].get("keywords") or []) if re.search(rf"(?<!\w){re.escape(kw.lower())}(?!\w)", text)
+        )
 
     scores = {k: hits(k) for k in cands}
     best = max(scores.values())
@@ -89,8 +105,11 @@ def _int_in(v, lo, hi):
     return v if isinstance(v, int) and not isinstance(v, bool) and lo <= v <= hi else None
 
 
-_SELF_CARE = re.compile(r"\b(lunch|dinner|breakfast|meal|snack|ate|eating|slept|sleep|sleeping|nap|woke|wake|waked|woken|"
-                        r"awake|shower|bath)\b", re.I)
+_SELF_CARE = re.compile(
+    r"\b(lunch|dinner|breakfast|meal|snack|ate|eating|slept|sleep|sleeping|nap|woke|wake|waked|woken|"
+    r"awake|shower|bath)\b",
+    re.I,
+)
 
 
 def _fix_self_care(activity: str, division: int | None) -> int | None:
@@ -123,8 +142,9 @@ def _wake_time_borrowed(t: str | None, quote: str | None, text: str) -> bool:
     return bool(prior) and bool(_WAKE.search(prior[-1])) and bool(hours & set(re.findall(r"\d{1,2}", prior[-1])))
 
 
-def validate_episode(raw: dict, journal_text: str, day: date, areas: dict,
-                     day_start_hour: int = 4, scorer=None) -> dict:
+def validate_episode(
+    raw: dict, journal_text: str, day: date, areas: dict, day_start_hour: int = 4, scorer=None
+) -> dict:
     q = raw.get("evidence_quote")
     raw = {**raw, **{k: None for k in ("start", "end") if _wake_time_borrowed(raw.get(k), q, journal_text)}}
     start, end = to_dt(day, raw.get("start"), day_start_hour), to_dt(day, raw.get("end"), day_start_hour)
@@ -150,18 +170,27 @@ def validate_episode(raw: dict, journal_text: str, day: date, areas: dict,
         "date": day.isoformat(),
         "start": start.isoformat(timespec="minutes") if start else None,
         "end": end.isoformat(timespec="minutes") if end else None,
-        "stated_text": stated_text, "stated_minutes": stated_minutes, "minutes": minutes,
-        "activity": activity, "icatus_division": division, "area": area,
-        "feeling": _int_in(raw.get("feeling"), -2, 2), "energy": _int_in(raw.get("energy"), 1, 5),
-        "source": "journal", "inferred_fields": inferred,
+        "stated_text": stated_text,
+        "stated_minutes": stated_minutes,
+        "minutes": minutes,
+        "activity": activity,
+        "icatus_division": division,
+        "area": area,
+        "feeling": _int_in(raw.get("feeling"), -2, 2),
+        "energy": _int_in(raw.get("energy"), 1, 5),
+        "source": "journal",
+        "inferred_fields": inferred,
         "evidence_quote": raw.get("evidence_quote") or None,
         "confidence": 0.9 if auto and how in ("keyword", "division", "embedding") else 0.5,
         "status": "auto" if auto else "needs_review",
     }
 
 
-_FUTURE = re.compile(r"\b(tomorrow|next week|next month|i will|i'll|i plan to|i am going to|i'm going to|"
-                     r"going to start|will start|planning to)\b", re.I)
+_FUTURE = re.compile(
+    r"\b(tomorrow|next week|next month|i will|i'll|i plan to|i am going to|i'm going to|"
+    r"going to start|will start|planning to)\b",
+    re.I,
+)
 
 
 def _plan_clause(fragment: str, journal_text: str) -> str:
@@ -184,8 +213,11 @@ def is_future_plan(raw: dict, journal_text: str) -> bool:
     return bool(_FUTURE.search(_plan_clause(raw.get("evidence_quote") or "", journal_text)))
 
 
-_CUE = re.compile(r"\b(must|need to|needs to|have to|has to|should|will|i'll|plan|planning|going to|promise|promised|"
-                  r"tomorrow|tonight|next|want to|wanna|supposed to|remember to|gotta|to do|deadline|due|by )\b", re.I)
+_CUE = re.compile(
+    r"\b(must|need to|needs to|have to|has to|should|will|i'll|plan|planning|going to|promise|promised|"
+    r"tomorrow|tonight|next|want to|wanna|supposed to|remember to|gotta|to do|deadline|due|by )\b",
+    re.I,
+)
 
 
 def _is_past_activity(commitment: str, journal_text: str) -> bool:
@@ -206,14 +238,14 @@ def plan_due(fragment: str, journal_text: str, day: date) -> str | None:
     return None
 
 
-def extract_journal(llm: LLM, text: str, day: date, areas: dict, day_start_hour: int = 4,
-                    scorer=None) -> dict:
+def extract_journal(llm: LLM, text: str, day: date, areas: dict, day_start_hour: int = 4, scorer=None) -> dict:
     raw = llm.chat_json(sj.SYSTEM, sj.user_prompt(day.isoformat(), text), sj.EXTRACT_SCHEMA, "journal_extract")
     d = raw.get("day") or {}
     day_fields = {
         "wake": _iso(to_dt(day, d.get("wake"), day_start_hour)),
         "sleep": _iso(to_dt(day, d.get("sleep"), day_start_hour)),
-        "energy": _int_in(d.get("energy"), 1, 5), "mood": _int_in(d.get("mood"), 1, 5),
+        "energy": _int_in(d.get("energy"), 1, 5),
+        "mood": _int_in(d.get("mood"), 1, 5),
         "note": (d.get("note") or None),
     }
     raw_eps = [e for e in raw.get("episodes") or [] if isinstance(e, dict)]

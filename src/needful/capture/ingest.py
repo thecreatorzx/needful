@@ -1,10 +1,22 @@
 """Pull recent days from ActivityWatch into tracker_block. Safe to re-run: a day is rebuilt from the raw events."""
+
 from datetime import date, datetime, time, timedelta
 
 from needful.capture import aw_blocks, categorize
 
-BLOCK_COLS = ["date", "start", "end", "minutes", "device", "app", "domain", "aw_category",
-              "icatus_division", "area", "label_source"]
+BLOCK_COLS = [
+    "date",
+    "start",
+    "end",
+    "minutes",
+    "device",
+    "app",
+    "domain",
+    "aw_category",
+    "icatus_division",
+    "area",
+    "label_source",
+]
 
 
 def _by_type(buckets: dict, typ: str) -> list[tuple[str, dict]]:
@@ -31,10 +43,17 @@ def day_segments(client, buckets: dict, day: date, hour: int, android: dict | No
         win = client.events(bid, lo, hi)
         if not win:
             continue
-        afk = [e for i, x in afk_b if x.get("hostname") == dev for e in client.events(i, lo, hi)] \
-            if any(x.get("hostname") == dev for _, x in afk_b) else None
-        web = [e for i, x in web_b
-               if i not in phone_ids and x.get("hostname") in (dev, "unknown", None) for e in client.events(i, lo, hi)]
+        afk = (
+            [e for i, x in afk_b if x.get("hostname") == dev for e in client.events(i, lo, hi)]
+            if any(x.get("hostname") == dev for _, x in afk_b)
+            else None
+        )
+        web = [
+            e
+            for i, x in web_b
+            if i not in phone_ids and x.get("hostname") in (dev, "unknown", None)
+            for e in client.events(i, lo, hi)
+        ]
         out[dev] = aw_blocks.segments(win, afk, web, lo, hi)
     if phone_ids:
         # window time comes ONLY from the phone's currentwindow bucket. Its other buckets also carry app/package fields
@@ -44,9 +63,16 @@ def day_segments(client, buckets: dict, day: date, hour: int, android: dict | No
         win = [e for bid in phone_ids if kind(bid) == "currentwindow" for e in client.events(bid, lo, hi)]
         web = [e for bid in phone_ids if kind(bid) == "web.tab.current" for e in client.events(bid, lo, hi)]
         if win:
-            out["phone"] = aw_blocks.segments(win, None, web, lo, hi, tuple(android.get("app_fields") or ("app",)),
-                                              {a.lower() for a in android.get("ignore_apps") or []},
-                                              float(android.get("web_carry_minutes") or 0))
+            out["phone"] = aw_blocks.segments(
+                win,
+                None,
+                web,
+                lo,
+                hi,
+                tuple(android.get("app_fields") or ("app",)),
+                {a.lower() for a in android.get("ignore_apps") or []},
+                float(android.get("web_carry_minutes") or 0),
+            )
     return out
 
 
@@ -59,10 +85,19 @@ def ingest_day(conn, client, day: date, cfg: dict, rules: list[dict], hour: int 
         blocks = aw_blocks.build_blocks(segs, label, bl.get("max_gap_minutes", 5), bl.get("min_minutes", 5))
         conn.execute("DELETE FROM tracker_block WHERE date=? AND device=?", (day.isoformat(), dev))
         for b in blocks:
-            row = {**b, "date": day.isoformat(), "device": dev, "aw_category": None,
-                   "start": b["start"].isoformat(timespec="seconds"), "end": b["end"].isoformat(timespec="seconds")}
-            conn.execute(f"INSERT OR IGNORE INTO tracker_block({','.join(BLOCK_COLS)}) "
-                         f"VALUES ({','.join('?' * len(BLOCK_COLS))})", [row[c] for c in BLOCK_COLS])
+            row = {
+                **b,
+                "date": day.isoformat(),
+                "device": dev,
+                "aw_category": None,
+                "start": b["start"].isoformat(timespec="seconds"),
+                "end": b["end"].isoformat(timespec="seconds"),
+            }
+            conn.execute(
+                f"INSERT OR IGNORE INTO tracker_block({','.join(BLOCK_COLS)}) "
+                f"VALUES ({','.join('?' * len(BLOCK_COLS))})",
+                [row[c] for c in BLOCK_COLS],
+            )
             n += 1
     conn.commit()
     return n

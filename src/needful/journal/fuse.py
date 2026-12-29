@@ -3,6 +3,7 @@
 The core (`fuse`) is pure: it works on a 1440-slot map of the journal day (04:00 to 04:00) where each
 minute has one owner. `fuse_day` is the database glue and is safe to re-run.
 """
+
 import json
 import math
 import re
@@ -13,11 +14,24 @@ from needful import blocklist
 # Friendly names for tracker rows, so a row says "VS Code" and not "Code.exe". Names only: no category is implied.
 # Add or change entries under fusion.app_names in config.yaml (keys are lower-case program or package names).
 APP_NAMES = {
-    "code.exe": "VS Code", "code": "VS Code", "chrome.exe": "Chrome", "com.android.chrome": "Chrome",
-    "explorer.exe": "File Explorer", "windowsterminal.exe": "Windows Terminal", "powershell.exe": "PowerShell",
-    "pwsh.exe": "PowerShell", "cmd.exe": "Command Prompt", "msedge.exe": "Edge", "firefox.exe": "Firefox",
-    "notepad.exe": "Notepad", "slack.exe": "Slack", "spotify.exe": "Spotify", "discord.exe": "Discord",
-    "com.google.android.youtube": "YouTube", "com.whatsapp": "WhatsApp", "com.instagram.android": "Instagram",
+    "code.exe": "VS Code",
+    "code": "VS Code",
+    "chrome.exe": "Chrome",
+    "com.android.chrome": "Chrome",
+    "explorer.exe": "File Explorer",
+    "windowsterminal.exe": "Windows Terminal",
+    "powershell.exe": "PowerShell",
+    "pwsh.exe": "PowerShell",
+    "cmd.exe": "Command Prompt",
+    "msedge.exe": "Edge",
+    "firefox.exe": "Firefox",
+    "notepad.exe": "Notepad",
+    "slack.exe": "Slack",
+    "spotify.exe": "Spotify",
+    "discord.exe": "Discord",
+    "com.google.android.youtube": "YouTube",
+    "com.whatsapp": "WhatsApp",
+    "com.instagram.android": "Instagram",
     "com.anthropic.claude": "Claude",
 }
 
@@ -36,7 +50,12 @@ def app_name(app, extra=None):
 def is_merged(e: dict) -> bool:
     """A journal entry the tracker already shows (no clock time, no minutes of its own, linked to tracker blocks). It is
     not listed or counted: the tracker rows carry the time. Marked this way because the status column is a fixed list."""
-    return e.get("source") == "both" and e.get("minutes") is None and not e.get("start") and bool(e.get("tracker_block_ids"))
+    return (
+        e.get("source") == "both"
+        and e.get("minutes") is None
+        and not e.get("start")
+        and bool(e.get("tracker_block_ids"))
+    )
 
 
 COUNTED = ("auto", "confirmed")  # only these statuses count toward totals
@@ -51,8 +70,28 @@ def _dt(s: str | None) -> datetime | None:
     return d.astimezone().replace(tzinfo=None) if d.tzinfo else d  # stored times are local and naive
 
 
-_GENERIC = {"www", "com", "org", "net", "edu", "gov", "exe", "app", "apps", "android", "google", "microsoft",
-            "windows", "mobile", "browser", "chrome", "firefox", "msedge", "edge", "the"}
+_GENERIC = {
+    "www",
+    "com",
+    "org",
+    "net",
+    "edu",
+    "gov",
+    "exe",
+    "app",
+    "apps",
+    "android",
+    "google",
+    "microsoft",
+    "windows",
+    "mobile",
+    "browser",
+    "chrome",
+    "firefox",
+    "msedge",
+    "edge",
+    "the",
+}
 
 
 def _names(b: dict) -> list[str]:
@@ -94,8 +133,10 @@ def fuse(episodes: list[dict], blocks: list[dict], day: date, cfg: dict, hour: i
     tracked = [False] * N
 
     by_id = {e["id"]: e for e in episodes}
-    out = {e["id"]: {"source": "journal", "minutes": journal_minutes(e), "conflict": 0,
-                     "tracker_block_ids": None} for e in episodes}
+    out = {
+        e["id"]: {"source": "journal", "minutes": journal_minutes(e), "conflict": 0, "tracker_block_ids": None}
+        for e in episodes
+    }
 
     # 1. verified journal episodes with clock times claim their minutes, earliest first
     placed: dict[int, dict] = {}
@@ -151,16 +192,21 @@ def fuse(episodes: list[dict], blocks: list[dict], day: date, cfg: dict, hour: i
             text = re.sub(rf"(?<![a-z0-9]){re.escape(a)}(?![a-z0-9])", w, text)
         return text
 
-    loose_eps = sorted((e for e in episodes if e["status"] in COUNTED and e["id"] not in spans and e.get("area")),
-                       key=lambda e: e["id"])
+    loose_eps = sorted(
+        (e for e in episodes if e["status"] in COUNTED and e["id"] not in spans and e.get("area")),
+        key=lambda e: e["id"],
+    )
     mentioned: dict[int, list[int]] = {}  # tracker block index -> journal entries that describe it
     conflict_blocks: set[int] = set()
     groups: dict[frozenset, list[dict]] = {}
     unnamed = []
     for e in loose_eps:
         text = norm(e)
-        bidx = {o[1] for o in owner if o and o[0] == "t" and blocks[o[1]]["area"] in (None, e["area"])
-                and _mentions(blocks[o[1]], text)}
+        bidx = {
+            o[1]
+            for o in owner
+            if o and o[0] == "t" and blocks[o[1]]["area"] in (None, e["area"]) and _mentions(blocks[o[1]], text)
+        }
         if bidx:
             groups.setdefault(frozenset(bidx), []).append(e)
         elif e["area"] != CATCH_ALL:
@@ -188,9 +234,12 @@ def fuse(episodes: list[dict], blocks: list[dict], day: date, cfg: dict, hour: i
         span_len = st["hi"] - st["lo"]
         flagged = st["lost"] > 0 or st["disputed"]
         if st["agree"] > 0 and st["agree"] / span_len >= min_overlap:
-            out[eid].update(source="both", minutes=float(st["agree"]),
-                            tracker_block_ids=json.dumps(sorted(st["hits"])),
-                            conflict=int(flagged or abs(st["agree"] - span_len) / span_len > ratio))
+            out[eid].update(
+                source="both",
+                minutes=float(st["agree"]),
+                tracker_block_ids=json.dumps(sorted(st["hits"])),
+                conflict=int(flagged or abs(st["agree"] - span_len) / span_len > ratio),
+            )
         else:
             owned = sum(1 for m in range(st["lo"], st["hi"]) if owner[m] == ("j", eid))
             out[eid].update(minutes=float(owned), conflict=int(flagged))
@@ -221,9 +270,14 @@ def fuse(episodes: list[dict], blocks: list[dict], day: date, cfg: dict, hour: i
                     ids.append(blocks[ok[1]]["id"])
                 continue
             g = 0  # minutes that are empty or another app's tracker time (never the journal's) between two pieces
-            while k + g < N and g <= gap and not (owner[k + g] and owner[k + g][0] == "j") \
-                    and not (owner[k + g] and owner[k + g][0] in ("t", "d") and sig(owner[k + g]) == s
-                             and not consumed[k + g]):
+            while (
+                k + g < N
+                and g <= gap
+                and not (owner[k + g] and owner[k + g][0] == "j")
+                and not (
+                    owner[k + g] and owner[k + g][0] in ("t", "d") and sig(owner[k + g]) == s and not consumed[k + g]
+                )
+            ):
                 g += 1
             nxt = owner[k + g] if k + g < N else None
             if 0 < g <= gap and nxt and nxt[0] in ("t", "d") and sig(nxt) == s and not consumed[k + g]:
@@ -238,28 +292,62 @@ def fuse(episodes: list[dict], blocks: list[dict], day: date, cfg: dict, hour: i
             first = by_id.get(ments[0]) if ments else None  # the journal entry that describes this tracker row
             area = b["area"] or (first["area"] if first else None)  # an unlabelled app takes the journal's area
             area_ok = area is not None and not disputed
-            label = " ".join(x for x in (app_name(b.get("app"), f.get("app_names")),
-                                         f"({b['domain']})" if b.get("domain") else None,
-                                         f"[{b['device']}]" if b.get("device") else None) if x)
-            new.append({
-                "date": day.isoformat(),
-                "start": (base + timedelta(minutes=m)).isoformat(timespec="minutes"),
-                "end": (base + timedelta(minutes=end)).isoformat(timespec="minutes"),
-                "stated_text": None, "stated_minutes": None, "minutes": float(mins),
-                "activity": label or "tracked time",
-                "icatus_division": b.get("icatus_division") or (first or {}).get("icatus_division"),
-                "area": area, "feeling": None, "energy": None, "source": "tracker",  # journal_id set = the journal also mentioned it (shown as both)
-                "inferred_fields": "[]", "evidence_quote": (first or {}).get("evidence_quote"),
-                "confidence": 0.8 if (b.get("label_source") == "rule" or first) else 0.6,
-                "status": "auto" if area_ok else "needs_review",
-                "conflict": int(disputed or any(i in conflict_blocks for i in bix)),
-                "journal_id": (first or {}).get("journal_id"), "tracker_block_ids": json.dumps(sorted(ids))})
+            label = " ".join(
+                x
+                for x in (
+                    app_name(b.get("app"), f.get("app_names")),
+                    f"({b['domain']})" if b.get("domain") else None,
+                    f"[{b['device']}]" if b.get("device") else None,
+                )
+                if x
+            )
+            new.append(
+                {
+                    "date": day.isoformat(),
+                    "start": (base + timedelta(minutes=m)).isoformat(timespec="minutes"),
+                    "end": (base + timedelta(minutes=end)).isoformat(timespec="minutes"),
+                    "stated_text": None,
+                    "stated_minutes": None,
+                    "minutes": float(mins),
+                    "activity": label or "tracked time",
+                    "icatus_division": b.get("icatus_division") or (first or {}).get("icatus_division"),
+                    "area": area,
+                    "feeling": None,
+                    "energy": None,
+                    "source": "tracker",  # journal_id set = the journal also mentioned it (shown as both)
+                    "inferred_fields": "[]",
+                    "evidence_quote": (first or {}).get("evidence_quote"),
+                    "confidence": 0.8 if (b.get("label_source") == "rule" or first) else 0.6,
+                    "status": "auto" if area_ok else "needs_review",
+                    "conflict": int(disputed or any(i in conflict_blocks for i in bix)),
+                    "journal_id": (first or {}).get("journal_id"),
+                    "tracker_block_ids": json.dumps(sorted(ids)),
+                }
+            )
     return out, new
 
 
-EP_INSERT = ["date", "start", "end", "stated_text", "stated_minutes", "minutes", "activity",
-             "icatus_division", "area", "feeling", "energy", "source", "inferred_fields",
-             "evidence_quote", "confidence", "status", "conflict", "journal_id", "tracker_block_ids"]
+EP_INSERT = [
+    "date",
+    "start",
+    "end",
+    "stated_text",
+    "stated_minutes",
+    "minutes",
+    "activity",
+    "icatus_division",
+    "area",
+    "feeling",
+    "energy",
+    "source",
+    "inferred_fields",
+    "evidence_quote",
+    "confidence",
+    "status",
+    "conflict",
+    "journal_id",
+    "tracker_block_ids",
+]
 
 
 def _decided(decided: list[dict], e: dict) -> tuple[str, str | None] | None:
@@ -286,23 +374,31 @@ def fuse_day(conn, day: date, cfg: dict, hour: int = 4) -> None:
     if not conn.in_transaction:
         conn.execute("BEGIN IMMEDIATE")  # read, delete and re-insert as one unit: the job thread may fuse the same day
     # a user's confirmed/rejected choice on a tracker-only episode must survive the rebuild below
-    decided = [dict(r) for r in conn.execute(
-        "SELECT start, end, area, status FROM episode WHERE date=? AND source='tracker' "
-        "AND status IN ('confirmed','rejected')", (d,))]
+    decided = [
+        dict(r)
+        for r in conn.execute(
+            "SELECT start, end, area, status FROM episode WHERE date=? AND source='tracker' "
+            "AND status IN ('confirmed','rejected')",
+            (d,),
+        )
+    ]
     conn.execute("DELETE FROM episode WHERE date=? AND source='tracker'", (d,))
-    rows = [dict(r) for r in conn.execute(
-        "SELECT * FROM episode WHERE date=? AND source IN ('journal','both')", (d,))]
+    rows = [dict(r) for r in conn.execute("SELECT * FROM episode WHERE date=? AND source IN ('journal','both')", (d,))]
     blocks = [dict(r) for r in conn.execute("SELECT * FROM tracker_block WHERE date=?", (d,))]
     out, new = fuse(rows, blocks, day, cfg, hour)  # starts from the journal's own numbers every time
     for eid, u in out.items():
-        conn.execute("UPDATE episode SET source=?, minutes=?, conflict=?, tracker_block_ids=? WHERE id=?",
-                     (u["source"], u["minutes"], u["conflict"], u["tracker_block_ids"], eid))
+        conn.execute(
+            "UPDATE episode SET source=?, minutes=?, conflict=?, tracker_block_ids=? WHERE id=?",
+            (u["source"], u["minutes"], u["conflict"], u["tracker_block_ids"], eid),
+        )
     for e in new:
         prior = _decided(decided, e)
         if prior:
             e["status"], e["area"] = prior
-        conn.execute(f"INSERT INTO episode({','.join(EP_INSERT)}) VALUES ({','.join('?' * len(EP_INSERT))})",
-                     [e[c] for c in EP_INSERT])
+        conn.execute(
+            f"INSERT INTO episode({','.join(EP_INSERT)}) VALUES ({','.join('?' * len(EP_INSERT))})",
+            [e[c] for c in EP_INSERT],
+        )
     conn.commit()
 
 
@@ -311,7 +407,9 @@ def day_check(conn, day: date) -> dict:
     d = day.isoformat()
     counted = conn.execute(
         "SELECT COALESCE(SUM(minutes),0) FROM episode WHERE date=? AND status IN ('auto','confirmed') "
-        "AND minutes IS NOT NULL", (d,)).fetchone()[0]
+        "AND minutes IS NOT NULL",
+        (d,),
+    ).fetchone()[0]
     r = conn.execute("SELECT wake, sleep FROM day WHERE date=?", (d,)).fetchone()
     limit = N
     if r and r["wake"] and r["sleep"]:
@@ -322,11 +420,21 @@ def day_check(conn, day: date) -> dict:
 
 
 def timeline(conn, day: date) -> dict:
-    eps = [dict(r) for r in conn.execute(
-        "SELECT * FROM episode WHERE date=? ORDER BY COALESCE(start,'9999'), id", (day.isoformat(),))]
+    eps = [
+        dict(r)
+        for r in conn.execute(
+            "SELECT * FROM episode WHERE date=? ORDER BY COALESCE(start,'9999'), id", (day.isoformat(),)
+        )
+    ]
     for e in eps:
-        e["activity"] = blocklist.scrub(e["activity"])   # a blocked site name never reaches the page or the phone, whatever is stored
+        e["activity"] = blocklist.scrub(
+            e["activity"]
+        )  # a blocked site name never reaches the page or the phone, whatever is stored
     merged = [e for e in eps if is_merged(e)]
     eps = [e for e in eps if not is_merged(e)]
-    return {"placed": [e for e in eps if e["start"]], "unplaced": [e for e in eps if not e["start"]],
-            "merged": merged, "check": day_check(conn, day)}
+    return {
+        "placed": [e for e in eps if e["start"]],
+        "unplaced": [e for e in eps if not e["start"]],
+        "merged": merged,
+        "check": day_check(conn, day),
+    }

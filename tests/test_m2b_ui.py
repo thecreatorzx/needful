@@ -5,7 +5,6 @@ from needful import config, db
 from needful.api.main import create_app
 
 
-
 def make(tmp_path):
     s = config.load()
     s.root = tmp_path
@@ -40,7 +39,9 @@ def test_only_this_computer_is_an_allowed_host(tmp_path):
 
 
 def test_local_override_merges_and_is_not_packed(tmp_path):
-    (tmp_path / "config.yaml").write_text("server: {host: 127.0.0.1, port: 8765}\nactivitywatch: {enabled: false, url: x}\n")
+    (tmp_path / "config.yaml").write_text(
+        "server: {host: 127.0.0.1, port: 8765}\nactivitywatch: {enabled: false, url: x}\n"
+    )
     (tmp_path / "areas.yaml").write_text("areas: {}\n")
     (tmp_path / "config.local.yaml").write_text(f"activitywatch: {{enabled: true}}\nserver: {{port: 9000}}\n")
     s = config.load(tmp_path)
@@ -51,12 +52,14 @@ def test_local_override_merges_and_is_not_packed(tmp_path):
 
 def test_startup_jobs_are_exposed_for_background_start(tmp_path):
     from fastapi import FastAPI  # noqa: F401
+
     c = make(tmp_path)
     assert callable(c.app.state.run_jobs)
 
 
 def test_journal_over_the_limit_is_not_saved_and_the_text_is_kept():
     from needful import config, db
+
     s = config.load()
     s.cfg["journal"] = {"max_chars": 5000, "max_words": 10}
     app = create_app(s, conn=db.connect(":memory:"))
@@ -66,15 +69,27 @@ def test_journal_over_the_limit_is_not_saved_and_the_text_is_kept():
     assert r.status_code == 400 and "Too long" in r.text and "word word word" in r.text  # text kept in the box
     assert app.state.conn.execute("SELECT COUNT(*) FROM journal").fetchone()[0] == 0
     crlf = "a\r\nb"  # a CRLF counts once, so this is far under the limit
-    r = c.post("/journal", data={"date": "2026-12-06", "text": crlf}, headers={"origin": "http://127.0.0.1:8765"}, follow_redirects=False)
+    r = c.post(
+        "/journal",
+        data={"date": "2026-12-06", "text": crlf},
+        headers={"origin": "http://127.0.0.1:8765"},
+        follow_redirects=False,
+    )
     assert r.status_code == 303
     assert app.state.conn.execute("SELECT text FROM journal").fetchone()[0] == "a\nb"
     page = c.get("/journal").text
-    assert 'data-max="5000"' in page and 'data-max-words="10"' in page and 'id="wc"' in page and 'id="clear"' in page and 'id="copy"' not in page
+    assert (
+        'data-max="5000"' in page
+        and 'data-max-words="10"' in page
+        and 'id="wc"' in page
+        and 'id="clear"' in page
+        and 'id="copy"' not in page
+    )
 
 
 def test_text_stays_in_the_box_after_saving_and_after_an_empty_submit():
     from needful import config, db
+
     app = create_app(config.load(), conn=db.connect(":memory:"), llm=None)
     c = TestClient(app, base_url="http://127.0.0.1:8765")
     h = {"origin": "http://127.0.0.1:8765"}
@@ -86,6 +101,7 @@ def test_text_stays_in_the_box_after_saving_and_after_an_empty_submit():
 
 def test_journal_page_blocks_a_second_save_while_analysing():
     from needful import config, db
+
     app = create_app(config.load(), conn=db.connect(":memory:"), llm=None)
     page = TestClient(app, base_url="http://127.0.0.1:8765").get("/journal").text
     assert "Analysing..." in page and "dataset.busy" in page and "up to a minute" in page
@@ -102,13 +118,29 @@ def _replace_app(replies):
             self.calls.append(purpose)
             return replies[min(len(self.calls), len(replies)) - 1]
 
-    return create_app(config.load(), conn=db.connect(":memory:"), llm=Seq("x"), now=lambda: datetime(2026, 12, 6, 21, 0))
+    return create_app(
+        config.load(), conn=db.connect(":memory:"), llm=Seq("x"), now=lambda: datetime(2026, 12, 6, 21, 0)
+    )
 
 
 def _reply(activity):
-    return {"day": {}, "episodes": [{"start": "10:00", "end": "11:00", "stated_text": None, "activity": activity,
-                                     "icatus_division": 6, "feeling": 0, "energy": None, "inferred_fields": [],
-                                     "evidence_quote": activity}], "commitments": []}
+    return {
+        "day": {},
+        "episodes": [
+            {
+                "start": "10:00",
+                "end": "11:00",
+                "stated_text": None,
+                "activity": activity,
+                "icatus_division": 6,
+                "feeling": 0,
+                "energy": None,
+                "inferred_fields": [],
+                "evidence_quote": activity,
+            }
+        ],
+        "commitments": [],
+    }
 
 
 def test_saving_again_replaces_the_day_and_the_page_asks_first():
@@ -119,7 +151,9 @@ def test_saving_again_replaces_the_day_and_the_page_asks_first():
     assert "Save and analyse" in first and "REPLACE" in first and "window.confirm" in first
     c.post("/journal", data={"date": "2026-12-06", "text": "first idea"}, headers=h)
     page = c.get("/journal?date=2026-12-06").text
-    assert "Replace and re-analyse" in page and '"2026-12-06": "2026-12-06 21:00"' in page  # the saved day the popup reads
+    assert (
+        "Replace and re-analyse" in page and '"2026-12-06": "2026-12-06 21:00"' in page
+    )  # the saved day the popup reads
     r = c.post("/journal", data={"date": "2026-12-06", "text": "second idea"}, headers=h, follow_redirects=True)
     assert "Replaced the earlier entry" in r.text
     acts = [x[0] for x in app.state.conn.execute("SELECT activity FROM episode")]
@@ -137,7 +171,9 @@ def test_unchanged_text_and_a_save_during_analysis_are_not_analysed_again():
     app.state.journal_inflight.add("2026-12-06")  # an analysis for this day is running
     r = c.post("/journal", data={"date": "2026-12-06", "text": "different"}, headers=h, follow_redirects=True)
     assert "already being analysed" in r.text
-    assert app.state.conn.execute("SELECT text FROM journal").fetchone()[0] == "same"  # refused before anything was written
+    assert (
+        app.state.conn.execute("SELECT text FROM journal").fetchone()[0] == "same"
+    )  # refused before anything was written
     app.state.journal_inflight.clear()
     r = c.post("/journal", data={"date": "2026-12-06", "text": "different"}, headers=h, follow_redirects=True)
     assert "Replaced the earlier entry" in r.text
@@ -147,7 +183,10 @@ def test_a_failed_analysis_can_be_retried_with_the_same_text():
     from datetime import datetime
     from needful import config, db
     from needful.llm import FakeLLM
-    app = create_app(config.load(), conn=db.connect(":memory:"), llm=FakeLLM("x"), now=lambda: datetime(2026, 12, 6, 21, 0))
+
+    app = create_app(
+        config.load(), conn=db.connect(":memory:"), llm=FakeLLM("x"), now=lambda: datetime(2026, 12, 6, 21, 0)
+    )
     c = TestClient(app, base_url="http://127.0.0.1:8765")
     h = {"origin": "http://127.0.0.1:8765"}
     for _ in range(2):  # no recorded reply: extraction fails, so the retry must not be skipped as "unchanged"
@@ -159,6 +198,7 @@ def test_same_text_is_analysed_again_after_the_double_tap_window():
     from datetime import datetime, timedelta
     from needful import config, db
     from needful.llm import FakeLLM
+
     clock = {"t": datetime(2026, 12, 6, 21, 0)}
     llm = FakeLLM("x", {"journal_extract": _reply("again")})
     app = create_app(config.load(), conn=db.connect(":memory:"), llm=llm, now=lambda: clock["t"])
@@ -190,7 +230,7 @@ def test_each_day_opens_with_its_own_journal_and_breakdown_and_the_date_field_na
     assert "alpha text" in a and "alpha idea" in a and "beta text" not in a and "beta idea" not in a
     assert "beta text" in b and "beta idea" in b and "alpha text" not in b and "alpha idea" not in b
     assert "alpha" not in none and "beta" not in none and "Save and analyse" in none  # a day with no entry opens empty
-    assert 'dateEl.addEventListener("change"' in a and '/journal?date=' in a  # picking a day opens it
+    assert 'dateEl.addEventListener("change"' in a and "/journal?date=" in a  # picking a day opens it
     # the date is locked while a day is analysed, and every progress check is about the submitted day
     assert "dateEl.readOnly = on" in a and "dateEl.value = curDay" in a and "var day = curDay;" in a
     t = c.get("/timeline?date=2026-12-05").text
@@ -202,7 +242,9 @@ def test_an_analysis_that_finds_nothing_keeps_the_earlier_one():
     app = _replace_app([_reply("first idea"), empty])
     c = TestClient(app, base_url="http://127.0.0.1:8765")
     h = {"origin": "http://127.0.0.1:8765"}
-    long_text = "I studied graph problems this morning and then I went for a long walk and after that I read a book " * 2
+    long_text = (
+        "I studied graph problems this morning and then I went for a long walk and after that I read a book " * 2
+    )
     c.post("/journal", data={"date": "2026-12-06", "text": long_text}, headers=h)
     r = c.post("/journal", data={"date": "2026-12-06", "text": long_text + " again"}, headers=h, follow_redirects=True)
     assert "found no activities" in r.text and "first idea" in r.text  # the earlier rows are still there
