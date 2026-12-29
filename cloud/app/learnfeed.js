@@ -251,9 +251,9 @@ export function createLearn({ el, btn, store, queue, engine, runSync, journalDay
   }
   const nameZoom = () => { if (!live) return; const t = zoomed() ? "Zoom out" : "Zoom: a bigger view without the tabs"; live.zoomer.setAttribute("aria-label", t); live.zoomer.title = t; };
   const opened = () => { showRate(OPENED); };   // Learn came on screen
-  function zoomIn(auto = false) { if (zoomed() || !live) return; history.pushState({ reading: 1, auto }, ""); setZoom(true); }
+  function zoomIn(auto = false) { if (zoomed() || !live) return; history[history.state && history.state.sheet ? "replaceState" : "pushState"]({ reading: 1, auto }, ""); setZoom(true); }   /* pulled-up words: their step becomes the zoom's */
   // one step back at a time: a second tap must not leave Learn
-  function zoomOut() { if (!zoomed() || leaving) return; if (history.state && history.state.reading) { leaving = true; history.back(); } else setZoom(false); }   // the step back does the closing, so Back and the button can never disagree
+  function zoomOut() { if (!zoomed() || leaving) return; if (history.state && history.state.reading) { leaving = true; history.go(history.state.sheet ? -2 : -1); } else setZoom(false); }   // the step back does the closing, so Back and the button can never disagree
   const zoomFlip = () => (zoomed() ? zoomOut() : zoomIn());
   addEventListener("popstate", (e) => { leaving = false; setZoom(!!(e.state && e.state.reading) && !!live && live.box.isConnected); if (again) { again = false; zoomIn(true); } });
   addEventListener("keydown", (e) => { if (e.key === "Escape" && zoomed() && !document.querySelector("dialog[open]")) zoomOut(); });
@@ -328,7 +328,25 @@ export function createLearn({ el, btn, store, queue, engine, runSync, journalDay
     nav.append(btn("Refresh cards", refresh), btn("Previous card", go(-1)), btn("Next card", go(1)));
     said.setAttribute("role", "status"); pager.append(pull, track); out.append(el("h1", "sr-only", "Learn"), bar, nav, said, pager);
     out.dataset.sig = "learn";
+    // In the bigger view a sideways swipe goes through the card's parts first, then on to the next filter; it stops at Mix and at Photos and never changes tab.
+    let from = null, nameT = 0;
+    const tag = el("p", "filtername"); tag.setAttribute("role", "status"); pager.append(tag);
+    const named = (name) => { tag.textContent = name; tag.classList.add("show"); clearTimeout(nameT); nameT = setTimeout(() => tag.classList.remove("show"), 1200); };   // where the swipe landed, for a moment
+    const partsOf = () => live && live.card && live.card.querySelector(".slides");
+    pager.addEventListener("touchstart", (e) => {
+      const t = e.touches[0], el2 = e.target.closest ? e.target : null, parts = partsOf();
+      from = zoomed() && e.touches.length === 1 && !(el2 && el2.closest("input, textarea, select, dialog, .rate, .mgrip")) ? { x: t.clientX, y: t.clientY, on: canScroll(parts, 1), back: canScroll(parts, -1) } : null;
+    }, { passive: true });
+    pager.addEventListener("touchmove", (e) => { if (e.touches.length > 1) from = null; }, { passive: true });
+    pager.addEventListener("touchcancel", () => { from = null; }, { passive: true });
+    pager.addEventListener("touchend", (e) => {
+      const g = from; from = null; if (!g || !zoomed()) return;
+      const t = e.changedTouches[0], dx = t.clientX - g.x, dy = t.clientY - g.y; if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+      const dir = dx < 0 ? 1 : -1; if (dir > 0 ? g.on : g.back) return;   // there was another part that way: the card turned to it
+      const next = KINDS[KINDS.findIndex(([k]) => k === kind) + dir]; if (next) { setKind(next[0]); named(next[1]); }
+    }, { passive: true });
     out.swipe = (dir) => {   // a sideways swipe on an article's title turns its parts too, as on the text; only when there is no further part does it change the page
+      if (zoomed()) return true;
       const c = live && live.card, t = c && !c.matches(".mpost") && c.querySelector(".slides"); if (!t || !canScroll(t, dir)) return false;
       t.scrollTo({ left: (Math.round(t.scrollLeft / t.clientWidth) + dir) * t.clientWidth, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches || (window.NeedfulTheme && window.NeedfulTheme.getOpt("motion") === "reduce") ? "auto" : "smooth" }); return true;
     };

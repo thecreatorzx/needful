@@ -329,17 +329,14 @@ body:has(.mtube iframe) :is(.web-spider, .impact), body:has(.mtube iframe) .swip
 #main .mchips { transition: opacity .3s; }
 body.on-learn:is([data-card="video"], [data-card="tube"]) #main .mchips.calm:not(:focus-within), body.on-learn:is([data-card="video"], [data-card="tube"]) #main .mchips.calm:not(:focus-within) *,
 html.reading body.on-learn[data-card="photo"] #main .mchips.calm:not(:focus-within), html.reading body.on-learn[data-card="photo"] #main .mchips.calm:not(:focus-within) * { opacity: 0; pointer-events: none; }
-/* a wide YouTube video held upright: Rotate sits under the player, beside Unmute when both are there */
-@media (orientation: portrait) {
-  html.canturn:not(.turned) #main .tube:not(.headroom):not(.tall):not(.tight) .mturn { top: calc(var(--under, 100%) + 8px); bottom: auto; }
-  html.canturn:not(.turned) #main .tube:not(.headroom).asks:not(.tall):not(.tight) .mturn { left: calc(50% + 4px); transform: none; }
-  html.canturn:not(.turned) #main .tube:not(.headroom).asks:not(.tall):not(.tight):has(.mturn) .mloud { left: calc(50% - 28px); }
-}
-/* a wide video has just arrived: Rotate shows itself three times */
-html:not(.turned) #main .mpost.fresh .mturn { animation: turn-call .9s ease-in-out 3; }
-@keyframes turn-call { 50% { opacity: .1; } }
-@media (prefers-reduced-motion: reduce) { #main .mpost.fresh .mturn.mturn { animation: none; } #main .tube :is(.dk-foot, .ratebtn, .mloud), #main .full .mloud { transition: none; } }
-:root[data-motion="reduce"] #main .mpost.fresh .mturn.mturn { animation: none; }
+/* a wide video has just arrived, or the screen has turned: the phone on Rotate turns once, slowly */
+html:not(.turned) #main .mpost.fresh .mturn .mi { animation: turn-call 1.8s ease-in-out 1; }
+html.turned #main .mpost.fresh .mturn .mi { animation: turn-home 1.8s ease-in-out 1; }
+/* the icon is drawn tilted: +45deg is a phone held upright, -45deg one on its side. Upright it shows the way to sideways, sideways the way back */
+@keyframes turn-call { 0%, 20% { transform: rotate(45deg); } 60%, 80% { transform: rotate(-45deg); } }
+@keyframes turn-home { 0%, 20% { transform: rotate(-45deg); } 60%, 80% { transform: rotate(45deg); } }
+@media (prefers-reduced-motion: reduce) { #main .mpost.fresh .mturn.mturn .mi { animation: none; } #main .tube :is(.dk-foot, .ratebtn, .mloud), #main .full .mloud { transition: none; } }
+:root[data-motion="reduce"] #main .mpost.fresh .mturn.mturn .mi { animation: none; }
 #main .mturn .mi { width: 18px; height: 18px; }
 #main .mturn .back, html.turned #main .mturn .go { display: none; }
 html.turned #main .mturn .back { display: inline; }
@@ -388,7 +385,7 @@ html.turned #main .tube .mturn { top: auto; bottom: 64px; right: calc(env(safe-a
 
 /* held upright: the title and Source at the top, Rotate just above the picture, the time row where the title was */
 @media (orientation: portrait) {
-  #main .mpost.full .dk-foot, #main .tube.headroom .dk-foot { top: calc(var(--lt) + 4px); bottom: auto; right: 16px; padding-bottom: 0; justify-content: flex-start; }
+  #main .mpost.full .dk-foot, #main .tube.headroom .dk-foot { top: calc(var(--lt) + 16px); bottom: auto; right: 16px; padding-bottom: 0; justify-content: flex-start; }
   #main#main .mpost.full .mtitle, #main#main .tube.headroom .mtitle { -webkit-line-clamp: 1; }
   #main .mpost.full .mstage::before { content: ""; position: absolute; z-index: 1; left: 0; right: 0; top: 0; height: calc(var(--lt) + 90px); background: linear-gradient(rgba(6,16,18,.8), transparent); pointer-events: none; transition: opacity .3s; }
   #main .mpost.full.calm .mstage::before { opacity: 0; }
@@ -399,7 +396,6 @@ html.turned #main .tube .mturn { top: auto; bottom: 64px; right: calc(env(safe-a
   #main .mpost.full .mcap, #main .m-video.full:is(.paused, .tools) .mcap { bottom: calc(var(--ly) + 64px); }
   #main .mpost.full .mrate { top: calc(var(--lt) + 92px); }
   html:not(.turned) #main .mpost.full .mview > .mturn { left: auto; right: 6px; transform: none; bottom: auto; top: max(calc(var(--lt) + 76px), calc(var(--vt) - 52px)); }
-  html:not(.turned) #main .tube.headroom > .mturn { left: auto; right: 6px; transform: none; bottom: auto; top: calc(var(--over) - 52px); }
 }
 
 /* light or dark: in the More menu, not on the bar */
@@ -442,3 +438,21 @@ html.reading #main .mpost.m-photo:has(.psheet) .mimg { height: calc(100% - var(-
 #main details.card.action > summary::-webkit-details-marker { display: none; }
 #main details.card.action > summary::after { content: "\25BE"; margin-left: auto; color: var(--muted); }
 #main details.card.action[open] > summary::after { content: "\25B4"; }
+
+/* Rotate, where the hand is. Upright (one hand): in the column on the right, above More. Sideways (two hands): bottom right, above the line, where players keep the way out. */
+@media (orientation: portrait) {
+  html:not(.turned) #main .mpost.full .mview > .mturn { top: auto; bottom: calc(var(--ly) + 118px); border: 0; }
+  body.ratefull html:not(.turned) #main .mpost.full .mview > .mturn, html:not(.turned) body.ratefull #main .mpost.full .mview > .mturn { bottom: calc(var(--ly) + 146px); }
+  html:not(.turned) #main .mpost.full:has(.dk-ctl.more) .mview > .mturn { visibility: hidden; }   /* captions, speed and loop need the column */
+}
+html.turned #main .mpost .mturn, html.turned #main .mpost.tube .mturn { top: auto; bottom: calc(var(--ly) + 64px); left: auto; right: calc(env(safe-area-inset-right, 0px) + 52px); transform: none; }
+@media (orientation: portrait) {   /* YouTube too: Rotate stands in the right column, under the player and never on it */
+  html.canturn:not(.turned) #main .mpost.tube:not(.tall) > .mturn { left: auto; right: 6px; top: auto; bottom: min(calc(var(--ly) + 118px), calc(100% - var(--under, 0px) - 52px)); transform: none; border: 0; }
+  body.ratefull #main .mpost.tube:not(.tall) > .mturn, html.canturn:not(.turned) body.ratefull #main .mpost.tube:not(.tall) > .mturn { bottom: min(calc(var(--ly) + 146px), calc(100% - var(--under, 0px) - 52px)); }
+}
+html.turned #main .mpost.full:has(.dk-ctl.more) .mturn { visibility: hidden; }   /* sideways too, speed and loop need the room */
+
+/* after a swipe changes the filter, its name shows for a moment */
+#main .filtername { position: absolute; z-index: 6; left: 50%; top: 42%; transform: translateX(-50%); margin: 0; padding: 10px 22px; border-radius: 999px; background: rgba(20,33,31,.88); color: #fff; font-size: 1rem; font-weight: 800; pointer-events: none; opacity: 0; transition: opacity .25s; }
+#main .filtername.show { opacity: 1; }
+html:not(.reading) #main .filtername { display: none; }

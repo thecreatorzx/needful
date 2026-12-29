@@ -121,6 +121,8 @@ async function render() {
   const route = routeOf(location.hash);
   const setup = !(await engine.isSetUp());
   document.body.classList.toggle("first-run", setup);   // the tab bar waits until the phone is set up
+  const theme = document.getElementById("theme-btn"), home = document.getElementById(setup ? "tabs" : "more");
+  if (theme && home) (setup ? home : home.querySelector(".menu")).append(theme);   // on first run there is no menu to hold it
   markTab(route, setup);
   markReview(setup).catch(() => {});
   if (route === "learn" && !setup && learn.mounted()) return learn.update();   // the feed changes card by card; the page is never built again while it is on screen
