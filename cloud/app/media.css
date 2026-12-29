@@ -433,3 +433,12 @@ html.reading #main .mpost.m-photo:has(.psheet) .mimg { height: calc(100% - var(-
 @media (prefers-reduced-motion: reduce) { #main .psheet.anim .ps-panel, #main .mpost.anim .mimg { transition: none; } }
 :root[data-motion="reduce"] #main .psheet.anim .ps-panel, :root[data-motion="reduce"] #main .mpost.anim .mimg { transition: none; }
 @media (orientation: landscape) { #main .psheet { display: none; } }   /* sideways there is no room for it: the second part has the same words */
+
+/* less on the other pages: the first-visit line, and Do's later actions as one line each */
+#main .card.tip { display: flex; gap: var(--s3); align-items: center; }
+#main .card.tip p { flex: 1; margin: 0; }
+#main .card.tip button { flex: none; width: auto; margin: 0; }
+#main details.card.action > summary { display: flex; align-items: center; gap: var(--s2); min-height: 44px; font-weight: 700; cursor: pointer; list-style: none; }
+#main details.card.action > summary::-webkit-details-marker { display: none; }
+#main details.card.action > summary::after { content: "\25BE"; margin-left: auto; color: var(--muted); }
+#main details.card.action[open] > summary::after { content: "\25B4"; }
