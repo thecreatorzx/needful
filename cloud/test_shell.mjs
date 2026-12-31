@@ -108,10 +108,7 @@ test("nothing of ours covers the YouTube player: the More menu closes it, theme 
     /body:has\(\.mtube iframe\) :is\(\.web-spider, \.impact\), body:has\(\.mtube iframe\) \.swipe-web \{ visibility: hidden; \}/,
   );
   const tube = read("lib/media.js").match(/function youtube[\s\S]*?\n  }\n/)[0];
-  assert.match(
-    flat(tube),
-    /gestures\(card, \{ tap: \(\) => card\.__wake\(\), twice: \(\) => zoom\.flip\(\), not: "[^"]*\.mtube[^"]*" \}\)/,
-  ); // two taps count beside the player, never on it
+  assert.match(flat(tube), /gestures\(card, \{ tap: \(\) => card\.__wake\(\), twice, not: "[^"]*\.mtube[^"]*" \}\)/); // two taps count beside the player, never on it
   assert.match(tube, /card\.append\(loud\(\)\)/);
   assert.doesNotMatch(tube, /(box|stage)\.append\([^)]*loud/); // the Unmute button is not put on the player
 });

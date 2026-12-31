@@ -80,6 +80,7 @@ export function ytSrc(id, { muted = false, origin = "" } = {}) {
 export function ytEars({ sound, refused }) {
   let state = -1,
     muted = null,
+    time = null,
     over = false;
   const no = () => {
     if (!over && ![1, 2, 3].includes(state)) {
@@ -93,12 +94,17 @@ export function ytEars({ sound, refused }) {
     stopped: () => [0, 2, 5].includes(state),
     playing: () => state === 1 || state === 3,
     muted: () => muted,
+    time: () => time,
+    moved: (t) => {
+      time = t; // until the player says so itself: two skips in a row add up
+    },
     hear(d) {
       if (!d || typeof d !== "object") return;
       if (d.event === "onAutoplayBlocked") return no();
       const i =
         d.event === "onStateChange" ? { playerState: d.info } : d.info && typeof d.info === "object" ? d.info : {};
       if (Number.isInteger(i.playerState)) state = i.playerState;
+      if (Number.isFinite(i.currentTime)) time = i.currentTime;
       if (typeof i.muted !== "boolean") return;
       const before = muted;
       muted = i.muted;
@@ -344,10 +350,7 @@ export function createMedia({
     const yt = m.media.type === "youtube",
       video = m.kind === "video",
       known = m.review === "transcript" || m.review === "image_caption";
-    const a = el(
-        "article",
-        `post mpost m-${m.kind} ${yt ? "tube" : "full"}${yt && !m.media.vertical ? " yt-wide" : ""}${known ? "" : " unrev"}`,
-      ),
+    const a = el("article", `post mpost m-${m.kind} ${yt ? "tube" : "full"}${known ? "" : " unrev"}`),
       rv = reviewOf(m);
     const track = el("div", "slides"),
       stagePart = el("section", "mpart"),
@@ -949,8 +952,6 @@ export function createMedia({
       );
     });
     // Two quick taps on the picture move 10 seconds, back on the left and on on the right; beside the picture they still zoom. Sideways there is only skipping.
-    const sideways = () =>
-      turned || (zoom.on() && matchMedia("(orientation: landscape) and (pointer: coarse)").matches);
     const jump = el("span", "mskip");
     jump.hidden = true;
     view.append(jump);
@@ -1104,6 +1105,7 @@ export function createMedia({
   }
 
   // ---- YouTube: a cover first, then its own player, never restyled. It has its own controls, so we draw none; what is ours stands outside it, except one invisible strip to swipe on (the owner's choice).
+  const sideways = () => turned || matchMedia("(orientation: landscape) and (pointer: coarse)").matches;
   function youtube(m, card, stage) {
     const box = el("div", `mtube${m.media.vertical ? " vertical" : ""}`),
       cover = button("mcover", `Play on YouTube: ${m.title}`, () => open(false), icon("play"));
@@ -1112,10 +1114,27 @@ export function createMedia({
     box.append(cover);
     stage.append(box);
     card.append(loud());
-    grip.addEventListener("click", () => card.__wake());
+    // Sideways the player is the whole screen: two taps on the strip skip on, as YouTube's own do on the rest of it. Upright they zoom, beside the player.
+    const flash = el("span", "mskip on");
+    flash.hidden = true;
+    card.append(flash);
+    let flashT = 0;
+    const twice = (e) => {
+      if (!sideways()) return zoom.flip();
+      const by = e.clientX < innerWidth / 2 ? -10 : 10;
+      if (!jumpTo(by)) return;
+      flash.textContent = by < 0 ? "\u221210s" : "+10s";
+      flash.classList.toggle("on", by > 0);
+      flash.hidden = false;
+      clearTimeout(flashT);
+      flashT = setTimeout(() => {
+        flash.hidden = true;
+      }, 700);
+    };
+    gestures(grip, { tap: () => card.__wake(), twice });
     gestures(card, {
       tap: () => card.__wake(),
-      twice: () => zoom.flip(),
+      twice,
       not: "button, a, input, .mtube, .mabout, .rate, dialog",
     }); // in the dark space beside the player; taps on the player itself never reach us
     card.__fit = () => {
@@ -1137,6 +1156,7 @@ export function createMedia({
       deaf = () => {},
       mute = false,
       ask = () => {},
+      jumpTo = () => {},
       player = null,
       tryT = 0; // mute: what this player does right now; pref.muted: what you want
     function listen(f, auto) {
@@ -1196,6 +1216,13 @@ export function createMedia({
       };
       addEventListener("message", got);
       player = ears;
+      jumpTo = (by) => {
+        const t = ears.time();
+        if (t === null) return false;
+        ears.moved(Math.max(0, t + by));
+        tell({ event: "command", func: "seekTo", args: [Math.max(0, t + by), true] });
+        return true;
+      };
       ask = (off) => {
         // your tap here is the permission for sound: the browser passes it on to the frame
         const was = ears.paused(),
@@ -1222,6 +1249,7 @@ export function createMedia({
         clearTimeout(late);
         clearTimeout(tryT);
         ask = () => {};
+        jumpTo = () => {};
         player = null;
         deaf = () => {};
       };

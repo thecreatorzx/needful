@@ -200,7 +200,7 @@ for (const [width, height] of [
       turned = width > height;
     for (const zoomed of [false, true]) {
       const n = `${name}${zoomed ? " zoomed" : ""}`;
-      if (zoomed && turned && !vertical) continue; // a wide one held sideways has no filter bar: it fills the screen as it is
+      if (zoomed && turned) continue; // held sideways there is no filter bar: the video fills the screen as it is
       if (zoomed) {
         await p.page.tap(".fb-zoom");
         await p.wait(400);
@@ -257,7 +257,9 @@ for (const [width, height] of [
           g,
         );
       ok(g.free, `${n}: the player's middle, top and bottom rows still get their taps`, g);
-      const full = Math.min(g.st.w, vertical ? Math.max(200, (g.st.h * 9) / 16) : Math.max(200, (g.st.h * 16) / 9));
+      const full = turned
+        ? g.st.w // held sideways the player is the whole screen
+        : Math.min(g.st.w, vertical ? Math.max(200, (g.st.h * 9) / 16) : Math.max(200, (g.st.h * 16) / 9));
       ok(Math.abs(g.f.w - full) < 2, `${n}: nothing is taken from the video's width`, [g.f.w, full]);
       await p.shot(n.replaceAll(" ", "-"));
       const places = g.s

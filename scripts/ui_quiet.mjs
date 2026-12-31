@@ -60,9 +60,9 @@ const photo = (i) => ({
     "The drawing follows one loop of fluid. It is squeezed until hot, gives its warmth to a room, then expands, turns cold and picks up more heat outside before the round starts again.",
 });
 const PLAYER = (refuse) => `<body style="margin:0;background:#111;color:#fff;height:100vh"><script>
-let muted = new URL(location).searchParams.get("mute") === "1", st = -1, heard = 0; window.orders = []; const say = (o) => parent.postMessage(JSON.stringify(o), "*"), tell = () => { window.now = { muted, st }; say({ event: "infoDelivery", info: { muted, playerState: st } }); };
+let muted = new URL(location).searchParams.get("mute") === "1", st = -1, heard = 0; window.orders = []; const say = (o) => parent.postMessage(JSON.stringify(o), "*"), tell = () => { window.now = { muted, st }; say({ event: "infoDelivery", info: { muted, playerState: st, currentTime: window.at } }); }; window.at = 30; window.seeks = [];
 addEventListener("message", (e) => { const d = JSON.parse(e.data); if (d.event === "listening" && !heard++) { say({ event: "initialDelivery", info: { muted, playerState: -1 } }); setTimeout(() => { st = 1; tell(); }, 50); }
-  if (d.event === "command" && d.func !== "addEventListener") { orders.push(d.func); if (d.func === "unMute") { muted = false; if (${refuse}) st = 2; } if (d.func === "mute") muted = true; if (d.func === "playVideo") st = 1; tell(); } });
+  if (d.event === "command" && d.func !== "addEventListener") { orders.push(d.func); if (d.func === "seekTo") { window.seeks.push(d.args[0]); window.at = d.args[0]; } if (d.func === "unMute") { muted = false; if (${refuse}) st = 2; } if (d.func === "mute") muted = true; if (d.func === "playVideo") st = 1; tell(); } });
 window.pause = (on) => { st = on ? 2 : 1; tell(); };</script>`;
 
 async function phone({ width = 390, height = 844, media = [], articles = 0, kind = "mix", keep = {} }) {
@@ -383,6 +383,7 @@ for (const [width, height] of [
 ]) {
   const n = `film ${width}`,
     p = await phone({ width, height, media: [0, 1, 2, 3].map(film), kind: "videos" }),
+    side = width > height, // held sideways the title, its line and Rate stay away
     x = width * 0.3,
     y = height * 0.3;
   await p.wait(300);
@@ -395,7 +396,7 @@ for (const [width, height] of [
   await p.wait(3900);
   r = await p.st();
   ok(
-    !r.loud && !r.title && !r.line && !r.mark && !r.ctl && !r.mute && r.zoom && r.on,
+    !r.loud && !r.title && !r.line && !r.mark && !r.ctl && !r.mute && r.zoom !== side && r.on,
     `${n}: after a moment only the picture, the line and the filter`,
     r,
   );
@@ -413,7 +414,7 @@ for (const [width, height] of [
   await p.wait(500);
   r = await p.st();
   ok(
-    r.title && r.line && r.mark && r.ctl && r.mute !== r.loud && r.on && r.i === key,
+    r.title !== side && r.line !== side && r.mark !== side && r.ctl && r.mute !== r.loud && r.on && r.i === key,
     `${n}: one tap: all of it is back, still playing`,
     r,
   );
@@ -438,7 +439,7 @@ for (const [width, height] of [
   await p.shot(`${width}-film-paused`);
   await p.wait(3600);
   r = await p.st();
-  ok(r.title && r.ctl && r.loud, `${n}: paused: nothing leaves`, r);
+  ok(r.title !== side && r.ctl && r.loud, `${n}: paused: nothing leaves`, r);
   await p.press(".mloud");
   await p.wait(500);
   r = await p.st();
@@ -476,7 +477,7 @@ for (const [width, height] of [
   await p.twice(x, skips ? y : top - 40);
   r = await p.st();
   ok(
-    (skips ? r.zoomed === z : r.zoomed !== z) && r.on && r.title,
+    (skips ? r.zoomed === z : r.zoomed !== z) && r.on && r.title !== side,
     `${n}: two quick taps zoom (sideways: skip), also when all is hidden; the title is back for a moment`,
     r,
   );
@@ -1085,49 +1086,99 @@ for (const [kind, list] of [
   ok(k.said === "\u221210s" && k.zoomed, `${n}: sideways, anywhere: skip, never zoom`, k);
   await p.done(n);
 }
-// ---- A wide YouTube video held sideways: the player and Rotate, nothing else of ours
+// ---- A video held sideways: the screen is the video's, with Rotate; two taps skip and never zoom
 for (const [w, h] of [
   [844, 390],
   [640, 360],
-]) {
-  const n = `sideways tube ${w}x${h}`,
-    p = await phone({ width: w, height: h, media: [0, 1, 2].map((i) => tube(i)), kind: "videos" });
-  await p.wait(2000);
-  await p.page.evaluate(() => document.documentElement.classList.add("canturn"));
-  await p.wait(400);
+])
+  for (const vertical of [false, true]) {
+    const n = `sideways tube ${w}x${h}${vertical ? " short" : ""}`,
+      p = await phone({ width: w, height: h, media: [0, 1, 2].map((i) => tube(i, vertical)), kind: "videos" });
+    await p.wait(2500);
+    await p.page.evaluate(() => document.documentElement.classList.add("canturn"));
+    await p.wait(500);
+    const see = () =>
+      p.page.evaluate(() => {
+        const c = document.querySelector(".pager").__pager.current(),
+          box = (e) =>
+            e && e.getClientRects().length && getComputedStyle(e).visibility !== "hidden"
+              ? e.getBoundingClientRect()
+              : null;
+        const f = box(c.querySelector("iframe")),
+          t = box(c.querySelector(".mturn")),
+          seen = [".dk-foot", ".ratebtn", ".mloud", ".zoomhint"]
+            .filter((s) => box(c.querySelector(s)))
+            .concat([".tabs", ".feedbar"].filter((s) => box(document.querySelector(s))));
+        return {
+          i: document.querySelector(".pager").__pager.index(),
+          zoomed: document.documentElement.classList.contains("reading"),
+          seen,
+          f: f && { w: Math.round(f.width), h: Math.round(f.height) },
+          t: t && { r: Math.round(t.right), b: Math.round(t.bottom) },
+          H: innerHeight,
+          W: innerWidth,
+        };
+      });
+    let r = await see();
+    ok(!r.seen.length, `${n}: nothing of ours around it`, r);
+    ok(r.f && r.f.w >= r.W - 2 && r.f.h >= r.H - 2, `${n}: the player is the whole screen`, r);
+    ok(
+      vertical ? !r.t : r.t && r.t.r <= r.W && r.t.b <= r.H - 60,
+      `${n}: ${vertical ? "no Rotate on a Short" : "Rotate on it, above YouTube's bar"}`,
+      r,
+    );
+    await p.shot(`${w}-${vertical ? "short" : "tube"}-sideways`);
+    const f = p.page.frames().find((x) => x.url().includes("/embed/")),
+      z = r.zoomed,
+      x = w - 22,
+      y = h * 0.4;
+    const twice = async () => {
+      await p.tap(x, y);
+      await p.wait(60);
+      await p.tap(x, y);
+      await p.wait(500);
+    };
+    await twice();
+    await twice();
+    r = await see();
+    const seeks = await f.evaluate(() => window.seeks);
+    ok(
+      seeks.join() === "40,50" && r.zoomed === z,
+      `${n}: two taps on the right edge go on 10 s, and again, without zooming`,
+      [seeks, r],
+    );
+    await p.drag([x, h * 0.6], [x, 30]);
+    await p.wait(1200);
+    r = await see();
+    ok(r.i === 1 && !r.seen.length, `${n}: a swipe on the right edge turns the card`, r);
+    await p.done(n);
+  }
+{
+  const n = "sideways film",
+    p = await phone({ width: 844, height: 390, media: [0, 1, 2].map(film), kind: "videos" });
+  await p.wait(3500);
   const see = () =>
     p.page.evaluate(() => {
       const c = document.querySelector(".pager").__pager.current(),
-        box = (e) => {
-          if (!e) return null;
-          const r = e.getBoundingClientRect();
-          return r.width && getComputedStyle(e).visibility !== "hidden" && getComputedStyle(e).display !== "none"
-            ? r
-            : null;
-        };
-      const f = box(c.querySelector("iframe")),
-        t = box(c.querySelector(".mturn")),
-        seen = [".dk-foot", ".ratebtn", ".mloud", ".zoomhint"]
-          .filter((s) => box(c.querySelector(s)))
-          .concat([".tabs", ".feedbar"].filter((s) => box(document.querySelector(s))));
+        box = (e) => e && e.getClientRects().length;
       return {
-        i: document.querySelector(".pager").__pager.index(),
-        seen,
-        f: f && { h: Math.round(f.height), w: Math.round(f.width), r: Math.round(f.right) },
-        t: t && { l: Math.round(t.left), r: Math.round(t.right), b: Math.round(t.bottom) },
-        H: innerHeight,
-        W: innerWidth,
+        zoomed: document.documentElement.classList.contains("reading"),
+        seen: [".dk-foot", ".ratebtn"]
+          .filter((s) => box(c.querySelector(s)))
+          .concat([".tabs", ".mchips", ".fb-zoom"].filter((s) => box(document.querySelector(s)))),
+        at: c.querySelector("video").currentTime,
+        said: (c.querySelector(".mskip:not([hidden])") || {}).textContent || "",
       };
     });
   let r = await see();
-  ok(!r.seen.length, `${n}: nothing of ours but Rotate`, r);
-  ok(r.f && (r.f.h >= r.H - 2 || r.f.w >= r.W - 58), `${n}: the player fills the screen`, r);
-  ok(r.t && r.t.l >= r.f.r && r.t.r <= r.W && r.t.b <= r.H, `${n}: Rotate stands beside the player, not on it`, r);
-  await p.shot(`${w}-tube-sideways`);
-  await p.drag([w - 20, h - 90], [w - 20, 40]);
-  await p.wait(1200);
+  ok(!r.seen.length, `${n}: nothing of ours but the video's own controls`, r);
+  const z = r.zoomed;
+  await p.tap(780, 150);
+  await p.wait(60);
+  await p.tap(780, 150);
+  await p.wait(300);
   r = await see();
-  ok(r.i === 1 && !r.seen.length, `${n}: a swipe beside the player turns the card`, r);
+  ok(r.said === "+10s" && r.zoomed === z, `${n}: two taps on the right skip, no zoom`, r);
   await p.done(n);
 }
 // ---- 3. YouTube: Unmute and the words lie under the player, two taps count beside it
@@ -1136,7 +1187,6 @@ for (const [width, height, vertical] of [
   [360, 640, false],
   [360, 640, true],
   [320, 568, false],
-  [844, 390, true],
 ]) {
   const n = `YouTube ${width} ${vertical ? "upright" : "wide"}`,
     p = await phone({ width, height, media: [0, 1, 2, 3].map((i) => tube(i, vertical)), kind: "videos" });
