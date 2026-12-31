@@ -200,6 +200,7 @@ for (const [width, height] of [
       turned = width > height;
     for (const zoomed of [false, true]) {
       const n = `${name}${zoomed ? " zoomed" : ""}`;
+      if (zoomed && turned && !vertical) continue; // a wide one held sideways has no filter bar: it fills the screen as it is
       if (zoomed) {
         await p.page.tap(".fb-zoom");
         await p.wait(400);

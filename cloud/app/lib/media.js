@@ -344,7 +344,10 @@ export function createMedia({
     const yt = m.media.type === "youtube",
       video = m.kind === "video",
       known = m.review === "transcript" || m.review === "image_caption";
-    const a = el("article", `post mpost m-${m.kind} ${yt ? "tube" : "full"}${known ? "" : " unrev"}`),
+    const a = el(
+        "article",
+        `post mpost m-${m.kind} ${yt ? "tube" : "full"}${yt && !m.media.vertical ? " yt-wide" : ""}${known ? "" : " unrev"}`,
+      ),
       rv = reviewOf(m);
     const track = el("div", "slides"),
       stagePart = el("section", "mpart"),

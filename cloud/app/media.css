@@ -462,3 +462,12 @@ html.turned #main .mpost.full:has(.dk-ctl.more) .mturn { visibility: hidden; }  
 #main .filtername { position: absolute; z-index: 6; left: 50%; top: 42%; transform: translateX(-50%); margin: 0; padding: 10px 22px; border-radius: 999px; background: rgba(20,33,31,.88); color: #fff; font-size: 1rem; font-weight: 800; pointer-events: none; opacity: 0; transition: opacity .25s; }
 #main .filtername.show { opacity: 1; }
 html:not(.reading) #main .filtername { display: none; }
+
+/* A wide YouTube video held sideways: the player and Rotate, nothing else of ours. The strip beside the player holds the button, so nothing lies on the player, and a swipe there turns the card. */
+@media (orientation: landscape) and (max-height: 500px) {
+  body.on-learn.widetube .tabs, body.on-learn.widetube #main .feedbar { display: none; }
+  body.on-learn.widetube main#main { padding: 0; }   /* the room kept for the tabs goes to the player */
+  #main .mpost.yt-wide:not([data-slide="1"]) :is(.dk-foot, .ratebtn, .rate, .mloud, .zoomhint, .segments) { display: none; }
+  #main .mpost.yt-wide .mstage { top: 0; bottom: 0; left: env(safe-area-inset-left, 0px); right: calc(56px + env(safe-area-inset-right, 0px)); }
+  html.canturn #main .mpost.yt-wide:not([data-slide="1"]) > .mturn.mturn { display: inline-flex; top: auto; left: auto; bottom: 16px; right: calc(env(safe-area-inset-right, 0px) + 6px); transform: none; }
+}

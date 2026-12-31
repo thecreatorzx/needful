@@ -1085,13 +1085,57 @@ for (const [kind, list] of [
   ok(k.said === "\u221210s" && k.zoomed, `${n}: sideways, anywhere: skip, never zoom`, k);
   await p.done(n);
 }
+// ---- A wide YouTube video held sideways: the player and Rotate, nothing else of ours
+for (const [w, h] of [
+  [844, 390],
+  [640, 360],
+]) {
+  const n = `sideways tube ${w}x${h}`,
+    p = await phone({ width: w, height: h, media: [0, 1, 2].map((i) => tube(i)), kind: "videos" });
+  await p.wait(2000);
+  await p.page.evaluate(() => document.documentElement.classList.add("canturn"));
+  await p.wait(400);
+  const see = () =>
+    p.page.evaluate(() => {
+      const c = document.querySelector(".pager").__pager.current(),
+        box = (e) => {
+          if (!e) return null;
+          const r = e.getBoundingClientRect();
+          return r.width && getComputedStyle(e).visibility !== "hidden" && getComputedStyle(e).display !== "none"
+            ? r
+            : null;
+        };
+      const f = box(c.querySelector("iframe")),
+        t = box(c.querySelector(".mturn")),
+        seen = [".dk-foot", ".ratebtn", ".mloud", ".zoomhint"]
+          .filter((s) => box(c.querySelector(s)))
+          .concat([".tabs", ".feedbar"].filter((s) => box(document.querySelector(s))));
+      return {
+        i: document.querySelector(".pager").__pager.index(),
+        seen,
+        f: f && { h: Math.round(f.height), w: Math.round(f.width), r: Math.round(f.right) },
+        t: t && { l: Math.round(t.left), r: Math.round(t.right), b: Math.round(t.bottom) },
+        H: innerHeight,
+        W: innerWidth,
+      };
+    });
+  let r = await see();
+  ok(!r.seen.length, `${n}: nothing of ours but Rotate`, r);
+  ok(r.f && (r.f.h >= r.H - 2 || r.f.w >= r.W - 58), `${n}: the player fills the screen`, r);
+  ok(r.t && r.t.l >= r.f.r && r.t.r <= r.W && r.t.b <= r.H, `${n}: Rotate stands beside the player, not on it`, r);
+  await p.shot(`${w}-tube-sideways`);
+  await p.drag([w - 20, h - 90], [w - 20, 40]);
+  await p.wait(1200);
+  r = await see();
+  ok(r.i === 1 && !r.seen.length, `${n}: a swipe beside the player turns the card`, r);
+  await p.done(n);
+}
 // ---- 3. YouTube: Unmute and the words lie under the player, two taps count beside it
 for (const [width, height, vertical] of [
   [390, 844, false],
   [360, 640, false],
   [360, 640, true],
   [320, 568, false],
-  [844, 390, false],
   [844, 390, true],
 ]) {
   const n = `YouTube ${width} ${vertical ? "upright" : "wide"}`,

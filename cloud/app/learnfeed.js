@@ -757,6 +757,7 @@ export function createLearn({ el, btn, store, queue, engine, runSync, journalDay
       document.body.style.setProperty("--ban", `${banner.offsetHeight}px`);
       if (live && live.box.isConnected) dress(live.pager.index(), true);
     }).observe(banner); // the offline line sits under the filter: the cards start below it
+  let wideWas = false;
   function paint() {
     // the filter and the tabs take the colours of the card in view
     if (!live) return;
@@ -764,6 +765,13 @@ export function createLearn({ el, btn, store, queue, engine, runSync, journalDay
       m = c && c.classList.contains("mpost") && !(+c.dataset.slide > 0),
       look = !m ? "text" : c.classList.contains("tube") ? "tube" : c.classList.contains("m-photo") ? "photo" : "video";
     if (document.body.dataset.card !== look) document.body.dataset.card = look;
+    // A wide YouTube video: held sideways, the tabs and the filter leave (media.css), so the cards are measured again.
+    const wide = look === "tube" && c.classList.contains("yt-wide");
+    if (document.body.classList.toggle("widetube", wide) !== wideWas) {
+      wideWas = wide;
+      if (matchMedia("(orientation: landscape) and (max-height: 500px)").matches)
+        requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
+    }
     live.mute.hidden =
       (look !== "video" && look !== "tube") || (c.classList.contains("asks") && !(+c.dataset.slide > 0));
     /* one sound button at a time: Unmute on the card while muted */ live.mute.classList.toggle(

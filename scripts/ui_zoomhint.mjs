@@ -163,25 +163,34 @@ for (const [width, height, size] of [
   await p.goBack();
   await p.waitForTimeout(500);
   await visit("videos");
-  ok((await hint()) === "Double-tap outside the video to zoom in", `${at}: a YouTube card says where`);
-  ok(await label(), `${at}: label on a YouTube card`);
-  const clear = () =>
-    p.evaluate(() => {
-      const c = document.querySelector(".pager").__pager.current(),
-        z = c.querySelector(".zoomhint"),
-        s = c.querySelector(".mstage");
-      if (!z) return false;
-      const a = z.getBoundingClientRect(),
-        b = s.querySelector(".mtube").getBoundingClientRect();
-      return a.left >= 0 && a.right <= innerWidth + 1 && (a.top >= b.bottom - 1 || a.left >= b.right - 1);
-    });
-  ok(await clear(), `${at}: not on the player`);
-  await p.evaluate(() => document.querySelector(".fb-zoom").click());
-  await p.waitForTimeout(800);
-  ok(
-    (await hint()) === "Double-tap outside the video to zoom out" && (await clear()) && (await label()),
-    `${at}: zoomed YouTube: how to get out, not on the player`,
-  );
+  if (width > height)
+    ok(
+      !(await p.evaluate(() =>
+        [".tabs", ".feedbar", ".pager .zoomhint"].some((s) => document.querySelector(s)?.getClientRects().length),
+      )),
+      `${at}: a wide YouTube video held sideways has nothing of ours around it`,
+    );
+  else {
+    ok((await hint()) === "Double-tap outside the video to zoom in", `${at}: a YouTube card says where`);
+    ok(await label(), `${at}: label on a YouTube card`);
+    const clear = () =>
+      p.evaluate(() => {
+        const c = document.querySelector(".pager").__pager.current(),
+          z = c.querySelector(".zoomhint"),
+          s = c.querySelector(".mstage");
+        if (!z) return false;
+        const a = z.getBoundingClientRect(),
+          b = s.querySelector(".mtube").getBoundingClientRect();
+        return a.left >= 0 && a.right <= innerWidth + 1 && (a.top >= b.bottom - 1 || a.left >= b.right - 1);
+      });
+    ok(await clear(), `${at}: not on the player`);
+    await p.evaluate(() => document.querySelector(".fb-zoom").click());
+    await p.waitForTimeout(800);
+    ok(
+      (await hint()) === "Double-tap outside the video to zoom out" && (await clear()) && (await label()),
+      `${at}: zoomed YouTube: how to get out, not on the player`,
+    );
+  }
   await p.goBack();
   await p.waitForTimeout(500);
   await visit("photos");
