@@ -1,6 +1,7 @@
 """Main text of an article page, standard library only. Untrusted input: scripts, styles, navigation and forms are
 dropped, everything is plain text, and the result is capped. Good enough for blogs and news; a stronger extractor
 (trafilatura) can replace `extract` later without touching the callers."""
+
 import re
 from html.parser import HTMLParser
 

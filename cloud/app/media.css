@@ -462,3 +462,18 @@ html.turned #main .mpost.full:has(.dk-ctl.more) .mturn { visibility: hidden; }  
 #main .filtername { position: absolute; z-index: 6; left: 50%; top: 42%; transform: translateX(-50%); margin: 0; padding: 10px 22px; border-radius: 999px; background: rgba(20,33,31,.88); color: #fff; font-size: 1rem; font-weight: 800; pointer-events: none; opacity: 0; transition: opacity .25s; }
 #main .filtername.show { opacity: 1; }
 html:not(.reading) #main .filtername { display: none; }
+
+/* A video held sideways fills the screen: of ours only the player's own controls and Rotate. YouTube's player takes the whole card, and Rotate lies on it, above its own bar. */
+@media (orientation: landscape) and (max-height: 500px) {
+  body.on-learn:is([data-card="video"], [data-card="tube"]) .tabs, body.on-learn[data-card="tube"] #main .feedbar { display: none !important; }
+  body.on-learn[data-card="video"] #main :is(.mchips, .fb-zoom) { display: none !important; }   /* your own video keeps its mute button, a control of the player */
+  body.on-learn:is([data-card="video"], [data-card="tube"]) main#main { padding: 0; }
+  #main .mpost:is(.tube, .m-video):not([data-slide="1"]) :is(.dk-foot, .ratebtn, .rate, .zoomhint) { display: none; }
+  #main .mpost.tube:not([data-slide="1"]) .mloud { display: none; }
+  #main .mpost.tube .mstage { top: 0; bottom: 0; left: 0; right: 0; }
+  #main .mpost.tube .mtube, #main .mpost.tube .mtube.vertical { width: 100%; height: 100%; aspect-ratio: auto; }
+  html.canturn #main .mpost.tube:not([data-slide="1"]) > .mturn.mturn { display: inline-flex; top: auto; left: auto; bottom: 72px; right: calc(env(safe-area-inset-right, 0px) + 6px); transform: none; border: 0; background: rgba(12,20,19,.72); }
+  html.canturn #main .mpost.full:not(.tall):not([data-slide="1"]) .mturn.mturn { display: inline-flex; top: auto; left: auto; bottom: calc(var(--ly) + 64px); right: calc(env(safe-area-inset-right, 0px) + 52px); transform: none; }
+}
+#main .mpost.tube > .mskip { top: 45%; }
+#main .mpost.tube > .mskip[hidden] { display: none; }

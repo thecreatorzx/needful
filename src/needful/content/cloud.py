@@ -1,5 +1,6 @@
 """Client for the owner's own cloud server (the Cloudflare Worker). The token is read from the environment or the
 laptop's .env file, sent only as a Bearer header, and never logged. Only https (or localhost for development) is allowed."""
+
 import json
 import re
 import os
@@ -15,6 +16,7 @@ TIMEOUT = 20
 class CloudError(Exception):
     """Carries a short code only (never the response body or the token). `reason` is the Worker's own fixed error text when it
     is short and plain ("record too large"), else empty."""
+
     reason = ""
 
 
@@ -34,7 +36,9 @@ def token(root: Path | None = None, name: str = "NEEDFUL_CLOUD_TOKEN") -> str:
 
 def valid_url(url: str) -> bool:
     p = urlsplit(url or "")
-    return bool(p.hostname) and (p.scheme == "https" or (p.scheme == "http" and p.hostname in ("127.0.0.1", "localhost")))
+    return bool(p.hostname) and (
+        p.scheme == "https" or (p.scheme == "http" and p.hostname in ("127.0.0.1", "localhost"))
+    )
 
 
 class Cloud:
@@ -51,7 +55,11 @@ class Cloud:
 
     def request(self, method: str, path: str, obj=None) -> dict:
         data = json.dumps(obj).encode("utf-8") if obj is not None else None
-        headers = {"Authorization": f"Bearer {self.tok}", "Accept": "application/json", "User-Agent": "Needful/0.1 (owner laptop)"}
+        headers = {
+            "Authorization": f"Bearer {self.tok}",
+            "Accept": "application/json",
+            "User-Agent": "Needful/0.1 (owner laptop)",
+        }
         if data is not None:
             headers["Content-Type"] = "application/json"
         req = urllib.request.Request(self.base + path, data=data, headers=headers, method=method)

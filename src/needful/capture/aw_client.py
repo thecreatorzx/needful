@@ -1,4 +1,5 @@
 """Read-only client for the local ActivityWatch server (REST). stdlib only; localhost only."""
+
 import json
 import urllib.parse
 import urllib.request
@@ -23,5 +24,6 @@ class AWClient:
     def events(self, bucket_id: str, start: datetime, end: datetime) -> list[dict]:
         """start/end are local naive datetimes (a journal day); AW wants UTC."""
         u = lambda d: d.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")  # noqa: E731
-        return self._get(f"buckets/{urllib.parse.quote(bucket_id, safe='')}/events",
-                         start=u(start), end=u(end), limit=-1)
+        return self._get(
+            f"buckets/{urllib.parse.quote(bucket_id, safe='')}/events", start=u(start), end=u(end), limit=-1
+        )

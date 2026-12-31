@@ -2,6 +2,7 @@
 
 Uses urllib (stdlib) on purpose: only egress.py and fetch.py may import httpx.
 """
+
 import hashlib
 import json
 import logging
@@ -31,8 +32,15 @@ def model_tag(name: str) -> str:
 
 
 class OllamaLLM:
-    def __init__(self, url: str, model: str, keep_alive: str = "2m", num_ctx: int = 4096,
-                 num_thread: int | None = None, think: bool | None = None):
+    def __init__(
+        self,
+        url: str,
+        model: str,
+        keep_alive: str = "2m",
+        num_ctx: int = 4096,
+        num_thread: int | None = None,
+        think: bool | None = None,
+    ):
         self.url, self.model, self.keep_alive, self.num_ctx = url.rstrip("/"), model, keep_alive, num_ctx
         self.think = think  # False turns a reasoning model's thinking off (faster, no thinking text before the JSON); None sends nothing
         self.num_thread = num_thread  # optional cap on CPU threads (less heat when part of the model runs on the CPU)
@@ -44,7 +52,11 @@ class OllamaLLM:
             "format": schema,
             "stream": False,
             "keep_alive": self.keep_alive,
-            "options": {"temperature": 0, "num_ctx": self.num_ctx, **({"num_thread": self.num_thread} if self.num_thread else {})},
+            "options": {
+                "temperature": 0,
+                "num_ctx": self.num_ctx,
+                **({"num_thread": self.num_thread} if self.num_thread else {}),
+            },
             **({"think": self.think} if self.think is not None else {}),
         }
         req = urllib.request.Request(
@@ -63,10 +75,18 @@ class OllamaLLM:
         share = self._gpu_share()
         log.info("ollama %s ok in %.1fs, model on gpu=%s, num_ctx=%d", purpose, time.time() - t0, share, self.num_ctx)
         ns = lambda k: int(data.get(k) or 0) if isinstance(data.get(k), (int, float)) else 0  # noqa: E731  Ollama's own timings and token counts
-        claude_log.note("ollama_ok", purpose=purpose, model=model_tag(self.model), seconds=time.time() - t0, num_ctx=self.num_ctx,
-                        load_ms=ns("load_duration") // 1_000_000, prompt_tok=ns("prompt_eval_count"), out_tok=ns("eval_count"),
-                        thinking=bool((data.get("message") or {}).get("thinking")),
-                        gpu_pct=int(share[:-1]) if share.endswith("%") else None)
+        claude_log.note(
+            "ollama_ok",
+            purpose=purpose,
+            model=model_tag(self.model),
+            seconds=time.time() - t0,
+            num_ctx=self.num_ctx,
+            load_ms=ns("load_duration") // 1_000_000,
+            prompt_tok=ns("prompt_eval_count"),
+            out_tok=ns("eval_count"),
+            thinking=bool((data.get("message") or {}).get("thinking")),
+            gpu_pct=int(share[:-1]) if share.endswith("%") else None,
+        )
         return out
 
     def _gpu_share(self) -> str:

@@ -17,7 +17,17 @@ for await (const line of rl) {
   if (line.trim() !== "GO") continue;
   const second = await p.sync();
   const states = (await outbox.states(p.store)).map((c) => `${c.type}:${c.state}:${c.code}`).sort();
-  const st = await p.snap("snap-status"), d = await p.snap("snap-do");
-  console.log(JSON.stringify({ phase: "done", second, states, status: !!st, library_items: st && st.payload.library_items, do: !!d }));
+  const st = await p.snap("snap-status"),
+    d = await p.snap("snap-do");
+  console.log(
+    JSON.stringify({
+      phase: "done",
+      second,
+      states,
+      status: !!st,
+      library_items: st && st.payload.library_items,
+      do: !!d,
+    }),
+  );
   break;
 }

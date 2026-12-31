@@ -1,5 +1,6 @@
 """First-run setup and About me. Pure functions over plain dicts ({field: [values]}), so tests need no browser.
 Nothing is invented: a skipped field stays empty and the feature that needs it says so."""
+
 import re
 from datetime import datetime
 
@@ -7,8 +8,12 @@ from needful.profile import store
 
 STEPS = {1: "Your areas", 2: "Targets and meaning", 3: "Your routine", 4: "Topics", 5: "Your goal", 6: "Devices"}
 LAST = max(STEPS)
-CLASS_HELP = {"invest": "builds me (study, practice, side projects)", "maintain": "keeps life running (job, chores, sleep, meals)",
-              "rest": "deliberate rest, never shown as waste", "drain": "time I myself call wasted"}
+CLASS_HELP = {
+    "invest": "builds me (study, practice, side projects)",
+    "maintain": "keeps life running (job, chores, sleep, meals)",
+    "rest": "deliberate rest, never shown as waste",
+    "drain": "time I myself call wasted",
+}
 EXAMPLE_AREAS = ["Fitness", "Reading", "Side project", "Family time", "Language learning", "Music"]  # examples only
 EXAMPLE_ANCHORS = ["morning", "lunch", "commute", "evening"]
 TIME = re.compile(r"([01]\d|2[0-3]):[0-5]\d")
@@ -35,9 +40,12 @@ def state(conn) -> tuple[str, int]:
 
 
 def _set_state(conn, st: str, step: int) -> None:
-    conn.execute("INSERT INTO profile_meta(user_id, onboarding_state, step, updated_at) VALUES ('owner',?,?,?) "
-                 "ON CONFLICT(user_id) DO UPDATE SET onboarding_state=excluded.onboarding_state, "
-                 "step=excluded.step, updated_at=excluded.updated_at", (st, step, _now()))
+    conn.execute(
+        "INSERT INTO profile_meta(user_id, onboarding_state, step, updated_at) VALUES ('owner',?,?,?) "
+        "ON CONFLICT(user_id) DO UPDATE SET onboarding_state=excluded.onboarding_state, "
+        "step=excluded.step, updated_at=excluded.updated_at",
+        (st, step, _now()),
+    )
 
 
 def advance(conn, step: int) -> int | None:
@@ -57,7 +65,9 @@ def missing(conn) -> list[tuple[str, str, int]]:
     if not any(x["weekly_hours_target"] for x in a.values()):
         out.append(("a weekly target for at least one area", "Do: no target means no gap, so no action", 2))
     if not any(x["time"] for x in store.anchors(conn)):
-        out.append(("a routine anchor with a time (e.g. lunch 13:00)", "Do: every action is tied to a moment of your day", 3))
+        out.append(
+            ("a routine anchor with a time (e.g. lunch 13:00)", "Do: every action is tied to a moment of your day", 3)
+        )
     return out
 
 
@@ -177,6 +187,16 @@ def top_apps(conn, min_days: int = 7, limit: int = 10) -> list[dict]:
     if conn.execute("SELECT COUNT(DISTINCT date) FROM tracker_block").fetchone()[0] < min_days:
         return []
     v = store.values(conn)
-    return [{"device": r["device"], "app": r["app"], "minutes": round(r["m"]), "cls": v.get(f"appclass.{r['device']}.{r['app']}", "")}
-            for r in conn.execute("SELECT device, app, SUM(minutes) m FROM tracker_block WHERE app IS NOT NULL "
-                                  "GROUP BY device, app ORDER BY m DESC LIMIT ?", (limit,))]
+    return [
+        {
+            "device": r["device"],
+            "app": r["app"],
+            "minutes": round(r["m"]),
+            "cls": v.get(f"appclass.{r['device']}.{r['app']}", ""),
+        }
+        for r in conn.execute(
+            "SELECT device, app, SUM(minutes) m FROM tracker_block WHERE app IS NOT NULL "
+            "GROUP BY device, app ORDER BY m DESC LIMIT ?",
+            (limit,),
+        )
+    ]

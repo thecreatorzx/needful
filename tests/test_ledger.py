@@ -9,8 +9,12 @@ from needful.needs import calc, ledger
 
 TODAY = date(2026, 12, 6)
 H = {"origin": "http://127.0.0.1:8765"}
-AREAS = {"dsa": {"label": "DSA", "weekly_hours_target": 5}, "reels": {"label": "Reels", "weekly_hours_target": None},
-         "gym": {"label": "Gym", "weekly_hours_target": None}, "other": {"label": "Other", "weekly_hours_target": None}}
+AREAS = {
+    "dsa": {"label": "DSA", "weekly_hours_target": 5},
+    "reels": {"label": "Reels", "weekly_hours_target": None},
+    "gym": {"label": "Gym", "weekly_hours_target": None},
+    "other": {"label": "Other", "weekly_hours_target": None},
+}
 VALS = {"area.dsa.class": "invest", "area.gym.class": "rest", "area.reels.class": "drain"}
 
 
@@ -28,14 +32,18 @@ def day(conn, d, mood=4, journal=True):
 
 
 def ep(conn, d, minutes, area, source="journal", blocks=None, status="auto"):
-    return conn.execute("INSERT INTO episode(date, minutes, area, source, status, tracker_block_ids) VALUES (?,?,?,?,?,?)",
-                        (d, minutes, area, source, status, json.dumps(blocks) if blocks is not None else None)).lastrowid
+    return conn.execute(
+        "INSERT INTO episode(date, minutes, area, source, status, tracker_block_ids) VALUES (?,?,?,?,?,?)",
+        (d, minutes, area, source, status, json.dumps(blocks) if blocks is not None else None),
+    ).lastrowid
 
 
 def block(conn, d, app, minutes=30, device="laptop", n=[0]):
     n[0] += 1
-    return conn.execute("INSERT INTO tracker_block(date, start, end, minutes, device, app) VALUES (?,?,?,?,?,?)",
-                        (d, f"{d}T10:{n[0]:02d}", f"{d}T11:{n[0]:02d}", minutes, device, app)).lastrowid
+    return conn.execute(
+        "INSERT INTO tracker_block(date, start, end, minutes, device, app) VALUES (?,?,?,?,?,?)",
+        (d, f"{d}T10:{n[0]:02d}", f"{d}T11:{n[0]:02d}", minutes, device, app),
+    ).lastrowid
 
 
 def run(conn, vals=VALS):
@@ -47,11 +55,11 @@ def test_class_precedence_app_over_area_over_default():
     d = "2026-12-05"
     day(c, d)
     b1 = block(c, d, "instagram")
-    ep(c, d, 60, "other", "tracker", [b1])      # app class drain beats area class (other has none)
+    ep(c, d, 60, "other", "tracker", [b1])  # app class drain beats area class (other has none)
     b2 = block(c, d, "code")
-    ep(c, d, 30, "dsa", "both", [b2])           # no app class: area class invest
-    ep(c, d, 20, "gym")                         # journal only: area rest
-    ep(c, d, 10, "other")                       # nothing set: maintain
+    ep(c, d, 30, "dsa", "both", [b2])  # no app class: area class invest
+    ep(c, d, 20, "gym")  # journal only: area rest
+    ep(c, d, 10, "other")  # nothing set: maintain
     r = run(c, {**VALS, "appclass.laptop.instagram": "drain"})
     assert r["by_class"] == {"invest": 30, "maintain": 10, "rest": 20, "drain": 60}
     assert r["total"] == 120
@@ -80,11 +88,11 @@ def test_tie_between_apps_falls_back_to_area_class():
 def test_only_counted_episodes_on_journaled_days_and_coverage_text():
     c = fresh()
     day(c, "2026-12-05")
-    day(c, "2026-12-04", journal=False)         # tracker day with no journal
+    day(c, "2026-12-04", journal=False)  # tracker day with no journal
     ep(c, "2026-12-05", 30, "dsa")
     ep(c, "2026-12-05", 99, "dsa", status="needs_review")
     ep(c, "2026-12-05", 99, "dsa", status="rejected")
-    ep(c, "2026-12-04", 99, "dsa")              # not journaled: not counted, never zero-filled either
+    ep(c, "2026-12-04", 99, "dsa")  # not journaled: not counted, never zero-filled either
     block(c, "2026-12-05", "x")
     r = run(c)
     assert r["by_class"]["invest"] == 30
@@ -150,10 +158,12 @@ def test_tap_to_assign_counts_the_minutes(tmp_path):
     after = calc.compute(con, TODAY, areas, config.load().cfg)["rows"][target]["actual"]
     assert after - before == 45
     assert "Needs an area" not in c.get("/week?date=2026-12-06").text
+
     # already assigned, unknown area, unknown episode, no Origin: all refused
     def refused(data):
         r = c.post("/review/assign", data=data, headers=H, follow_redirects=False)
         return r.status_code == 303 and r.headers["location"] == "/week?msg=assign_failed"
+
     assert refused({"episode_id": eid, "area": target})
     e2 = ep(con, "2026-12-05", 5, None, status="needs_review")
     con.commit()

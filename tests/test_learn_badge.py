@@ -1,4 +1,5 @@
 """M8: the per-card badge and the fact gate, with synthetic items and claims."""
+
 import json
 from datetime import date, datetime
 
@@ -17,13 +18,24 @@ def world():
 
 
 def add(c, n, statuses=(), host="blog.example", slides=True, area="dsa"):
-    c.execute("INSERT INTO item(source_id, url, domain, title, published, fetched, area, status) VALUES (1,?,?,?,?,?,?, 'new')",
-              (f"https://{host}/{n}", host, f"T{n}", "2026-12-10", NOW.isoformat(), area))
+    c.execute(
+        "INSERT INTO item(source_id, url, domain, title, published, fetched, area, status) VALUES (1,?,?,?,?,?,?, 'new')",
+        (f"https://{host}/{n}", host, f"T{n}", "2026-12-10", NOW.isoformat(), area),
+    )
     for i, st in enumerate(statuses):
-        c.execute("INSERT INTO item_claim(item_id, idx, claim, figure, status) VALUES (?,?,?,?,?)", (n, i, f"claim {i}", f"{i}%", st))
+        c.execute(
+            "INSERT INTO item_claim(item_id, idx, claim, figure, status) VALUES (?,?,?,?,?)",
+            (n, i, f"claim {i}", f"{i}%", st),
+        )
     if slides:
-        c.execute("INSERT INTO item_slide(item_id, idx, type, payload) VALUES (?,0,'text',?)", (n, json.dumps({"title": "t", "body": "b"})))
-        c.execute("INSERT INTO item_slide(item_id, idx, type, payload) VALUES (?,1,'fact',?)", (n, json.dumps({"text": "x is 5%"})))
+        c.execute(
+            "INSERT INTO item_slide(item_id, idx, type, payload) VALUES (?,0,'text',?)",
+            (n, json.dumps({"title": "t", "body": "b"})),
+        )
+        c.execute(
+            "INSERT INTO item_slide(item_id, idx, type, payload) VALUES (?,1,'fact',?)",
+            (n, json.dumps({"text": "x is 5%"})),
+        )
     c.commit()
 
 
@@ -37,7 +49,11 @@ def post(c, primary=()):
 
 
 def test_each_badge_state_and_its_sentence():
-    cases = {"supported": ["confirmed", "unchecked"], "contradicted": ["not_found", "unchecked"], "not_checkable": ["unchecked"]}
+    cases = {
+        "supported": ["confirmed", "unchecked"],
+        "contradicted": ["not_found", "unchecked"],
+        "not_checkable": ["unchecked"],
+    }
     for want, st in cases.items():
         c = world()
         add(c, 1, st)
@@ -53,21 +69,26 @@ def test_each_badge_state_and_its_sentence():
 
 def test_priority_contradicted_over_supported_over_primary():
     c = world()
-    add(c, 1, ["confirmed"], host="rbi.org.in")         # supported beats primary
+    add(c, 1, ["confirmed"], host="rbi.org.in")  # supported beats primary
     pick(c, 1)
     assert post(c, ["rbi.org.in"])["badge"] == "supported"
     c = world()
-    add(c, 1, ["not_found"], host="rbi.org.in")         # contradicted beats primary
+    add(c, 1, ["not_found"], host="rbi.org.in")  # contradicted beats primary
     pick(c, 1)
     assert post(c, ["rbi.org.in"])["badge"] == "contradicted"
     c = world()
-    add(c, 1, ["confirmed", "not_found"])                # one of each: neither rule applies
+    add(c, 1, ["confirmed", "not_found"])  # one of each: neither rule applies
     pick(c, 1)
     assert post(c)["badge"] == "not_checkable"
 
 
 def test_fact_slides_need_supported_or_primary_but_the_card_stays():
-    for st, host, kept in (([], "blog.example", False), (["not_found"], "blog.example", False), (["confirmed"], "blog.example", True), ([], "rbi.org.in", True)):
+    for st, host, kept in (
+        ([], "blog.example", False),
+        (["not_found"], "blog.example", False),
+        (["confirmed"], "blog.example", True),
+        ([], "rbi.org.in", True),
+    ):
         c = world()
         add(c, 1, st, host=host)
         pick(c, 1)
@@ -78,7 +99,9 @@ def test_fact_slides_need_supported_or_primary_but_the_card_stays():
     add(c, 1, [], slides=False)
     c.execute("INSERT INTO item_slide(item_id, idx, type, payload) VALUES (1,0,'fact','{\"text\":\"x\"}')")
     pick(c, 1)
-    assert [s["type"] for s in post(c)["slides"]] == ["text"]    # only a gated fact left: the plain text slide, never an empty card
+    assert [s["type"] for s in post(c)["slides"]] == [
+        "text"
+    ]  # only a gated fact left: the plain text slide, never an empty card
 
 
 def test_contradicted_items_start_no_new_batch_but_a_picked_card_stays_visible():
@@ -88,8 +111,10 @@ def test_contradicted_items_start_no_new_batch_but_a_picked_card_stays_visible()
     add(c, 3, ["unchecked"])
     assert learn.add_batch(c, TODAY, NOW, AREAS, {"dsa"}, mc_samples=50) == 2
     assert {r[0] for r in c.execute("SELECT item_id FROM pick")} == {2, 3}
-    assert learn.add_batch(c, TODAY, NOW, AREAS, {"dsa"}, hide_contradicted=False, mc_samples=50) == 1    # the switch off: item 1 is offered
-    c.execute("UPDATE item_claim SET status='not_found' WHERE item_id=3")     # contradicted after it was picked today
+    assert (
+        learn.add_batch(c, TODAY, NOW, AREAS, {"dsa"}, hide_contradicted=False, mc_samples=50) == 1
+    )  # the switch off: item 1 is offered
+    c.execute("UPDATE item_claim SET status='not_found' WHERE item_id=3")  # contradicted after it was picked today
     c.commit()
     posts = learn.posts(c, TODAY)
     assert {p["title"]: p["badge"] for p in posts}["T3"] == "contradicted"

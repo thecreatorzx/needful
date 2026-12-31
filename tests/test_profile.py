@@ -21,8 +21,10 @@ def conn():
 
 
 def ep(c, area, minutes=60, status="auto", day="2026-12-03"):
-    c.execute("INSERT INTO episode(date, minutes, activity, area, source, status) VALUES (?,?,?,?,?,?)",
-              (day, minutes, "x", area, "journal", status))
+    c.execute(
+        "INSERT INTO episode(date, minutes, activity, area, source, status) VALUES (?,?,?,?,?,?)",
+        (day, minutes, "x", area, "journal", status),
+    )
 
 
 def test_seed_keeps_ids_labels_and_episodes_and_adds_keys_found_in_data():
@@ -84,8 +86,10 @@ def test_merge_moves_rows_everywhere_and_survives_key_clashes():
     c = conn()
     profile.store.seed_if_empty(c, SEED)
     ep(c, "dsa")
-    c.execute("INSERT INTO tracker_block(date,start,end,minutes,device,app,area) VALUES "
-              "('2026-12-03','a','b',5,'pc','x','dsa')")
+    c.execute(
+        "INSERT INTO tracker_block(date,start,end,minutes,device,app,area) VALUES "
+        "('2026-12-03','a','b',5,'pc','x','dsa')"
+    )
     c.execute("INSERT INTO label_cache(key, area) VALUES ('k','dsa')")
     c.execute("INSERT INTO weekly_rating(week, area, rating) VALUES ('2026-W49','dsa',2)")
     c.execute("INSERT INTO weekly_rating(week, area, rating) VALUES ('2026-W49','interview_prep',4)")  # clash
@@ -112,10 +116,23 @@ def test_label_only_area_is_a_wildcard_but_does_not_break_existing_areas():
 
 def test_label_only_area_extracts_without_crashing_and_lands_auto_when_alone():
     text = "Practised guitar from 18:00 to 19:00 and felt calm."
-    reply = {"day": {"wake": None, "sleep": None, "energy": None, "mood": None, "note": None}, "commitments": [],
-             "episodes": [{"start": "18:00", "end": "19:00", "stated_text": None, "activity": "guitar practice",
-                           "icatus_division": 6, "feeling": 1, "energy": None, "inferred_fields": [],
-                           "evidence_quote": "Practised guitar from 18:00 to 19:00"}]}
+    reply = {
+        "day": {"wake": None, "sleep": None, "energy": None, "mood": None, "note": None},
+        "commitments": [],
+        "episodes": [
+            {
+                "start": "18:00",
+                "end": "19:00",
+                "stated_text": None,
+                "activity": "guitar practice",
+                "icatus_division": 6,
+                "feeling": 1,
+                "energy": None,
+                "inferred_fields": [],
+                "evidence_quote": "Practised guitar from 18:00 to 19:00",
+            }
+        ],
+    }
     mine = dict(SEED, guitar={"label": "Guitar", "keywords": ["guitar"], "icatus_divisions": []})
     r = extract.extract_journal(FakeLLM(".", {"journal_extract": reply}), text, date(2026, 12, 3), mine)
     assert r["episodes"][0]["area"] == "guitar" and r["episodes"][0]["status"] == "auto"
@@ -126,8 +143,10 @@ def test_label_only_area_extracts_without_crashing_and_lands_auto_when_alone():
 
 def test_load_rules_skips_an_inactive_area_and_logs_only_a_count(tmp_path, caplog):
     f = tmp_path / "r.yaml"
-    f.write_text("rules:\n  - {domains: [a.com], division: 6, area: SECRETAREA}\n"
-                 "  - {domains: [b.com], division: 6, area: dsa}\n")
+    f.write_text(
+        "rules:\n  - {domains: [a.com], division: 6, area: SECRETAREA}\n"
+        "  - {domains: [b.com], division: 6, area: dsa}\n"
+    )
     with caplog.at_level(logging.INFO, logger="needful.app"):
         kept = categorize.load_rules(f, SEED)
     assert [r["area"] for r in kept] == ["dsa"]

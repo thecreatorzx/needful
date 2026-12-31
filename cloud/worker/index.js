@@ -14,15 +14,27 @@ const rate = new MemoryRate(240); // per isolate: a speed bump, not a guarantee
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (!url.pathname.startsWith("/v1/")) return env.ASSETS ? env.ASSETS.fetch(request) : new Response("not found", { status: 404 });
-    const lib = await library(request, { store: new D1LibStore(env.DB), ownerToken: env.TOKEN, libraryToken: env.LIBRARY_TOKEN, rate });
+    if (!url.pathname.startsWith("/v1/"))
+      return env.ASSETS ? env.ASSETS.fetch(request) : new Response("not found", { status: 404 });
+    const lib = await library(request, {
+      store: new D1LibStore(env.DB),
+      ownerToken: env.TOKEN,
+      libraryToken: env.LIBRARY_TOKEN,
+      rate,
+    });
     if (lib) return lib;
     if (url.pathname.startsWith("/v1/media/")) await ensureMedia(env.DB);
-    const med = await media(request, { store: new D1MediaStore(env.DB), ownerToken: env.TOKEN, libraryToken: env.LIBRARY_TOKEN, rate });
+    const med = await media(request, {
+      store: new D1MediaStore(env.DB),
+      ownerToken: env.TOKEN,
+      libraryToken: env.LIBRARY_TOKEN,
+      rate,
+    });
     if (med) return med;
     return sync(request, { store: new D1Store(env.DB), token: env.TOKEN, rate });
   },
-  async scheduled(_event, env) { // fills title_key on old library rows, 100 a run; costs one read once they are all done
+  async scheduled(_event, env) {
+    // fills title_key on old library rows, 100 a run; costs one read once they are all done
     await new D1LibStore(env.DB).fillKeys();
   },
 };

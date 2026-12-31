@@ -1,4 +1,5 @@
 """Phone stage (b): the laptop builds Learn, Week and Timeline snapshots; the phone's Learn answers come back as commands."""
+
 import json
 from datetime import datetime, timedelta
 
@@ -29,7 +30,7 @@ def test_learn_snapshot_makes_todays_batch_is_json_and_carries_answers_for_offli
     snap = snapshots.build(ctx(c))
     L = snap["snap-learn"]
     assert L["total"] == 2 and L["done"] == 0 and L["date"] == "2026-12-11"
-    json.dumps(snap)                                               # everything pushed must be plain JSON
+    json.dumps(snap)  # everything pushed must be plain JSON
     qs = [sl["question"] for p in L["posts"] for sl in p["slides"] if sl["type"] == "quiz"]
     assert len(qs) == 2 and all({"id", "q", "options", "correct", "explanation"} <= set(q) for q in qs)
     row = c.execute("SELECT correct FROM quiz_question WHERE id=?", (qs[0]["id"],)).fetchone()
@@ -43,7 +44,7 @@ def test_an_unchanged_day_pushes_nothing_even_with_a_later_clock():
     snapshots.mark_pushed(c, first, NOW)
     later = snapshots.build(ctx(c, NOW + timedelta(hours=3)))
     changed = snapshots.changed(c, {k: v for k, v in later.items() if k not in ("snap-status",)})
-    assert changed == {}                                           # quiz draw is seeded by the day; no wall-clock in these payloads
+    assert changed == {}  # quiz draw is seeded by the day; no wall-clock in these payloads
 
 
 def test_two_builds_do_not_make_two_batches():
@@ -55,19 +56,23 @@ def test_two_builds_do_not_make_two_batches():
 
 def test_timeline_snapshots_cover_tracker_only_days_too():
     c = world()
-    c.execute("INSERT INTO episode(date, start, end, minutes, area, activity, source, status) VALUES "
-              "('2026-12-10','2026-12-10T22:00','2026-12-10T23:00',60,'dsa','Phone reels','tracker','auto')")
+    c.execute(
+        "INSERT INTO episode(date, start, end, minutes, area, activity, source, status) VALUES "
+        "('2026-12-10','2026-12-10T22:00','2026-12-10T23:00',60,'dsa','Phone reels','tracker','auto')"
+    )
     c.commit()
     snap = snapshots.build(ctx(c))
     t = snap["snap-timeline-2026-12-10"]
     assert t["placed"][0]["activity"] == "Phone reels" and t["placed"][0]["area"] == "DSA"
-    assert "snap-timeline-2026-12-09" not in snap                  # empty days make no snapshot
+    assert "snap-timeline-2026-12-09" not in snap  # empty days make no snapshot
 
 
 def acts(c):
-    return {"learn_quiz": lambda p, q, ch: quiz.answer(c, q, p, ch, NOW) is not None,
-            "learn_feedback": lambda p, a: __import__("needful.content.learn", fromlist=["x"]).answer(c, p, a, NOW),
-            "learn_state": lambda p, s: quiz.set_state(c, p, s, NOW)}
+    return {
+        "learn_quiz": lambda p, q, ch: quiz.answer(c, q, p, ch, NOW) is not None,
+        "learn_feedback": lambda p, a: __import__("needful.content.learn", fromlist=["x"]).answer(c, p, a, NOW),
+        "learn_state": lambda p, s: quiz.set_state(c, p, s, NOW),
+    }
 
 
 def run(c, type_, args):
@@ -80,7 +85,10 @@ def test_commands_answer_a_quiz_once_and_a_retry_changes_nothing():
     pick = c.execute("SELECT id, item_id FROM pick ORDER BY id").fetchone()
     qid = c.execute("SELECT id FROM quiz_question WHERE item_id=? LIMIT 1", (pick["item_id"],)).fetchone()[0]
     assert run(c, "learn.quiz", {"pick_id": pick["id"], "question_id": qid, "chosen": 1}) == ("done", "ok")
-    assert run(c, "learn.quiz", {"pick_id": pick["id"], "question_id": qid, "chosen": 0}) == ("done", "ok")   # phone retry: accepted, not recorded twice
+    assert run(c, "learn.quiz", {"pick_id": pick["id"], "question_id": qid, "chosen": 0}) == (
+        "done",
+        "ok",
+    )  # phone retry: accepted, not recorded twice
     assert c.execute("SELECT COUNT(*) FROM quiz_answer").fetchone()[0] == 1
     assert c.execute("SELECT state FROM learn_state WHERE pick_id=?", (pick["id"],)).fetchone()[0] == "done"
 
@@ -90,7 +98,10 @@ def test_a_question_from_another_article_is_refused():
     snapshots.build(ctx(c))
     p1, p2 = c.execute("SELECT id, item_id FROM pick ORDER BY id").fetchall()
     other_q = c.execute("SELECT id FROM quiz_question WHERE item_id=? LIMIT 1", (p2["item_id"],)).fetchone()[0]
-    assert run(c, "learn.quiz", {"pick_id": p1["id"], "question_id": other_q, "chosen": 0}) == ("rejected", "bad_answer")
+    assert run(c, "learn.quiz", {"pick_id": p1["id"], "question_id": other_q, "chosen": 0}) == (
+        "rejected",
+        "bad_answer",
+    )
     assert c.execute("SELECT COUNT(*) FROM quiz_answer").fetchone()[0] == 0
 
 
@@ -112,6 +123,7 @@ def real_app(tmp_path):
     from fastapi.testclient import TestClient
     from needful import config
     from needful.api.main import create_app
+
     s = config.load()
     s.root = tmp_path
     s.cfg["ollama"]["url"] = "http://127.0.0.1:9"
@@ -129,26 +141,43 @@ def test_week_rating_command_stores_a_rating_and_refuses_bad_ones(tmp_path):
     app, c, _ = real_app(tmp_path)
     area = next(a for a in profile.store.areas(c) if a != "other")
     assert real_run(app, "week.rate", {"week": "2026-W50", "area": area, "rating": 4}) == ("done", "ok")
-    assert real_run(app, "week.rate", {"week": "2026-W50", "area": area, "rating": 2}) == ("done", "ok")   # a later rating replaces it
+    assert real_run(app, "week.rate", {"week": "2026-W50", "area": area, "rating": 2}) == (
+        "done",
+        "ok",
+    )  # a later rating replaces it
     assert c.execute("SELECT rating FROM weekly_rating WHERE week='2026-W50' AND area=?", (area,)).fetchall()[0][0] == 2
     assert c.execute("SELECT COUNT(*) FROM weekly_rating").fetchone()[0] == 1
-    for bad in ({"week": "x", "area": area, "rating": 3}, {"week": "2026-W50", "area": "nope", "rating": 3},
-                {"week": "2026-W50", "area": area, "rating": 9}, {"week": "2026-W50", "area": "other", "rating": 3}):
+    for bad in (
+        {"week": "x", "area": area, "rating": 3},
+        {"week": "2026-W50", "area": "nope", "rating": 3},
+        {"week": "2026-W50", "area": area, "rating": 9},
+        {"week": "2026-W50", "area": "other", "rating": 3},
+    ):
         assert real_run(app, "week.rate", bad)[0] == "rejected"
-    assert real_run(app, "week.rate", {"week": "2026-W50", "area": area, "rating": True})[0] == "rejected"   # a bool is not a number
+    assert (
+        real_run(app, "week.rate", {"week": "2026-W50", "area": area, "rating": True})[0] == "rejected"
+    )  # a bool is not a number
     assert real_run(app, "week.rate", {"week": 5, "area": area, "rating": 3}) == ("rejected", "bad_args")
 
 
 def test_episode_assign_command_gives_an_area_once_and_repeats_are_harmless(tmp_path):
     app, c, _ = real_app(tmp_path)
     area = next(a for a in profile.store.areas(c) if a != "other")
-    c.execute("INSERT INTO episode(date,start,end,minutes,area,activity,source,status) VALUES ('2026-12-10',NULL,NULL,30,NULL,'x','journal','needs_review')")
+    c.execute(
+        "INSERT INTO episode(date,start,end,minutes,area,activity,source,status) VALUES ('2026-12-10',NULL,NULL,30,NULL,'x','journal','needs_review')"
+    )
     c.commit()
     eid = c.execute("SELECT id FROM episode").fetchone()[0]
     assert real_run(app, "episode.assign", {"episode_id": eid, "area": area}) == ("done", "ok")
     assert c.execute("SELECT area, status FROM episode WHERE id=?", (eid,)).fetchone()[:] == (area, "confirmed")
-    assert real_run(app, "episode.assign", {"episode_id": eid, "area": area}) == ("done", "not_needs_review")   # a retry changes nothing
-    assert real_run(app, "episode.assign", {"episode_id": 99999, "area": area}) == ("done", "unknown_id")      # a stale phone list
+    assert real_run(app, "episode.assign", {"episode_id": eid, "area": area}) == (
+        "done",
+        "not_needs_review",
+    )  # a retry changes nothing
+    assert real_run(app, "episode.assign", {"episode_id": 99999, "area": area}) == (
+        "done",
+        "unknown_id",
+    )  # a stale phone list
     assert real_run(app, "episode.assign", {"episode_id": eid, "area": "nope"})[0] == "rejected"
     assert real_run(app, "episode.assign", {"episode_id": "1", "area": area}) == ("rejected", "bad_args")
 
@@ -167,4 +196,4 @@ def test_learn_more_command_adds_a_batch_and_status_check_saves_a_snapshot(tmp_p
 def test_phonedata_sync_command_asks_for_a_forced_import_once(tmp_path):
     app, c, _ = real_app(tmp_path)
     assert real_run(app, "phonedata.sync", {}) == ("done", "ok")
-    assert app.state.force_phone_sync is True          # taken by the next job run, which re-reads ActivityWatch
+    assert app.state.force_phone_sync is True  # taken by the next job run, which re-reads ActivityWatch

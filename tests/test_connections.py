@@ -27,8 +27,10 @@ def _by(links):
 
 
 def _sync_ok(c, minutes_ago=1, error=None):
-    c.execute("INSERT INTO job_state(name, last_success, last_error) VALUES ('sync_cloud', ?, ?)",
-              ((NOW - timedelta(minutes=minutes_ago)).isoformat(timespec="seconds"), error))
+    c.execute(
+        "INSERT INTO job_state(name, last_success, last_error) VALUES ('sync_cloud', ?, ?)",
+        ((NOW - timedelta(minutes=minutes_ago)).isoformat(timespec="seconds"), error),
+    )
     c.commit()
 
 
@@ -57,7 +59,7 @@ def test_syncthing_not_running_and_laptop_sync_failure_are_separate_findings(tmp
     links = connections.collect(cfg, c, NOW, fresh=True, syncthing=lambda u: False)
     b = _by(links)
     assert b["syncthing_laptop"]["state"] == "bad" and b["laptop_cloud"]["state"] == "bad"
-    assert connections.where(links).startswith("Laptop to cloud")   # the data path order: cloud first
+    assert connections.where(links).startswith("Laptop to cloud")  # the data path order: cloud first
 
 
 def test_refused_snapshot_is_shown_and_a_new_phone_file_asks_for_import(tmp_path, monkeypatch):
@@ -82,6 +84,7 @@ def test_a_stale_cloud_sync_is_a_warning_and_never_raises(tmp_path):
 
 def test_no_secret_or_path_text_in_the_log_lines(tmp_path, monkeypatch):
     from needful import claude_log
+
     claude_log.configure(tmp_path)
     try:
         c = _conn()
@@ -98,12 +101,13 @@ def test_a_snapshot_ignores_the_previous_runs_error(tmp_path):
     _sync_ok(c, error="CloudError <- HTTPError(code=400)")
     cfg = _cfg(tmp_path)
     links = _by(connections.collect(cfg, c, NOW, fresh=True, syncthing=lambda u: True, snapshot=True))
-    assert links["laptop_cloud"]["state"] == "ok"   # this run's push has not happened yet
+    assert links["laptop_cloud"]["state"] == "ok"  # this run's push has not happened yet
     assert _by(connections.collect(cfg, c, NOW, fresh=True, syncthing=lambda u: True))["laptop_cloud"]["state"] == "bad"
 
 
 def test_syncthing_probe_is_a_plain_tcp_connect_on_any_port(tmp_path):
     import socket
+
     srv = socket.socket()
     srv.bind(("127.0.0.1", 0))
     srv.listen(1)
@@ -119,6 +123,7 @@ def test_the_laptop_status_page_shows_the_connections_block_without_pressing_a_b
     from fastapi.testclient import TestClient
     from needful import config
     from needful.api.main import create_app
+
     s = config.load()
     app = create_app(s, conn=_conn())
     r = TestClient(app, base_url="http://127.0.0.1:8765").get("/status")

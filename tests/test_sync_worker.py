@@ -14,6 +14,7 @@ SECRET = "SECRET journal words"
 
 class FakeCloud:
     """The cloud contract in memory: meta set once, push with last-write-wins, pull by cursor."""
+
     def __init__(self):
         self.meta, self.rows, self.seq, self.log = None, {}, 0, []
 
@@ -41,8 +42,11 @@ class FakeCloud:
             return {"ok": True}
         since = int(path.split("since=")[1].split("&")[0])
         rows = sorted((r for r in self.rows.values() if r["seq"] > since), key=lambda r: r["seq"])
-        return {"records": [{k: v for k, v in r.items() if k != "seq"} for r in rows],
-                "cursor": rows[-1]["seq"] if rows else since, "more": False}
+        return {
+            "records": [{k: v for k, v in r.items() if k != "seq"} for r in rows],
+            "cursor": rows[-1]["seq"] if rows else since,
+            "more": False,
+        }
 
     def phone_send(self, key, cid, payload, t=1):
         self.seq += 1
@@ -58,10 +62,21 @@ def mem():
 
 def ctx(c, cloud, actions=None, cfg=None):
     calls = []
-    acts = actions or {"submit_journal": lambda d, t, n: (calls.append((d, t)), "ok")[1],
-                       "do_feedback": lambda d, k, a: a in ("done", "not_now", "not_relevant")}
-    return {"conn": c, "cfg": {"do": {}, "needs": {"window_days": 7, "min_journal_days": 4}, **(cfg or {})}, "areas": {"dsa": {"label": "DSA", "keywords": []}},
-            "now": NOW, "hour": 4, "cloud": cloud, "actions": acts, "root": None, "_calls": calls}
+    acts = actions or {
+        "submit_journal": lambda d, t, n: (calls.append((d, t)), "ok")[1],
+        "do_feedback": lambda d, k, a: a in ("done", "not_now", "not_relevant"),
+    }
+    return {
+        "conn": c,
+        "cfg": {"do": {}, "needs": {"window_days": 7, "min_journal_days": 4}, **(cfg or {})},
+        "areas": {"dsa": {"label": "DSA", "keywords": []}},
+        "now": NOW,
+        "hour": 4,
+        "cloud": cloud,
+        "actions": acts,
+        "root": None,
+        "_calls": calls,
+    }
 
 
 @pytest.fixture(autouse=True)
@@ -121,15 +136,24 @@ def test_allowlist_bad_args_unknown_commands_and_the_off_switch():
     cloud, c = FakeCloud(), mem()
     run(c, cloud)
     key = crypto.derive_key(PASS, cloud.meta["salt"], cloud.meta["iterations"])
-    cases = {"cmd-a": {"type": "shell.run", "args": {"cmd": "calc"}}, "cmd-b": {"type": "journal.submit", "args": {"date": "2030-01-01", "text": "x"}},
-             "cmd-c": {"type": "journal.submit", "args": {"date": "2026-12-07", "text": 5}}, "cmd-d": {"type": "do.feedback", "args": {"date": "2026-12-08", "action_key": "area:dsa", "answer": "maybe"}},
-             "cmd-e": "not a dict", "cmd-f": {"type": "journal.submit", "args": {"date": "2026-12-07", "text": "x" * 20001}}}
+    cases = {
+        "cmd-a": {"type": "shell.run", "args": {"cmd": "calc"}},
+        "cmd-b": {"type": "journal.submit", "args": {"date": "2030-01-01", "text": "x"}},
+        "cmd-c": {"type": "journal.submit", "args": {"date": "2026-12-07", "text": 5}},
+        "cmd-d": {"type": "do.feedback", "args": {"date": "2026-12-08", "action_key": "area:dsa", "answer": "maybe"}},
+        "cmd-e": "not a dict",
+        "cmd-f": {"type": "journal.submit", "args": {"date": "2026-12-07", "text": "x" * 20001}},
+    }
     for cid, p in cases.items():
         cloud.phone_send(key, cid, p)
     st, x = run(c, cloud)
     got = {cid: crypto.decrypt_record(key, cloud.rows[f"res-{cid}"]) for cid in cases}
     assert [got[k]["status"] for k in cases] == ["rejected"] * 6
-    assert got["cmd-a"]["code"] == "unknown_command" and got["cmd-e"]["code"] == "bad_command" and got["cmd-d"]["code"] == "bad_feedback"
+    assert (
+        got["cmd-a"]["code"] == "unknown_command"
+        and got["cmd-e"]["code"] == "bad_command"
+        and got["cmd-d"]["code"] == "bad_feedback"
+    )
     assert not x["_calls"]
     cloud.phone_send(key, "cmd-g", {"type": "journal.submit", "args": {"date": "2026-12-07", "text": "fine"}})
     run(c, cloud, cfg={"sync": {"remote_commands": False}})
@@ -142,12 +166,18 @@ def test_busy_and_failed_can_be_retried_and_a_crashing_action_does_not_stop_the_
     key = crypto.derive_key(PASS, cloud.meta["salt"], cloud.meta["iterations"])
     boom = {"submit_journal": lambda d, t, n: 1 / 0, "do_feedback": lambda d, k, a: True}
     cloud.phone_send(key, "cmd-1", {"type": "journal.submit", "args": {"date": "2026-12-07", "text": "a"}})
-    cloud.phone_send(key, "cmd-2", {"type": "do.feedback", "args": {"date": "2026-12-08", "action_key": "area:dsa", "answer": "done"}})
+    cloud.phone_send(
+        key,
+        "cmd-2",
+        {"type": "do.feedback", "args": {"date": "2026-12-08", "action_key": "area:dsa", "answer": "done"}},
+    )
     run(c, cloud, actions=boom)
-    assert crypto.decrypt_record(key, cloud.rows["res-cmd-1"]) ["status"] == "failed"
+    assert crypto.decrypt_record(key, cloud.rows["res-cmd-1"])["status"] == "failed"
     assert crypto.decrypt_record(key, cloud.rows["res-cmd-2"])["status"] == "done"
-    assert commands.run({"cfg": {}, "now": NOW, "actions": {"submit_journal": lambda d, t, n: "busy"}},
-                        {"type": "journal.submit", "args": {"date": "2026-12-08", "text": "x"}}) == ("failed", "busy")
+    assert commands.run(
+        {"cfg": {}, "now": NOW, "actions": {"submit_journal": lambda d, t, n: "busy"}},
+        {"type": "journal.submit", "args": {"date": "2026-12-08", "text": "x"}},
+    ) == ("failed", "busy")
 
 
 def test_forged_or_foreign_records_and_bad_ids_are_ignored():
@@ -189,6 +219,7 @@ def test_snapshot_change_detection_unit():
 
 def test_status_row_for_phone_sync_counts_only(tmp_path, monkeypatch):
     from needful import config, status
+
     monkeypatch.delenv("NEEDFUL_CLOUD_TOKEN", raising=False)
     monkeypatch.delenv("NEEDFUL_SYNC_PASSPHRASE", raising=False)
     s = config.load()
@@ -201,7 +232,9 @@ def test_status_row_for_phone_sync_counts_only(tmp_path, monkeypatch):
     assert status._phone_sync(s, c)[0][0] == "FAIL"
     s.cfg["cloud"] = {"url": "https://w.example"}
     c.execute("INSERT INTO command_log VALUES ('cmd-1','journal.submit','done','ok','2026-12-08T12:00:00')")
-    c.execute("INSERT INTO job_state(name, last_success, last_error) VALUES ('sync_cloud','2026-12-08T12:05:00','CloudError')")
+    c.execute(
+        "INSERT INTO job_state(name, last_success, last_error) VALUES ('sync_cloud','2026-12-08T12:05:00','CloudError')"
+    )
     row = status._phone_sync(s, c)[0]
     assert row[0] == "WARN" and "1 done" in row[2] and "last error: CloudError" in row[2] and "SECRET" not in str(row)
 
@@ -210,7 +243,11 @@ def test_do_answers_queued_for_weeks_are_still_accepted_and_a_wrong_passphrase_h
     cloud, c = FakeCloud(), mem()
     run(c, cloud)
     key = crypto.derive_key(PASS, cloud.meta["salt"], cloud.meta["iterations"])
-    cloud.phone_send(key, "cmd-old", {"type": "do.feedback", "args": {"date": "2026-11-20", "action_key": "area:dsa", "answer": "done"}})
+    cloud.phone_send(
+        key,
+        "cmd-old",
+        {"type": "do.feedback", "args": {"date": "2026-11-20", "action_key": "area:dsa", "answer": "done"}},
+    )
     run(c, cloud)
     assert crypto.decrypt_record(key, cloud.rows["res-cmd-old"])["status"] == "done"
     monkeypatch.setenv("NEEDFUL_SYNC_PASSPHRASE", "other")
@@ -225,6 +262,7 @@ def _key():
 
 class PickyCloud(FakeCloud):
     """Answers 400 for any push that contains an oversized record, like the real Worker (64 KB limit)."""
+
     def request(self, method, path, obj=None):
         if path == "/v1/push" and any(len(json.dumps(r)) > 2000 for r in obj["records"]):
             self.log.append((method, path))
@@ -234,13 +272,18 @@ class PickyCloud(FakeCloud):
 
 def test_one_oversized_record_is_skipped_and_logged_and_the_rest_of_the_batch_still_arrives(tmp_path):
     from needful import claude_log
+
     cloud = PickyCloud()
     key = _key()
     conn = db.connect(":memory:")
     db.migrate(conn)
     claude_log.configure(tmp_path)
     try:
-        items = [("snap-do", "snapshot", {"a": 1}), ("snap-learn", "snapshot", {"big": "x" * 5000}), ("snap-week", "snapshot", {"b": 2})]
+        items = [
+            ("snap-do", "snapshot", {"a": 1}),
+            ("snap-learn", "snapshot", {"big": "x" * 5000}),
+            ("snap-week", "snapshot", {"b": 2}),
+        ]
         refused = []
         took = worker._push(cloud, key, conn, items, NOW, refused)
         text = (tmp_path / "data" / "claude_logs.txt").read_text()
@@ -255,6 +298,7 @@ def test_other_cloud_errors_still_stop_the_push():
     class Down(FakeCloud):
         def request(self, method, path, obj=None):
             raise CloudError("http_500")
+
     with pytest.raises(CloudError):
         conn = db.connect(":memory:")
         db.migrate(conn)
@@ -266,20 +310,23 @@ def test_the_learn_snapshot_is_trimmed_to_the_record_limit_done_cards_first_and_
     snap = snapshots.fit_learn({"date": "2026-12-16", "posts": [dict(p) for p in posts], "done": 3, "total": 60})
     size = len(json.dumps(snap, separators=(",", ":")).encode())
     assert size <= snapshots.LEARN_BUDGET and snap["trimmed"] > 3 and snap["total"] == 60 and snap["done"] == 3
-    assert [p["id"] for p in snap["posts"]][:1] == [3] and snap["posts"][-1]["id"] == 3 + len(snap["posts"]) - 1   # the 3 done cards went first, the newest last
+    assert [p["id"] for p in snap["posts"]][:1] == [3] and snap["posts"][-1]["id"] == 3 + len(
+        snap["posts"]
+    ) - 1  # the 3 done cards went first, the newest last
     small = snapshots.fit_learn({"date": "d", "posts": [dict(p) for p in posts[:2]], "done": 0, "total": 2})
     assert small["trimmed"] == 0 and len(small["posts"]) == 2
 
 
 def test_a_refused_snapshot_is_not_marked_sent_so_it_is_tried_again_and_the_worker_reason_is_logged(tmp_path):
     from needful import claude_log
+
     conn = db.connect(":memory:")
     db.migrate(conn)
     snaps = {"snap-do": {"a": 1}, "snap-learn": {"big": "x" * 5000}}
     cloud, refused = PickyCloud(), []
     worker._push(cloud, _key(), conn, [(k, "snapshot", v) for k, v in snaps.items()], NOW, refused)
     snapshots.mark_pushed(conn, {k: v for k, v in snaps.items() if k not in refused}, NOW)
-    assert set(snapshots.changed(conn, snaps)) == {"snap-learn"}   # only the refused one is still "changed"
+    assert set(snapshots.changed(conn, snaps)) == {"snap-learn"}  # only the refused one is still "changed"
 
 
 def test_the_learn_budget_keeps_the_real_encrypted_record_under_the_worker_limit_even_with_non_ascii_text():
@@ -297,7 +344,9 @@ def test_the_workers_short_error_text_is_kept_as_a_reason_and_anything_else_is_d
     def failing(body):
         def opener(req, timeout):
             raise urllib.error.HTTPError(req.full_url, 400, "bad", {}, io.BytesIO(body))
+
         return Cloud("https://x.example", "tok", opener=opener)
+
     with pytest.raises(CloudError) as e:
         failing(b'{"error": "record too large"}').request("POST", "/v1/push", {"records": []})
     assert str(e.value) == "http_400" and e.value.reason == "record too large"
@@ -308,19 +357,20 @@ def test_the_workers_short_error_text_is_kept_as_a_reason_and_anything_else_is_d
 
 def test_peek_sees_a_waiting_command_without_running_it_and_ignores_known_ones_and_other_records():
     cloud, c = FakeCloud(), mem()
-    run(c, cloud)   # sets the salt and pushes the laptop's own snapshots
+    run(c, cloud)  # sets the salt and pushes the laptop's own snapshots
     key = crypto.derive_key(PASS, cloud.meta["salt"], cloud.meta["iterations"])
-    assert worker.peek(None, {}, c, cloud=cloud) is False          # only the laptop's own records are there
+    assert worker.peek(None, {}, c, cloud=cloud) is False  # only the laptop's own records are there
     cloud.phone_send(key, "cmd-9", {"type": "journal.submit", "args": {"date": "2026-12-07", "text": "x"}})
-    assert worker.peek(None, {}, c, cloud=cloud) is True           # a command is waiting
-    assert worker.peek(None, {}, c, cloud=cloud) is True           # peeking runs and moves nothing
-    run(c, cloud)                                                   # the real sync runs it
+    assert worker.peek(None, {}, c, cloud=cloud) is True  # a command is waiting
+    assert worker.peek(None, {}, c, cloud=cloud) is True  # peeking runs and moves nothing
+    run(c, cloud)  # the real sync runs it
     assert worker.peek(None, {}, c, cloud=cloud) is False
 
 
 def test_the_poller_runs_the_sync_only_when_peek_says_yes_and_survives_failures(monkeypatch):
     import threading
     from needful.jobs import background
+
     calls = {"peek": 0, "fire": 0}
     answers = iter([False, RuntimeError("offline"), True, False])
     done = threading.Event()
@@ -335,6 +385,7 @@ def test_the_poller_runs_the_sync_only_when_peek_says_yes_and_survives_failures(
     def fire():
         calls["fire"] += 1
         done.set()
+
     stop = background.start_poller(peek, fire, 0.01)
     assert done.wait(3)
     stop.set()
@@ -348,9 +399,10 @@ def test_pushed_updated_at_never_goes_back_when_the_clock_does():
     from datetime import datetime
     from needful import db
     from needful.sync import worker
+
     c = db.connect(":memory:")
     db.migrate(c)
     a = worker._stamp(c, datetime(2026, 12, 31, 12, 0))
-    b = worker._stamp(c, datetime(2026, 12, 16, 12, 0))     # the clock went back 15 days
+    b = worker._stamp(c, datetime(2026, 12, 16, 12, 0))  # the clock went back 15 days
     d = worker._stamp(c, datetime(2026, 12, 16, 12, 0))
     assert b == a + 1 and d == b + 1

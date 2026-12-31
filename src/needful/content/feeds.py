@@ -1,5 +1,6 @@
 """RSS 2.0 and Atom parsing with the standard library only. Untrusted input: entity declarations are refused, all HTML is
 stripped to plain text, only http(s) links are kept, and every text field is cut to a fixed length."""
+
 import re
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
@@ -98,10 +99,21 @@ def parse(body: bytes) -> list[dict]:
                 if c.get("rel") in (None, "alternate") and safe_url(href):
                     link = safe_url(href)
                     break
-        summ_el = _child(e, "description") if _child(e, "description") is not None else (
-            _child(e, "summary") if _child(e, "summary") is not None else _child(e, "content"))
-        date_el = next((_child(e, n) for n in ("pubDate", "published", "updated", "date") if _child(e, n) is not None), None)
+        summ_el = (
+            _child(e, "description")
+            if _child(e, "description") is not None
+            else (_child(e, "summary") if _child(e, "summary") is not None else _child(e, "content"))
+        )
+        date_el = next(
+            (_child(e, n) for n in ("pubDate", "published", "updated", "date") if _child(e, n) is not None), None
+        )
         if title and link:
-            out.append({"title": title, "url": link, "published": _date(date_el.text if date_el is not None else None),
-                        "summary": plain(summ_el.text if summ_el is not None else "", SUMMARY_MAX)})
+            out.append(
+                {
+                    "title": title,
+                    "url": link,
+                    "published": _date(date_el.text if date_el is not None else None),
+                    "summary": plain(summ_el.text if summ_el is not None else "", SUMMARY_MAX),
+                }
+            )
     return out

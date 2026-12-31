@@ -22,9 +22,18 @@ def test_golden_fixture(path):
 
 def test_there_are_fixtures_for_every_required_scenario():
     names = {p.stem for p in FIX}
-    for need in ("finish_setup", "low_mood_by_mood_run", "low_mood_by_feeling_mean", "not_enough_data", "one_invest_gap",
-                 "three_gaps_capped_at_3", "commitment_overdue_first", "quiet_hours_push_an_anchor",
-                 "stale_snapshot_one_action", "rest_and_drain_never_nagged"):
+    for need in (
+        "finish_setup",
+        "low_mood_by_mood_run",
+        "low_mood_by_feeling_mean",
+        "not_enough_data",
+        "one_invest_gap",
+        "three_gaps_capped_at_3",
+        "commitment_overdue_first",
+        "quiet_hours_push_an_anchor",
+        "stale_snapshot_one_action",
+        "rest_and_drain_never_nagged",
+    ):
         assert need in names
 
 
@@ -53,7 +62,9 @@ def set_up(app, today, hours="5"):
 def test_adapter_builds_plan_inputs_from_profile(tmp_path):
     app, _ = make(tmp_path)
     set_up(app, date(2026, 12, 6))
-    inp = adapter.build_inputs(app.state.conn, date(2026, 12, 6), profile.store.areas(app.state.conn), config.load().cfg)
+    inp = adapter.build_inputs(
+        app.state.conn, date(2026, 12, 6), profile.store.areas(app.state.conn), config.load().cfg
+    )
     assert inp["areas"]["dsa"] == {"label": inp["areas"]["dsa"]["label"], "class": "invest", "target_min": 300}
     assert inp["anchors"][0]["time"] == "13:00"
     assert rules.plan_day(inp)["state"] in ("not_enough_data", "plan")  # no journals yet: not enough data
@@ -103,7 +114,9 @@ def test_answered_actions_step_aside_for_the_next_best_one():
     plan = rules.plan_day({**f["input"], "hidden": [first]}, f.get("cfg"))
     assert first not in [a["key"] for a in plan["actions"]]
     assert len(plan["actions"]) == min(len(base["actions"]), 3)  # the next best fills the gap, still capped at 3
-    allkeys = [f"area:{k}" for k in f["input"]["areas"]] + [f"commitment:{x['id']}" for x in f["input"].get("commitments") or []]
+    allkeys = [f"area:{k}" for k in f["input"]["areas"]] + [
+        f"commitment:{x['id']}" for x in f["input"].get("commitments") or []
+    ]
     assert rules.plan_day({**f["input"], "hidden": allkeys}, f.get("cfg"))["actions"] == []
 
 
@@ -112,10 +125,16 @@ def test_hidden_keys_follow_the_answer_and_its_age():
     assert c is not None
     db.migrate(c) if hasattr(db, "migrate") else None
     today = date(2026, 12, 8)
-    rows = [("2026-12-08", "done", "area:dsa"), ("2026-12-08", "not_now", "area:fitness"),
-            ("2026-12-07", "done", "area:reading"), ("2026-12-05", "not_relevant", "commitment:3"),
-            ("2026-11-20", "not_relevant", "area:old")]
+    rows = [
+        ("2026-12-08", "done", "area:dsa"),
+        ("2026-12-08", "not_now", "area:fitness"),
+        ("2026-12-07", "done", "area:reading"),
+        ("2026-12-05", "not_relevant", "commitment:3"),
+        ("2026-11-20", "not_relevant", "area:old"),
+    ]
     for d, ans, key in rows:
-        c.execute("INSERT INTO do_feedback(date, area, action_key, answer, at) VALUES (?,?,?,?,?)", (d, None, key, ans, d))
+        c.execute(
+            "INSERT INTO do_feedback(date, area, action_key, answer, at) VALUES (?,?,?,?,?)", (d, None, key, ans, d)
+        )
     # done/not now count only for today; not relevant lasts a week
     assert adapter.hidden_keys(c, today) == ["area:dsa", "area:fitness", "commitment:3"]

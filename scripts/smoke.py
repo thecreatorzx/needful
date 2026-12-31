@@ -3,6 +3,7 @@ Starts Needful if it is not already running, waits up to 60 s for /health, loads
 checks as the /status page's "Check system" button. Writes data/smoke_report.txt. Counts, durations, error types
 and field names only: never journal text, titles or URLs (the output is pasted into chat). No model call.
 """
+
 import os
 import socket
 import subprocess
@@ -18,7 +19,9 @@ PAGES = ["journal", "timeline", "week", "status", "static/offline.html", "static
 
 def _code(url: str, timeout: int = 10):
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "needful-smoke"}), timeout=timeout) as r:
+        with urllib.request.urlopen(
+            urllib.request.Request(url, headers={"User-Agent": "needful-smoke"}), timeout=timeout
+        ) as r:
             return r.status
     except Exception as e:  # noqa: BLE001 - the type only
         return type(e).__name__
@@ -71,9 +74,12 @@ def main() -> int:
     started = False
     if not up:
         print("[smoke] app not running, starting it (can take a minute)")
-        proc = subprocess.Popen([sys.executable, "-c", "from needful.api.main import run; run()"],
-                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                env={**os.environ, "NEEDFUL_NO_JOBS": "1"})  # no labelling or sync from a check
+        proc = subprocess.Popen(
+            [sys.executable, "-c", "from needful.api.main import run; run()"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            env={**os.environ, "NEEDFUL_NO_JOBS": "1"},
+        )  # no labelling or sync from a check
         started = True
         up = _wait(base)
     s.db_path.parent.mkdir(parents=True, exist_ok=True)

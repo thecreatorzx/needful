@@ -1,6 +1,7 @@
 """AES-256-GCM records, byte-compatible with cloud/shared/crypto.js (WebCrypto): PBKDF2-SHA256 key, a fresh 12-byte iv per
 record, and the record's own id, kind and version bound in as additional data, so a record cannot be moved to another id.
 The passphrase never leaves the devices; the cloud only ever holds the {iv, ct} strings."""
+
 import base64
 import hashlib
 import json
@@ -30,8 +31,17 @@ def _aad(r: dict) -> bytes:
 def encrypt_record(key: bytes, meta: dict, payload) -> dict:
     """meta: {id, kind, v, updated_at} -> the record to push."""
     iv = os.urandom(12)
-    ct = AESGCM(key).encrypt(iv, json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8"), _aad(meta))
-    return {"id": meta["id"], "kind": meta["kind"], "v": meta["v"], "updated_at": meta["updated_at"], "iv": b64(iv), "ct": b64(ct)}
+    ct = AESGCM(key).encrypt(
+        iv, json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8"), _aad(meta)
+    )
+    return {
+        "id": meta["id"],
+        "kind": meta["kind"],
+        "v": meta["v"],
+        "updated_at": meta["updated_at"],
+        "iv": b64(iv),
+        "ct": b64(ct),
+    }
 
 
 def decrypt_record(key: bytes, rec: dict):

@@ -14,7 +14,7 @@ from needful.needs import calc
 TODAY = date(2026, 12, 10)  # window = Dec 3 to Dec 9
 NOW = datetime(2026, 12, 10, 21, 0)
 AREAS = copy.deepcopy(config.load().areas)
-AREAS["dsa"]["weekly_hours_target"] = 7           # 420 min a week
+AREAS["dsa"]["weekly_hours_target"] = 7  # 420 min a week
 AREAS["interview_prep"]["weekly_hours_target"] = 3.5  # 210 min a week
 CFG = config.load().cfg
 
@@ -34,8 +34,11 @@ def add_day(c, d: date, **eps):
 
 
 def add_ep(c, jid, d, area, minutes, status="auto", feeling=None):
-    c.execute("INSERT INTO episode(date, activity, area, minutes, status, source, journal_id, feeling) "
-              "VALUES (?,?,?,?,?,'journal',?,?)", (d.isoformat(), "x", area, minutes, status, jid, feeling))
+    c.execute(
+        "INSERT INTO episode(date, activity, area, minutes, status, source, journal_id, feeling) "
+        "VALUES (?,?,?,?,?,'journal',?,?)",
+        (d.isoformat(), "x", area, minutes, status, jid, feeling),
+    )
 
 
 def test_gap_scales_the_target_by_days_actually_journaled():
@@ -56,8 +59,8 @@ def test_not_enough_days_gives_no_gaps_and_ignores_unverified_and_out_of_window(
     c = new_db()
     for i in (1, 2, 3):
         add_day(c, TODAY - timedelta(days=i), dsa=60)
-    add_day(c, TODAY - timedelta(days=8), dsa=999)   # before the window
-    add_day(c, TODAY, dsa=999)                       # today is shown separately
+    add_day(c, TODAY - timedelta(days=8), dsa=999)  # before the window
+    add_day(c, TODAY, dsa=999)  # today is shown separately
     jid = c.execute("SELECT journal_id FROM day WHERE date=?", ((TODAY - timedelta(days=1)).isoformat(),)).fetchone()[0]
     add_ep(c, jid, TODAY - timedelta(days=1), "dsa", 500, status="needs_review")
     r = calc.compute(c, TODAY, AREAS, CFG)
@@ -85,14 +88,20 @@ def test_frustrations_and_commitments():
     d = TODAY - timedelta(days=1)
     add_ep(c, jid, d, "dsa", 30, feeling=-2)
     add_ep(c, jid, d, "dsa", 30, feeling=-1)
-    add_ep(c, jid, d, "interview_prep", 30, feeling=-2)          # only once: not recurring
+    add_ep(c, jid, d, "interview_prep", 30, feeling=-2)  # only once: not recurring
     add_ep(c, jid, d, "dsa", 30, status="needs_review", feeling=-2)  # unverified: ignored
     f = calc.frustrations(c, TODAY)
     assert [(x["area"], x["c"], x["m"]) for x in f] == [("dsa", 2, 60)]
-    for text, due in [("Send resume", "2026-12-12"), ("Send resume", "2026-12-12"), ("Pay rent", "2026-12-01"),
-                      ("Call back", None), ("Far off", "2027-03-01")]:
-        c.execute("INSERT INTO commitment(journal_id, date, text, due_date) VALUES (?,?,?,?)",
-                  (jid, d.isoformat(), text, due))
+    for text, due in [
+        ("Send resume", "2026-12-12"),
+        ("Send resume", "2026-12-12"),
+        ("Pay rent", "2026-12-01"),
+        ("Call back", None),
+        ("Far off", "2027-03-01"),
+    ]:
+        c.execute(
+            "INSERT INTO commitment(journal_id, date, text, due_date) VALUES (?,?,?,?)", (jid, d.isoformat(), text, due)
+        )
     cm = calc.commitments(c, TODAY)
     assert [x["text"] for x in cm["upcoming"]] == ["Send resume"]  # shown once
     assert [x["text"] for x in cm["overdue"]] == ["Pay rent"]
@@ -105,9 +114,11 @@ ENV_OK = runner.Env(on_battery=lambda: False, gpu_busy=lambda: False)
 def test_runner_runs_due_jobs_and_records_state(tmp_path):
     c = new_db()
     calls = []
-    jobs = [runner.Job("a", lambda ctx: calls.append("a"), 60),
-            runner.Job("b", lambda ctx: (_ for _ in ()).throw(RuntimeError("boom")), 60),
-            runner.Job("g", lambda ctx: calls.append("g"), 60, gpu=True)]
+    jobs = [
+        runner.Job("a", lambda ctx: calls.append("a"), 60),
+        runner.Job("b", lambda ctx: (_ for _ in ()).throw(RuntimeError("boom")), 60),
+        runner.Job("g", lambda ctx: calls.append("g"), 60, gpu=True),
+    ]
     lock = tmp_path / "jobs.lock"
     res = runner.run_due(c, jobs, NOW, ENV_OK, lock, {})
     assert res == {"a": "ran", "b": "failed", "g": "ran"} and calls == ["a", "g"]
@@ -156,7 +167,17 @@ H = {"origin": "http://127.0.0.1:8765"}
 def test_missed_jobs_run_when_the_app_opens(tmp_path):
     app, _ = make_app(tmp_path, run_jobs_on_start=True)
     rows = {r["name"]: r["last_success"] for r in app.state.conn.execute("SELECT * FROM job_state")}
-    assert set(rows) == {"aw_sync", "ingest_tracker", "label_unknown", "fuse_recent", "compute_needs", "fetch_content", "library_pull", "check_claims", "sync_cloud"} and all(rows.values())
+    assert set(rows) == {
+        "aw_sync",
+        "ingest_tracker",
+        "label_unknown",
+        "fuse_recent",
+        "compute_needs",
+        "fetch_content",
+        "library_pull",
+        "check_claims",
+        "sync_cloud",
+    } and all(rows.values())
     assert app.state.conn.execute("SELECT COUNT(*) FROM need").fetchone()[0] == len(app.state.settings.areas)
 
 
@@ -164,8 +185,28 @@ def test_run_due_endpoint_needs_origin_and_reports(tmp_path):
     app, c = make_app(tmp_path)
     assert c.post("/jobs/run-due").status_code == 403
     r = c.post("/jobs/run-due", headers=H)
-    assert r.status_code == 200 and r.json() == {"aw_sync": "ran", "ingest_tracker": "ran", "label_unknown": "ran", "fuse_recent": "ran", "compute_needs": "ran", "fetch_content": "ran", "library_pull": "ran", "check_claims": "ran", "sync_cloud": "ran"}
-    assert c.post("/jobs/run-due", headers=H).json() == {"aw_sync": "fresh", "ingest_tracker": "fresh", "label_unknown": "fresh", "fuse_recent": "fresh", "compute_needs": "fresh", "fetch_content": "fresh", "library_pull": "fresh", "check_claims": "fresh", "sync_cloud": "fresh"}
+    assert r.status_code == 200 and r.json() == {
+        "aw_sync": "ran",
+        "ingest_tracker": "ran",
+        "label_unknown": "ran",
+        "fuse_recent": "ran",
+        "compute_needs": "ran",
+        "fetch_content": "ran",
+        "library_pull": "ran",
+        "check_claims": "ran",
+        "sync_cloud": "ran",
+    }
+    assert c.post("/jobs/run-due", headers=H).json() == {
+        "aw_sync": "fresh",
+        "ingest_tracker": "fresh",
+        "label_unknown": "fresh",
+        "fuse_recent": "fresh",
+        "compute_needs": "fresh",
+        "fetch_content": "fresh",
+        "library_pull": "fresh",
+        "check_claims": "fresh",
+        "sync_cloud": "fresh",
+    }
 
 
 def test_week_page_and_rating(tmp_path):
@@ -173,19 +214,29 @@ def test_week_page_and_rating(tmp_path):
     for i in (1, 2, 3, 4):
         add_day(app.state.conn, TODAY - timedelta(days=i), dsa=45)
     page = c.get("/week")
-    assert page.status_code == 200 and "4 of 7 days have a journal" in page.text and "Weekly rating (2026-W50)" in page.text
+    assert (
+        page.status_code == 200
+        and "4 of 7 days have a journal" in page.text
+        and "Weekly rating (2026-W50)" in page.text
+    )
     assert c.post("/week/rating", data={"week": "2026-W50", "area": "dsa", "rating": 4}).status_code == 403
     r = c.post("/week/rating", data={"week": "2026-W50", "area": "dsa", "rating": 4}, headers=H, follow_redirects=True)
     assert r.status_code == 200
     c.post("/week/rating", data={"week": "2026-W50", "area": "dsa", "rating": 2}, headers=H)  # replaces
-    assert [tuple(x) for x in app.state.conn.execute("SELECT week, area, rating FROM weekly_rating")] == [("2026-W50", "dsa", 2)]
-    for bad in ({"week": "x", "area": "dsa", "rating": 3}, {"week": "2026-W50", "area": "nope", "rating": 3},
-                {"week": "2026-W50", "area": "dsa", "rating": 9}):
+    assert [tuple(x) for x in app.state.conn.execute("SELECT week, area, rating FROM weekly_rating")] == [
+        ("2026-W50", "dsa", 2)
+    ]
+    for bad in (
+        {"week": "x", "area": "dsa", "rating": 3},
+        {"week": "2026-W50", "area": "nope", "rating": 3},
+        {"week": "2026-W50", "area": "dsa", "rating": 9},
+    ):
         assert c.post("/week/rating", data=bad, headers=H).status_code == 400
 
 
 def test_a_lock_left_by_a_dead_process_is_freed_but_a_live_one_is_respected(tmp_path):
     import os
+
     lock = tmp_path / "jobs.lock"
     lock.write_text("999999999")  # no such process: a killed run left it behind
     with runner.file_lock(lock) as got:
@@ -200,6 +251,7 @@ def test_a_success_in_the_future_does_not_block_the_job():
     """The clock moved back (timezone change, clock fix): a last_success after `now` must not count as fresh."""
     from datetime import datetime
     from needful.jobs import runner
+
     now = datetime(2026, 12, 16, 12, 0)
     assert runner.is_due({"last_success": "2026-12-31T12:00:00"}, now, 3)
     assert not runner.is_due({"last_success": "2026-12-16T11:59:00"}, now, 3)

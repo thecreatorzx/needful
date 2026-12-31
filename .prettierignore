@@ -1,0 +1,10 @@
+# code only: data, pages, documents and styles are left as they are (CSS comes in its own step)
+**/*.json
+**/*.md
+**/*.html
+**/*.css
+**/*.yaml
+**/*.yml
+**/*.toml
+spike/
+BUILD

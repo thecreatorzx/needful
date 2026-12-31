@@ -3,14 +3,38 @@ The zip carries a BUILD file (pack time and file count) so a report can say whic
 
 Usage: python scripts/pack.py   (run from anywhere)
 """
+
 import fnmatch
 import zipfile
 from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-EXCLUDE_DIRS = {"data", "data-demo", "models", ".venv", "__pycache__", ".git", ".pytest_cache", ".ruff_cache", "node_modules", ".wrangler"}
-EXCLUDE_GLOBS = [".env", ".dev.vars", "config.local.yaml", "*.db", "*.db-wal", "*.db-shm", "*.zip", "*.pyc", "claude_logs*", "BUILD", "wrangler.toml"]  # wrangler.toml holds YOUR database id: made on the laptop by deploy_worker.ps1
+EXCLUDE_DIRS = {
+    "data",
+    "data-demo",
+    "models",
+    ".venv",
+    "__pycache__",
+    ".git",
+    ".pytest_cache",
+    ".ruff_cache",
+    "node_modules",
+    ".wrangler",
+}
+EXCLUDE_GLOBS = [
+    ".env",
+    ".dev.vars",
+    "config.local.yaml",
+    "*.db",
+    "*.db-wal",
+    "*.db-shm",
+    "*.zip",
+    "*.pyc",
+    "claude_logs*",
+    "BUILD",
+    "wrangler.toml",
+]  # wrangler.toml holds YOUR database id: made on the laptop by deploy_worker.ps1
 
 
 def included(path: Path, root: Path = ROOT) -> bool:
